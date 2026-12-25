@@ -1,0 +1,423 @@
+/* Authoritative realtime match channel hook.
+ *
+ * Wraps :class:`MatchSocket` with snapshot application, event deduplication,
+ * idempotent action submission (WebSocket first, REST fallback with the same
+ * clientMsgId), a timeout-based REST rescue if an ack is lost, presence
+ * patches and automatic state refresh on conflicts. No gameplay is computed
+ * here: every snapshot comes from the backend.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  ActionResponse,
+  ErrorPayload,
+  EventView,
+  MatchView,
+  PresencePayload,
+  SyncPayload,
+} from "@/types";
+import {
+  ApiError,
+  matchApi,
+  websocketUrl,
+  type ActionName,
+  type ActionRequestFields,
+} from "@/services/api";
+import { MatchSocket, type ConnectionStatus } from "@/services/realtime";
+import { mergeEvents } from "@/game/events";
+
+export interface UseMatchChannelOptions {
+  matchId: string;
+  token: string;
+  initialMatch?: MatchView | null;
+  onSessionExpired?: () => void;
+}
+
+export interface MatchChannel {
+  match: MatchView | null;
+  events: EventView[];
+  connection: ConnectionStatus;
+  loading: boolean;
+  submitting: boolean;
+  error: string | null;
+  notice: string | null;
+  dismissError: () => void;
+  sendAction: (action: ActionName, fields?: ActionRequestFields) => Promise<boolean>;
+  startMatch: () => Promise<boolean>;
+  resync: () => void;
+  refresh: () => Promise<void>;
+}
+
+const TERMINAL_CONNECTION_CODES = new Set([
+  "SESSION_EXPIRED",
+  "FORBIDDEN",
+  "MATCH_NOT_FOUND",
+  "CONNECTION_CLOSED",
+]);
+
+const CONFLICT_CODES = new Set([
+  "STALE_STATE",
+  "CONCURRENT_UPDATE",
+  "NOT_YOUR_TURN",
+  "NOT_AWAITING_ROLL",
+  "NOT_AWAITING_MOVE",
+  "NO_PENDING_ROLL",
+  "MATCH_COMPLETE",
+  "INVALID_ACTION",
+  "INVALID_ROUTE",
+]);
+
+const RESCUE_TIMEOUT_MS = 6000;
+
+let messageCounter = 0;
+
+function nextClientMessageId(): string {
+  messageCounter += 1;
+  const random =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `c-${Date.now().toString(36)}-${messageCounter}-${random}`;
+}
+
+interface PendingAction {
+  clientMsgId: string;
+  action: ActionName;
+  fields: ActionRequestFields;
+  timer: ReturnType<typeof setTimeout> | null;
+  rescuing: boolean;
+}
+
+export function useMatchChannel({
+  matchId,
+  token,
+  initialMatch = null,
+  onSessionExpired,
+}: UseMatchChannelOptions): MatchChannel {
+  const [match, setMatch] = useState<MatchView | null>(initialMatch);
+  const matchRef = useRef<MatchView | null>(initialMatch);
+  const [events, setEvents] = useState<EventView[]>([]);
+  const [connection, setConnection] = useState<ConnectionStatus>("idle");
+  const [loading, setLoading] = useState<boolean>(!initialMatch);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const socketRef = useRef<MatchSocket | null>(null);
+  const pendingRef = useRef<PendingAction | null>(null);
+  const hadOpenRef = useRef(false);
+  const hadDisconnectRef = useRef(false);
+  const optionsRef = useRef({ matchId, token, onSessionExpired });
+  optionsRef.current = { matchId, token, onSessionExpired };
+
+  const applyMatch = useCallback((next: MatchView) => {
+    matchRef.current = next;
+    setMatch(next);
+  }, []);
+
+  const applyEvents = useCallback((incoming: EventView[] | undefined) => {
+    if (!incoming || incoming.length === 0) return;
+    setEvents((previous) => mergeEvents(previous, incoming));
+  }, []);
+
+  const clearPending = useCallback(() => {
+    const pending = pendingRef.current;
+    if (pending?.timer) clearTimeout(pending.timer);
+    pendingRef.current = null;
+    setSubmitting(false);
+  }, []);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+    try {
+      const fresh = await matchApi.get(id, authToken);
+      applyMatch(fresh);
+    } catch (cause) {
+      if (cause instanceof ApiError) {
+        if (cause.status === 401) {
+          expire?.();
+          return;
+        }
+        setError(cause.message);
+      } else {
+        setError("Unable to refresh the battle state.");
+      }
+    }
+  }, [applyMatch]);
+
+  /** Rescue an unanswered WebSocket action through REST using the same idempotency key. */
+  const rescuePendingViaRest = useCallback(
+    async (pending: PendingAction, silentIfMissing = false): Promise<void> => {
+      if (pending.rescuing) return;
+      pending.rescuing = true;
+      const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+      try {
+        const response = await matchApi.act(id, pending.action, pending.clientMsgId, pending.fields, authToken);
+        applyMatch(response.match);
+        applyEvents(response.events);
+        if (pendingRef.current === pending) clearPending();
+      } catch (cause) {
+        if (pendingRef.current === pending) clearPending();
+        if (cause instanceof ApiError) {
+          if (cause.status === 401) {
+            expire?.();
+            return;
+          }
+          if (!silentIfMissing || cause.code !== "ACTION_IN_FLIGHT") {
+            setError(cause.message);
+          }
+          if (CONFLICT_CODES.has(cause.code)) void refresh();
+        } else if (!silentIfMissing) {
+          setError("Unable to reach the arena server.");
+        }
+      }
+    },
+    [applyEvents, applyMatch, clearPending, refresh],
+  );
+
+  // Main channel lifecycle: initial REST load (when needed) + WebSocket.
+  useEffect(() => {
+    let cancelled = false;
+    if (initialMatch) {
+      setMatch(initialMatch);
+      matchRef.current = initialMatch;
+      setLoading(false);
+    } else {
+      setLoading(true);
+      matchApi
+        .get(matchId, token)
+        .then((fresh) => {
+          if (cancelled) return;
+          applyMatch(fresh);
+        })
+        .catch((cause: unknown) => {
+          if (cancelled) return;
+          if (cause instanceof ApiError) {
+            if (cause.status === 401) {
+              optionsRef.current.onSessionExpired?.();
+              return;
+            }
+            setError(cause.message);
+          } else {
+            setError("Unable to load this battle.");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }
+
+    const handleServerError = (payload: ErrorPayload) => {
+      if (TERMINAL_CONNECTION_CODES.has(payload.code)) {
+        if (payload.code === "SESSION_EXPIRED") {
+          optionsRef.current.onSessionExpired?.();
+          return;
+        }
+        setError(payload.message || payload.code);
+        return;
+      }
+      // Errors matching the in-flight action (or unsolicited) are surfaced.
+      setError(payload.message || payload.code);
+      if (CONFLICT_CODES.has(payload.code)) {
+        void refresh();
+      }
+    };
+
+    const socket = new MatchSocket({
+      urlFor: (sinceSeq) => websocketUrl(matchId, token, sinceSeq),
+      initialSinceSeq: 0,
+      onStatus: (status: ConnectionStatus) => {
+        if (cancelled) return;
+        setConnection(status);
+        if (status === "open") {
+          if (hadDisconnectRef.current) {
+            setNotice("Connection restored — battle state synced.");
+          }
+          hadOpenRef.current = true;
+          hadDisconnectRef.current = false;
+        } else if (status === "reconnecting" || status === "closed") {
+          if (hadOpenRef.current) hadDisconnectRef.current = true;
+          // If an action was sent over a socket that just dropped, rescue it via
+          // REST with the same clientMsgId (idempotent on the server).
+          const pending = pendingRef.current;
+          if (pending && !pending.rescuing && status === "reconnecting") {
+            void rescuePendingViaRest(pending);
+          }
+        }
+      },
+      onSync: (payload: SyncPayload) => {
+        if (cancelled) return;
+        if (payload.match) applyMatch(payload.match);
+        applyEvents(payload.events);
+        clearPending();
+        if (payload.reason === "resync" || payload.reason === "connected") {
+          if (hadDisconnectRef.current || payload.reason === "resync") {
+            setNotice("Battle state synchronized.");
+          }
+        }
+        setConnection("open");
+      },
+      onStateSync: (payload: SyncPayload) => {
+        if (cancelled) return;
+        if (payload.match) applyMatch(payload.match);
+        applyEvents(payload.events);
+      },
+      onAck: (payload: ActionResponse, clientMsgId: string | null) => {
+        if (cancelled) return;
+        if (clientMsgId && pendingRef.current && pendingRef.current.clientMsgId !== clientMsgId) {
+          // Ack for an older timed-out action: still apply the authoritative view.
+          if (payload?.match) applyMatch(payload.match);
+          applyEvents(payload?.events);
+          return;
+        }
+        if (payload?.match) applyMatch(payload.match);
+        applyEvents(payload?.events);
+        clearPending();
+      },
+      onError: (payload: ErrorPayload, clientMsgId: string | null) => {
+        if (cancelled) return;
+        if (!clientMsgId || !pendingRef.current || pendingRef.current.clientMsgId === clientMsgId) {
+          clearPending();
+        }
+        handleServerError(payload);
+      },
+      onPresence: (payload: PresencePayload) => {
+        if (cancelled) return;
+        const current = matchRef.current;
+        if (!current) return;
+        const next: MatchView = {
+          ...current,
+          presence: {
+            ...current.presence,
+            [payload.player_id]: {
+              online: payload.online,
+              offline_since: payload.offline_since,
+              reconnect_deadline: payload.reconnect_deadline,
+            },
+          },
+        };
+        applyMatch(next);
+      },
+    });
+    socketRef.current = socket;
+    socket.connect();
+
+    return () => {
+      cancelled = true;
+      const pending = pendingRef.current;
+      if (pending?.timer) clearTimeout(pending.timer);
+      pendingRef.current = null;
+      socket.disconnect();
+      if (socketRef.current === socket) socketRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchId, token]);
+
+  const sendAction = useCallback(
+    async (action: ActionName, fields: ActionRequestFields = {}): Promise<boolean> => {
+      if (pendingRef.current) return false;
+      const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+      const clientMsgId = nextClientMessageId();
+      const socket = socketRef.current;
+      setError(null);
+      setNotice(null);
+
+      const pending: PendingAction = { clientMsgId, action, fields, timer: null, rescuing: false };
+      setSubmitting(true);
+
+      const sentOverSocket = socket?.sendAction(action, fields) ?? null;
+      if (sentOverSocket) {
+        pending.clientMsgId = sentOverSocket.clientMsgId;
+        pendingRef.current = pending;
+        pending.timer = setTimeout(() => {
+          if (pendingRef.current === pending) {
+            void rescuePendingViaRest(pending);
+          }
+        }, RESCUE_TIMEOUT_MS);
+        return true;
+      }
+
+      // Socket not open: REST fallback with the same idempotency key.
+      try {
+        const response = await matchApi.act(id, action, clientMsgId, fields, authToken);
+        applyMatch(response.match);
+        applyEvents(response.events);
+        if (response.replayed) setNotice("Action confirmed (replayed from history).");
+        return true;
+      } catch (cause) {
+        if (cause instanceof ApiError) {
+          if (cause.status === 401) {
+            expire?.();
+            return false;
+          }
+          setError(cause.message);
+          if (CONFLICT_CODES.has(cause.code)) void refresh();
+        } else {
+          setError("Unable to reach the arena server.");
+        }
+        return false;
+      } finally {
+        if (pendingRef.current === pending) {
+          pendingRef.current = null;
+        }
+        setSubmitting(false);
+      }
+    },
+    [applyEvents, applyMatch, refresh, rescuePendingViaRest],
+  );
+
+  const startMatch = useCallback(async (): Promise<boolean> => {
+    const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const started = await matchApi.start(id, authToken);
+      applyMatch(started);
+      // Pull the freshly emitted events over the socket when it is connected.
+      const socket = socketRef.current;
+      if (socket && socket.getStatus() === "open") socket.requestResync();
+      else void refresh();
+      return true;
+    } catch (cause) {
+      if (cause instanceof ApiError) {
+        if (cause.status === 401) {
+          expire?.();
+          return false;
+        }
+        setError(cause.message);
+        if (CONFLICT_CODES.has(cause.code)) void refresh();
+      } else {
+        setError("Unable to start the battle.");
+      }
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }, [applyMatch, refresh]);
+
+  const resync = useCallback(() => {
+    const socket = socketRef.current;
+    if (socket && socket.getStatus() === "open") {
+      socket.requestResync();
+    } else {
+      void refresh();
+    }
+  }, [refresh]);
+
+  const dismissError = useCallback(() => setError(null), []);
+
+  return {
+    match,
+    events,
+    connection,
+    loading,
+    submitting,
+    error,
+    notice,
+    dismissError,
+    sendAction,
+    startMatch,
+    resync,
+    refresh,
+  };
+}

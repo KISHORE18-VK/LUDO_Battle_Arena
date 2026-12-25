@@ -1,0 +1,36 @@
+[project]
+name = "ludo-battle-arena-backend"
+version = "0.1.0"
+description = "Ludo Battle Arena backend - deterministic multiplayer Ludo server (FastAPI)."
+requires-python = ">=3.10"
+
+dependencies = [
+    "fastapi>=0.110.0,<0.169",
+    "uvicorn>=0.27.0,<0.59",
+    "pydantic>=2.5.0,<3",
+    "pydantic-settings>=2.1.0,<3",
+    "python-dotenv>=1.0.0,<2",
+    "python-jose[cryptography]>=3.3.0,<5",
+    "bcrypt>=4.0,<5",
+    "email-validator>=2.0,<3",
+    "motor>=3.3,<4",
+    "pymongo>=4.8,<5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0,<10",
+    "pytest-asyncio>=0.23,<1",
+    "httpx>=0.24.0,<1",
+    "mongomock>=4.0,<5",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+python_files = ["test_*.py"]
+asyncio_mode = "auto"

@@ -1,0 +1,705 @@
+/* Shared battle screen: SVG arena, dice + turn controls, standings, live
+ * event feed, reconnect/presence indicators and final placements.
+ *
+ * Both the offline pass-and-play mode and the networked mode render this
+ * component. It never decides rules: every button calls back to its parent
+ * (which talks to the local engine or the authoritative backend). */
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Board from "@/features/game/board/Board";
+import Dice from "@/components/Dice";
+import type {
+  EventView,
+  LegalMove,
+  MatchView,
+  PlacementRecord,
+  PublicState,
+  TeamView,
+} from "@/types";
+import type { ConnectionStatus } from "@/services/realtime";
+import {
+  createEventContext,
+  describeEvent,
+  formatClock,
+  formatMinutes,
+  formatRouteLabel,
+  formatSeconds,
+  liveStandings,
+  placementTeamName,
+  reasonLabel,
+  statusLabel,
+} from "@/game/format";
+
+export interface GameScreenProps {
+  match: MatchView;
+  events: EventView[];
+  viewerPlayerId: string | null;
+  /** Whether the viewer may send actions at all (true for hot-seat). */
+  canAct: boolean;
+  /** Hot-seat mode shows a pass-the-device hint and never blocks on seats. */
+  localMode?: boolean;
+  connection?: ConnectionStatus;
+  submitting?: boolean;
+  error?: string | null;
+  notice?: string | null;
+  onDismissError?: () => void;
+  onRoll: () => void;
+  onMove: (move: LegalMove) => void;
+  onSkip: () => void;
+  onAbandon?: () => void;
+  onTerminate?: () => void;
+  onLeave: () => void;
+  onResync?: () => void;
+  onRematch?: () => void;
+  leaveLabel?: string;
+  /** Extra controls rendered under the turn card (e.g. local setup info). */
+  sidebarFooter?: ReactNode;
+}
+
+const MAX_LOG_ITEMS = 40;
+
+function useServerNow(serverTime: string | undefined, active: boolean): number {
+  const offset = useMemo(() => {
+    const parsed = serverTime ? Date.parse(serverTime) : NaN;
+    return Number.isFinite(parsed) ? parsed - Date.now() : 0;
+  }, [serverTime]);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!active) return undefined;
+    const handle = setInterval(() => setTick((value) => value + 1), 1000);
+    return () => clearInterval(handle);
+  }, [active]);
+  return Date.now() + offset;
+}
+
+const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
+  idle: "Idle",
+  connecting: "Connecting…",
+  open: "Live",
+  reconnecting: "Reconnecting…",
+  closed: "Disconnected",
+};
+
+function placementMethodLabel(method: string): string {
+  switch (method) {
+    case "FINISHED":
+      return "All four tokens home";
+    case "PROGRESS":
+      return "Ranked by progress";
+    case "ABANDONED":
+      return "Abandoned";
+    default:
+      return reasonLabel(method) || method;
+  }
+}
+
+function tokenLabel(tokenIndex: number): string {
+  return `Token ${tokenIndex + 1}`;
+}
+
+function teamHasPlayer(team: TeamView, playerId: string | null): boolean {
+  if (!playerId) return false;
+  return team.players.some((player) => player.id === playerId);
+}
+
+export default function GameScreen({
+  match,
+  events,
+  viewerPlayerId,
+  canAct,
+  localMode = false,
+  connection,
+  submitting = false,
+  error,
+  notice,
+  onDismissError,
+  onRoll,
+  onMove,
+  onSkip,
+  onAbandon,
+  onTerminate,
+  onLeave,
+  onResync,
+  onRematch,
+  leaveLabel = "Leave arena",
+  sidebarFooter,
+}: GameScreenProps) {
+  const state = match.state as PublicState | null;
+  const inProgress = state?.status === "IN_PROGRESS";
+  const completed = state?.status === "COMPLETED" || match.status === "COMPLETED";
+  const now = useServerNow(match.server_time, inProgress === true);
+
+  const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const [confirmTerminate, setConfirmTerminate] = useState(false);
+  const [flashTokenIds, setFlashTokenIds] = useState<string[]>([]);
+  const prevTeamsRef = useRef<Map<string, string>>(new Map());
+
+  const stateVersion = state?.version ?? 0;
+  useEffect(() => {
+    setSelectedTokenId(null);
+    setConfirmAbandon(false);
+    setConfirmTerminate(false);
+  }, [stateVersion]);
+
+  // Detect tokens that returned to BASE (captures) and finish moves for a
+  // short purely visual flash. Authoritative state is never modified.
+  useEffect(() => {
+    if (!state) return;
+    const previous = prevTeamsRef.current;
+    const flashed: string[] = [];
+    for (const team of state.teams) {
+      for (const token of team.tokens) {
+        const was = previous.get(token.id);
+        if (was && was !== token.state && (token.state === "BASE" || token.state === "FINISHED")) {
+          flashed.push(token.id);
+        }
+        previous.set(token.id, token.state);
+      }
+    }
+    if (flashed.length > 0) {
+      setFlashTokenIds(flashed);
+      const handle = setTimeout(() => setFlashTokenIds([]), 1400);
+      return () => clearTimeout(handle);
+    }
+    return undefined;
+  }, [state]);
+
+  const lastMovedTokenId = useMemo(() => {
+    // Highlight the token that just moved into the lane / finished.
+    if (!state) return null;
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index];
+      if (event.type === "TokenFinished" || event.type === "TokenEnteredHomeLane") {
+        const id = event.payload.token_id;
+        if (typeof id === "string") return id;
+      }
+      if (event.type === "DiceRolled" || event.type === "OpportunityEnded") break;
+    }
+    return null;
+  }, [events, state]);
+
+  if (!state) {
+    return (
+      <div className="game-screen" data-testid="game-screen">
+        <div className="panel empty-panel">
+          <h2>Preparing the arena…</h2>
+          <p>The battle state has not been dealt yet.</p>
+          <button type="button" className="btn btn--ghost" onClick={onLeave}>
+            {leaveLabel}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const teams = state.teams;
+  const currentTeam = teams.find((team) => team.id === state.current_team_id) ?? null;
+  const currentPlayer =
+    match.players.find((player) => player.player_id === state.current_player_id) ??
+    currentTeam?.players.find((player) => player.id === state.current_player_id) ??
+    null;
+  const currentPlayerName =
+    currentPlayer?.display_name ??
+    currentTeam?.players.find((player) => player.id === state.current_player_id)?.display_name ??
+    "—";
+  const myTurn =
+    canAct &&
+    inProgress &&
+    state.current_player_id !== null &&
+    state.current_player_id === viewerPlayerId;
+  const usableMoves: LegalMove[] = myTurn ? match.legal_moves : [];
+  const selectedMoves = selectedTokenId
+    ? usableMoves.filter((move) => move.token_id === selectedTokenId)
+    : [];
+
+  const eventContext = createEventContext({ players: match.players, teams });
+  const logItems = events
+    .map((event) => ({ event, text: describeEvent(event, eventContext) }))
+    .filter((item): item is { event: EventView; text: string } => Boolean(item.text))
+    .slice(-MAX_LOG_ITEMS)
+    .reverse();
+
+  const startedMs = match.started_at ? Date.parse(match.started_at) : NaN;
+  const finishedMs = match.finished_at ? Date.parse(match.finished_at) : NaN;
+  const referenceNow = Number.isFinite(finishedMs) ? finishedMs : now;
+  const elapsedSeconds = Number.isFinite(startedMs) ? Math.max(0, (referenceNow - startedMs) / 1000) : 0;
+  const timeLimit = state.time_limit_seconds;
+  const remainingSeconds = timeLimit > 0 ? Math.max(0, timeLimit - elapsedSeconds) : null;
+  const timeDanger = remainingSeconds !== null && remainingSeconds <= 300 && inProgress;
+  const elapsedPct =
+    timeLimit > 0 ? Math.min(100, Math.max(0, (elapsedSeconds / timeLimit) * 100)) : 0;
+
+  const offlinePlayers = Object.entries(match.presence ?? {})
+    .filter(([playerId, entry]) => !entry.online && playerId !== viewerPlayerId)
+    .map(([playerId, entry]) => {
+      const player = match.players.find((candidate) => candidate.player_id === playerId);
+      const deadlineMs = entry.reconnect_deadline ? Date.parse(entry.reconnect_deadline) : NaN;
+      const secondsLeft = Number.isFinite(deadlineMs)
+        ? Math.max(0, Math.ceil((deadlineMs - now) / 1000))
+        : null;
+      return {
+        playerId,
+        name: player?.display_name ?? playerId,
+        secondsLeft,
+        deadline: entry.reconnect_deadline,
+      };
+    });
+
+  const standings = liveStandings({ teams, state });
+  const placements: PlacementRecord[] = [...state.placements].sort((a, b) => a.place - b.place);
+  const winner = placements[0];
+  const viewerTeam = teams.find((team) => teamHasPlayer(team, viewerPlayerId)) ?? null;
+  const isHost = !localMode && match.host_player_id !== null && match.host_player_id === viewerPlayerId;
+  const canAbandon =
+    inProgress && !localMode && Boolean(onAbandon) && viewerTeam !== null && !viewerTeam.completed && !viewerTeam.abandoned;
+  const canTerminate = inProgress && Boolean(onTerminate) && isHost;
+
+  const handleTokenClick = (teamId: string, tokenIndex: number) => {
+    if (!myTurn) return;
+    const tokenId = `${teamId}:token:${tokenIndex}`;
+    const moves = usableMoves.filter((move) => move.token_id === tokenId);
+    if (moves.length === 0) return;
+    if (moves.length === 1) {
+      setSelectedTokenId(null);
+      onMove(moves[0]);
+      return;
+    }
+    setSelectedTokenId((current) => (current === tokenId ? null : tokenId));
+  };
+
+  const canRoll = myTurn && state.phase === "AWAITING_ROLL" && !submitting;
+
+  return (
+    <div className="game-screen" data-testid="game-screen">
+      <header className="game-header">
+        <button type="button" className="btn btn--ghost btn--sm" onClick={onLeave}>
+          ← {leaveLabel}
+        </button>
+        <div className="game-header__title">
+          <h2>{match.name}</h2>
+          <div className="chip-row">
+            <span className="chip">{statusLabel(match.status)}</span>
+            <span className="chip chip--muted">{match.mode === "local" ? "Pass & Play" : match.mode === "public" ? "Quick Match" : "Private Room"}</span>
+            {state.friendly_fire && <span className="chip chip--danger">Friendly Fire</span>}
+            <span className="chip chip--muted">
+              Round {state.round_number} · Turn {state.opportunity_number}
+            </span>
+          </div>
+        </div>
+        <div className="game-header__aside">
+          {connection && (
+            <span
+              className={`connection-pill connection-pill--${connection}`}
+              data-testid="connection-status"
+              data-status={connection}
+            >
+              <i aria-hidden="true" />
+              {CONNECTION_LABEL[connection]}
+            </span>
+          )}
+          <div className={`match-clock ${timeDanger ? "match-clock--danger" : ""}`} data-testid="match-clock">
+            <span className="match-clock__label">Battle clock</span>
+            <span className="match-clock__value">{formatClock(elapsedSeconds)}</span>
+            {timeLimit > 0 && (
+              <span className="match-clock__limit">
+                {timeDanger ? `${formatSeconds(remainingSeconds! * 1000)} left` : `limit ${formatMinutes(timeLimit)}`}
+              </span>
+            )}
+            {timeLimit > 0 && (
+              <div className="meter" aria-hidden="true">
+                <span style={{ width: `${elapsedPct}%` }} />
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {connection && (connection === "reconnecting" || connection === "closed") && inProgress && (
+        <div className="banner banner--warning" role="status" data-testid="reconnect-banner">
+          <span>
+            {connection === "closed"
+              ? "The live channel is closed. You can still refresh state or try a resync."
+              : "Connection interrupted — reconnecting and replaying missed events…"}
+          </span>
+          {onResync && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onResync}>
+              Resync now
+            </button>
+          )}
+        </div>
+      )}
+
+      {offlinePlayers.length > 0 && inProgress && (
+        <div className="banner banner--danger" role="alert" data-testid="offline-banner">
+          {offlinePlayers.map((entry) => (
+            <span key={entry.playerId}>
+              {entry.name} lost connection
+              {entry.secondsLeft !== null
+                ? ` — auto-skip in ${formatSeconds(entry.secondsLeft * 1000)}`
+                : ""}
+              .
+            </span>
+          ))}
+        </div>
+      )}
+
+      {notice && (
+        <div className="banner banner--info" role="status" data-testid="game-notice">
+          {notice}
+        </div>
+      )}
+
+      {error && (
+        <div className="banner banner--error" role="alert" data-testid="game-error">
+          <span>{error}</span>
+          {onDismissError && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onDismissError}>
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="game-layout">
+        <section className="board-stage" aria-label="Game board">
+          <Board
+            teams={teams}
+            activeHouseIndices={state.active_house_indices}
+            currentTeamId={state.current_team_id}
+            legalMoves={usableMoves}
+            selectedTokenId={selectedTokenId}
+            onTokenClick={myTurn ? handleTokenClick : undefined}
+            highlightedTokenIds={flashTokenIds}
+            lastMovedTokenId={lastMovedTokenId}
+          />
+          <div className="board-legend" aria-hidden="true">
+            <span><i className="legend-dot legend-dot--safe" /> Safe cell</span>
+            <span><i className="legend-dot legend-dot--gateway" /> Gateway</span>
+            <span><i className="legend-dot legend-dot--lane" /> Private lane</span>
+            <span><i className="legend-dot legend-dot--citadel" /> Citadel</span>
+          </div>
+        </section>
+
+        <aside className="game-sidebar" aria-label="Battle controls">
+          {completed && winner && (
+            <section className="panel result-card" data-testid="result-card" aria-label="Final standings">
+              <p className="eyebrow">Battle complete</p>
+              <h3 className="result-card__winner">
+                <span
+                  className="colour-swatch"
+                  style={{ background: teams.find((team) => team.id === winner.team_id)?.colour_hex ?? "#e8c67a" }}
+                />
+                Victory — {placementTeamName(match, winner)}
+              </h3>
+              <ol className="placement-list">
+                {placements.map((placement) => {
+                  const team = teams.find((candidate) => candidate.id === placement.team_id);
+                  return (
+                    <li key={placement.team_id} data-testid="placement-row">
+                      <span className={`place-medal place-medal--${placement.place}`}>#{placement.place}</span>
+                      <span className="placement-list__main">
+                        <strong style={{ color: team?.colour_hex }}>{placementTeamName(match, placement)}</strong>
+                        <small>{placementMethodLabel(placement.method)}</small>
+                      </span>
+                      <span className="placement-list__stats">
+                        {placement.finished_tokens}/4 · {placement.progress_score} pts
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {state.termination_reason && (
+                <p className="muted small">
+                  Ended: {reasonLabel(state.termination_reason)}
+                  {state.termination_actor ? ` · by ${state.termination_actor}` : ""}
+                </p>
+              )}
+              <div className="button-row">
+                {onRematch && (
+                  <button type="button" className="btn btn--primary" onClick={onRematch}>
+                    Rematch
+                  </button>
+                )}
+                <button type="button" className="btn btn--ghost" onClick={onLeave}>
+                  {leaveLabel}
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className="panel turn-card" aria-label="Turn controls">
+            {inProgress && currentTeam && (
+              <>
+                <div className="turn-card__who">
+                  <span
+                    className="team-emblem"
+                    style={{ background: currentTeam.colour_hex }}
+                    aria-hidden="true"
+                  >
+                    {currentTeam.house_name.slice(0, 1)}
+                  </span>
+                  <div>
+                    <p className="eyebrow">{currentPlayerName}&apos;s turn</p>
+                    <h3 style={{ color: currentTeam.colour_hex }}>
+                      {currentTeam.name}
+                      <small> · {currentTeam.house_name}</small>
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="turn-card__dice">
+                  <Dice
+                    value={state.dice_value}
+                    rolling={submitting}
+                    label={state.dice_value ? `Die showing ${state.dice_value}` : "Die awaiting roll"}
+                  />
+                  <div className="turn-card__dice-info">
+                    {state.phase === "AWAITING_ROLL" && (
+                      <p>
+                        {state.bonus_pending
+                          ? "Bonus roll earned — same player rolls again."
+                          : state.consecutive_sixes > 0
+                            ? `Six streak ${state.consecutive_sixes}/3 — a third six forfeits the turn.`
+                            : localMode
+                              ? `${currentPlayerName}, take the device and roll.`
+                              : "Roll the dice to begin the turn."}
+                      </p>
+                    )}
+                    {state.phase === "AWAITING_MOVE" && (
+                      <p>
+                        Rolled <strong>{state.dice_value}</strong>.{" "}
+                        {myTurn
+                          ? usableMoves.length > 0
+                            ? "Choose a highlighted token or a move below."
+                            : "No legal move available — the turn will pass."
+                          : `Waiting for ${currentPlayerName} to move.`}
+                      </p>
+                    )}
+                    {state.phase !== "AWAITING_ROLL" && state.phase !== "AWAITING_MOVE" && (
+                      <p>Resolving the action…</p>
+                    )}
+                    {state.bonus_pending && <span className="pill pill--gold">Bonus roll ready</span>}
+                    {state.consecutive_sixes > 0 && (
+                      <span className="pill pill--warning">Six streak {state.consecutive_sixes}/3</span>
+                    )}
+                  </div>
+                </div>
+
+                {state.phase === "AWAITING_ROLL" && (
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--dice"
+                    onClick={onRoll}
+                    disabled={!canRoll}
+                    data-testid="roll-button"
+                  >
+                    {state.bonus_pending ? "Roll bonus die" : "Roll dice"}
+                  </button>
+                )}
+
+                {state.phase === "AWAITING_MOVE" && usableMoves.length > 0 && (
+                  <div className="move-list" data-testid="move-list">
+                    <p className="eyebrow">Legal moves</p>
+                    {usableMoves.map((move) => {
+                      const isSelected = selectedTokenId === move.token_id;
+                      return (
+                        <button
+                          key={`${move.token_id}:${move.route}`}
+                          type="button"
+                          className={`move-option ${isSelected ? "move-option--selected" : ""}`}
+                          onClick={() => onMove(move)}
+                          disabled={submitting}
+                          data-testid="move-option"
+                          data-token-id={move.token_id}
+                          data-route={move.route}
+                        >
+                          <span className="move-option__token">
+                            {tokenLabel(move.token_index)}
+                          </span>
+                          <span className="move-option__label">
+                            {formatRouteLabel(move)}
+                            {move.captures.length > 0 && (
+                              <em> · captures {move.captures.length}</em>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {selectedMoves.length > 1 && (
+                      <p className="muted small">Selected token highlighted on the board.</p>
+                    )}
+                  </div>
+                )}
+
+                {(canRoll || (myTurn && state.phase === "AWAITING_MOVE")) && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={onSkip}
+                    disabled={submitting}
+                    data-testid="skip-button"
+                  >
+                    Skip this turn
+                  </button>
+                )}
+
+                {!localMode && !myTurn && (
+                  <p className="muted small waiting-hint">
+                    {state.current_player_id === viewerPlayerId
+                      ? "Please wait…"
+                      : `Waiting for ${currentPlayerName} (${currentTeam.name}) to act.`}
+                  </p>
+                )}
+              </>
+            )}
+
+            {completed && (
+              <p className="muted small">
+                The arena is sealed. Start a new battle or return to the hub.
+              </p>
+            )}
+
+            {sidebarFooter}
+          </section>
+
+          <section className="panel standings-card" aria-label="Houses">
+            <p className="eyebrow">Houses</p>
+            <ul className="standings-list" data-testid="standings-list">
+              {standings.map((team) => {
+                const placed = state.placements.find((placement) => placement.team_id === team.id);
+                const isTurnTeam = inProgress && team.id === state.current_team_id;
+                const isViewerTeam = teamHasPlayer(team, viewerPlayerId);
+                const isOffline = team.players.some(
+                  (player) => match.presence?.[player.id]?.online === false,
+                );
+                return (
+                  <li
+                    key={team.id}
+                    className={`standing ${isTurnTeam ? "standing--active" : ""} ${team.abandoned ? "standing--abandoned" : ""}`}
+                    data-testid="standing-row"
+                    data-team-id={team.id}
+                  >
+                    <span className="standing__bar" style={{ background: team.colour_hex }} />
+                    <div className="standing__main">
+                      <strong>
+                        {team.name}
+                        {isViewerTeam && isTurnTeam && <span className="badge badge--gold">turn</span>}
+                        {placed && <span className="badge">#{placed.place}</span>}
+                        {team.completed && <span className="badge badge--gold">home</span>}
+                        {team.abandoned && <span className="badge badge--danger">abandoned</span>}
+                      </strong>
+                      <small>
+                        {team.players.map((player) => player.display_name).join(" · ") || "No players"}
+                        {isOffline && <span className="offline-dot"> · offline</span>}
+                      </small>
+                    </div>
+                    <div className="standing__stats" aria-label={`${team.finished_count} of 4 tokens finished`}>
+                      <span>{team.finished_count}/4</span>
+                      <small>{team.progress_score} pts</small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="panel event-card" aria-label="Battle log">
+            <p className="eyebrow">Battle log</p>
+            {logItems.length === 0 ? (
+              <p className="muted small">The arena awaits the first roll.</p>
+            ) : (
+              <ol className="event-log" data-testid="event-log">
+                {logItems.map(({ event, text }) => (
+                  <li key={`${event.seq}-${event.type}`} className={`event-item event-item--${event.type}`}>
+                    <span className="event-seq">{event.seq}</span>
+                    <span>{text}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          {inProgress && (canAbandon || canTerminate) && (
+            <section className="panel danger-card" aria-label="Match controls">
+              {canAbandon && (
+                <div className="danger-row">
+                  {confirmAbandon ? (
+                    <>
+                      <span>Abandon with {viewerTeam?.name}? You will be ranked last.</span>
+                      <div className="button-row">
+                        <button
+                          type="button"
+                          className="btn btn--danger btn--sm"
+                          onClick={() => {
+                            setConfirmAbandon(false);
+                            onAbandon?.();
+                          }}
+                          disabled={submitting}
+                        >
+                          Confirm abandon
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setConfirmAbandon(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setConfirmAbandon(true)}
+                    >
+                      Abandon my team
+                    </button>
+                  )}
+                </div>
+              )}
+              {canTerminate && (
+                <div className="danger-row">
+                  {confirmTerminate ? (
+                    <>
+                      <span>End the battle for every player right now?</span>
+                      <div className="button-row">
+                        <button
+                          type="button"
+                          className="btn btn--danger btn--sm"
+                          onClick={() => {
+                            setConfirmTerminate(false);
+                            onTerminate?.();
+                          }}
+                          disabled={submitting}
+                        >
+                          Confirm end battle
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setConfirmTerminate(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setConfirmTerminate(true)}
+                    >
+                      End battle (host)
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

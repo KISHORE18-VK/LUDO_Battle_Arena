@@ -1,0 +1,34 @@
+# Memory - Ludo Battle Arena
+
+Index of working memory files:
+- `MEMORY.md` - this index and current state summary.
+- `CURRENT_TASK.md` - active task and next step.
+- `TASKS.md` - done/pending tasks by phase.
+- `PROGRESS.md` - narrative progress log.
+- `DECISIONS.md` - adopted/engineering/superseded decisions.
+- `KNOWN_ISSUES.md` - environment, baseline defects, limitations.
+- `CHECKPOINTS.md`, `CHANGELOG.md`, `SESSION_SUMMARY.md` - history.
+
+## Current project state (2026-12-25)
+- **Adopted baseline:** G-2 Balanced 60 (`g2-balanced-60-v1`), H-1 balanced
+  house suggestions, P-01 pairing/IDs, Parts B-E edge rules; statuses only
+  `PRODUCT_CONFIRMED` / `PRODUCT_DEFAULT_ADOPTED` / `ENGINEERING_CONFIRMED`.
+- **Backend tests: 181 passed** = 64 legacy (auth 28, database 19, board 5,
+  dice 5, movement_and_turn 4, rules 3) + 117 new domain tests under
+  `backend/tests/unit/test_arena_*.py`.
+- **Domain engine COMPLETE:** `backend/app/game_engine/six_house/`
+  (board.py, errors.py, models.py, dice.py, events.py, bonus.py, movement.py,
+  scheduler.py, invariants.py, serialization.py, engine.py, scenarios.py,
+  __init__.py). Pure Python, no FastAPI/Mongo/WS imports.
+- **Environment:** Python 3.14.4 at
+  `C:\Users\KISHORE S\AppData\Local\Python\pythoncore-3.14-64\python.exe`;
+  Node v26.15.1 / npm 11.21.3 (use `npm.cmd`); MongoDB reachable at
+  127.0.0.1:27017 (DB `ludo_battle_arena`); Docker not installed; no git repo.
+- **Frontend:** untouched skeleton; `npm test` fails "No test files found";
+  `npm run build` fails TS6306/TS6310 (tsconfig.node.json lacks composite).
+- **Next:** Phase 6 backend -> Phase 7 realtime WS -> Phase 8 frontend ->
+  Phase 9 hardening/E2E/docs.
+- **Canonical docs:** `docs/architecture/LUDO_GAME_RULES.md`,
+  `docs/architecture/PHASE_2_GEOMETRY_AND_DECISION_PACKAGE.md`,
+  `docs/game-design/PHASE_3_PRODUCT_DECISION_REGISTER.md`,
+  `docs/architecture/PHASE_3_IMPLEMENTATION_PLAN.md`.

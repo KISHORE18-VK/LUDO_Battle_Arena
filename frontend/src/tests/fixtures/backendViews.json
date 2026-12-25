@@ -1,0 +1,6854 @@
+{
+  "seed": 3,
+  "matchId": "m_467b1b18ad9d4c17",
+  "lobby_created": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "LOBBY",
+    "invite_code": "2WWYYVSJ",
+    "host_player_id": "player-host",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "reconnect_window_seconds": 60,
+    "board_version": "g2-balanced-60-v1",
+    "config": {
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1"
+    },
+    "created_at": "2026-12-25T12:00:00+00:00",
+    "started_at": null,
+    "finished_at": null,
+    "updated_at": "2026-12-25T12:00:00+00:00",
+    "state_version": 0,
+    "last_event_seq": 0,
+    "termination_reason": null,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "player_id": "player-host",
+            "display_name": "Astra",
+            "team_id": "team_1",
+            "seat": 0
+          }
+        ],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": "player-host",
+            "display_name": "Astra",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          }
+        ],
+        "tokens": []
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          }
+        ],
+        "tokens": []
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          }
+        ],
+        "tokens": []
+      }
+    ],
+    "players": [
+      {
+        "player_id": "player-host",
+        "display_name": "Astra",
+        "team_id": "team_1",
+        "seat": 0
+      }
+    ],
+    "state": null,
+    "legal_moves": [],
+    "viewer_player_id": "player-host",
+    "presence": {},
+    "opportunity_started_at": null,
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "lobby_host": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "LOBBY",
+    "invite_code": "2WWYYVSJ",
+    "host_player_id": "player-host",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "reconnect_window_seconds": 60,
+    "board_version": "g2-balanced-60-v1",
+    "config": {
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1"
+    },
+    "created_at": "2026-12-25T12:00:00+00:00",
+    "started_at": null,
+    "finished_at": null,
+    "updated_at": "2026-12-25T12:00:00+00:00",
+    "state_version": 0,
+    "last_event_seq": 0,
+    "termination_reason": null,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "player_id": "player-host",
+            "display_name": "Astra",
+            "team_id": "team_1",
+            "seat": 0
+          },
+          {
+            "player_id": "player-2",
+            "display_name": "Boreas",
+            "team_id": "team_1",
+            "seat": 1
+          }
+        ],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": "player-host",
+            "display_name": "Astra",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": "player-2",
+            "display_name": "Boreas",
+            "filled": true
+          }
+        ],
+        "tokens": []
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "player_id": "player-3",
+            "display_name": "Ceto",
+            "team_id": "team_2",
+            "seat": 0
+          },
+          {
+            "player_id": "player-4",
+            "display_name": "Ddraig",
+            "team_id": "team_2",
+            "seat": 1
+          }
+        ],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": "player-3",
+            "display_name": "Ceto",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": "player-4",
+            "display_name": "Ddraig",
+            "filled": true
+          }
+        ],
+        "tokens": []
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "player_id": "player-5",
+            "display_name": "Eir",
+            "team_id": "team_3",
+            "seat": 0
+          }
+        ],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": "player-5",
+            "display_name": "Eir",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          }
+        ],
+        "tokens": []
+      }
+    ],
+    "players": [
+      {
+        "player_id": "player-host",
+        "display_name": "Astra",
+        "team_id": "team_1",
+        "seat": 0
+      },
+      {
+        "player_id": "player-2",
+        "display_name": "Boreas",
+        "team_id": "team_1",
+        "seat": 1
+      },
+      {
+        "player_id": "player-3",
+        "display_name": "Ceto",
+        "team_id": "team_2",
+        "seat": 0
+      },
+      {
+        "player_id": "player-4",
+        "display_name": "Ddraig",
+        "team_id": "team_2",
+        "seat": 1
+      },
+      {
+        "player_id": "player-5",
+        "display_name": "Eir",
+        "team_id": "team_3",
+        "seat": 0
+      }
+    ],
+    "state": null,
+    "legal_moves": [],
+    "viewer_player_id": "player-host",
+    "presence": {},
+    "opportunity_started_at": null,
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "lobby_joined": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "LOBBY",
+    "invite_code": "2WWYYVSJ",
+    "host_player_id": "player-host",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "reconnect_window_seconds": 60,
+    "board_version": "g2-balanced-60-v1",
+    "config": {
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1"
+    },
+    "created_at": "2026-12-25T12:00:00+00:00",
+    "started_at": null,
+    "finished_at": null,
+    "updated_at": "2026-12-25T12:00:00+00:00",
+    "state_version": 0,
+    "last_event_seq": 0,
+    "termination_reason": null,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "player_id": "player-host",
+            "display_name": "Astra",
+            "team_id": "team_1",
+            "seat": 0
+          },
+          {
+            "player_id": "player-2",
+            "display_name": "Boreas",
+            "team_id": "team_1",
+            "seat": 1
+          }
+        ],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": "player-host",
+            "display_name": "Astra",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": "player-2",
+            "display_name": "Boreas",
+            "filled": true
+          }
+        ],
+        "tokens": []
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "player_id": "player-3",
+            "display_name": "Ceto",
+            "team_id": "team_2",
+            "seat": 0
+          },
+          {
+            "player_id": "player-4",
+            "display_name": "Ddraig",
+            "team_id": "team_2",
+            "seat": 1
+          }
+        ],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": "player-3",
+            "display_name": "Ceto",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": "player-4",
+            "display_name": "Ddraig",
+            "filled": true
+          }
+        ],
+        "tokens": []
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "player_id": "player-5",
+            "display_name": "Eir",
+            "team_id": "team_3",
+            "seat": 0
+          }
+        ],
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": "player-5",
+            "display_name": "Eir",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          }
+        ],
+        "tokens": []
+      }
+    ],
+    "players": [
+      {
+        "player_id": "player-host",
+        "display_name": "Astra",
+        "team_id": "team_1",
+        "seat": 0
+      },
+      {
+        "player_id": "player-2",
+        "display_name": "Boreas",
+        "team_id": "team_1",
+        "seat": 1
+      },
+      {
+        "player_id": "player-3",
+        "display_name": "Ceto",
+        "team_id": "team_2",
+        "seat": 0
+      },
+      {
+        "player_id": "player-4",
+        "display_name": "Ddraig",
+        "team_id": "team_2",
+        "seat": 1
+      },
+      {
+        "player_id": "player-5",
+        "display_name": "Eir",
+        "team_id": "team_3",
+        "seat": 0
+      }
+    ],
+    "state": null,
+    "legal_moves": [],
+    "viewer_player_id": "player-2",
+    "presence": {},
+    "opportunity_started_at": null,
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "preview": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "LOBBY",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": null,
+            "display_name": "Astra",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": "Boreas",
+            "filled": true
+          }
+        ]
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": null,
+            "display_name": "Ceto",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": "Ddraig",
+            "filled": true
+          }
+        ]
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "seats": [
+          {
+            "seat": 0,
+            "player_id": null,
+            "display_name": "Eir",
+            "filled": true
+          },
+          {
+            "seat": 1,
+            "player_id": null,
+            "display_name": null,
+            "filled": false
+          }
+        ]
+      }
+    ],
+    "open_seats": 1,
+    "total_seats": 6
+  },
+  "started": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "IN_PROGRESS",
+    "invite_code": "2WWYYVSJ",
+    "host_player_id": "player-host",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "reconnect_window_seconds": 60,
+    "board_version": "g2-balanced-60-v1",
+    "config": {
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1"
+    },
+    "created_at": "2026-12-25T12:00:00+00:00",
+    "started_at": "2026-12-25T12:00:00+00:00",
+    "finished_at": null,
+    "updated_at": "2026-12-25T12:00:00+00:00",
+    "state_version": 1,
+    "last_event_seq": 3,
+    "termination_reason": null,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-host",
+            "display_name": "Astra",
+            "team_id": "team_1",
+            "seat": 0
+          },
+          {
+            "id": "player-2",
+            "display_name": "Boreas",
+            "team_id": "team_1",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_1:token:0",
+            "index": 0,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:1",
+            "index": 1,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:2",
+            "index": 2,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:3",
+            "index": 3,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-4",
+            "display_name": "Ddraig",
+            "team_id": "team_2",
+            "seat": 0
+          },
+          {
+            "id": "player-3",
+            "display_name": "Ceto",
+            "team_id": "team_2",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_2:token:0",
+            "index": 0,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:1",
+            "index": 1,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:2",
+            "index": 2,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:3",
+            "index": 3,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-5",
+            "display_name": "Eir",
+            "team_id": "team_3",
+            "seat": 0
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_3:token:0",
+            "index": 0,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:1",
+            "index": 1,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:2",
+            "index": 2,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:3",
+            "index": 3,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      }
+    ],
+    "players": [
+      {
+        "player_id": "player-host",
+        "display_name": "Astra",
+        "team_id": "team_1",
+        "seat": 0
+      },
+      {
+        "player_id": "player-2",
+        "display_name": "Boreas",
+        "team_id": "team_1",
+        "seat": 1
+      },
+      {
+        "player_id": "player-4",
+        "display_name": "Ddraig",
+        "team_id": "team_2",
+        "seat": 0
+      },
+      {
+        "player_id": "player-3",
+        "display_name": "Ceto",
+        "team_id": "team_2",
+        "seat": 1
+      },
+      {
+        "player_id": "player-5",
+        "display_name": "Eir",
+        "team_id": "team_3",
+        "seat": 0
+      }
+    ],
+    "state": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "status": "IN_PROGRESS",
+      "phase": "AWAITING_ROLL",
+      "version": 1,
+      "last_event_seq": 3,
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "round_number": 1,
+      "opportunity_number": 1,
+      "current_team_id": "team_1",
+      "current_player_id": "player-host",
+      "dice_value": null,
+      "consecutive_sixes": 0,
+      "bonus_pending": false,
+      "placements": [],
+      "termination_reason": null,
+      "termination_actor": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "active_house_indices": [
+        0,
+        1,
+        2
+      ],
+      "team_order": [
+        "team_1",
+        "team_2",
+        "team_3"
+      ],
+      "roll_count": 0
+    },
+    "legal_moves": [],
+    "viewer_player_id": "player-host",
+    "presence": {
+      "player-host": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-2": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-3": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-4": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-5": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      }
+    },
+    "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "rolled": {
+    "match": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "name": "Friday Night Arena",
+      "mode": "private",
+      "status": "IN_PROGRESS",
+      "invite_code": "2WWYYVSJ",
+      "host_player_id": "player-host",
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "config": {
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1"
+      },
+      "created_at": "2026-12-25T12:00:00+00:00",
+      "started_at": "2026-12-25T12:00:00+00:00",
+      "finished_at": null,
+      "updated_at": "2026-12-25T12:00:00+00:00",
+      "state_version": 2,
+      "last_event_seq": 4,
+      "termination_reason": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "players": [
+        {
+          "player_id": "player-host",
+          "display_name": "Astra",
+          "team_id": "team_1",
+          "seat": 0
+        },
+        {
+          "player_id": "player-2",
+          "display_name": "Boreas",
+          "team_id": "team_1",
+          "seat": 1
+        },
+        {
+          "player_id": "player-4",
+          "display_name": "Ddraig",
+          "team_id": "team_2",
+          "seat": 0
+        },
+        {
+          "player_id": "player-3",
+          "display_name": "Ceto",
+          "team_id": "team_2",
+          "seat": 1
+        },
+        {
+          "player_id": "player-5",
+          "display_name": "Eir",
+          "team_id": "team_3",
+          "seat": 0
+        }
+      ],
+      "state": {
+        "match_id": "m_467b1b18ad9d4c17",
+        "status": "IN_PROGRESS",
+        "phase": "AWAITING_MOVE",
+        "version": 2,
+        "last_event_seq": 4,
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1",
+        "round_number": 1,
+        "opportunity_number": 1,
+        "current_team_id": "team_1",
+        "current_player_id": "player-host",
+        "dice_value": 6,
+        "consecutive_sixes": 1,
+        "bonus_pending": false,
+        "placements": [],
+        "termination_reason": null,
+        "termination_actor": null,
+        "teams": [
+          {
+            "id": "team_1",
+            "name": "Valkyrie",
+            "house_index": 0,
+            "house_id": "VALKYRIE",
+            "house_name": "Valkyrie",
+            "colour": "Red",
+            "colour_hex": "#e63946",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-host",
+                "display_name": "Astra",
+                "team_id": "team_1",
+                "seat": 0
+              },
+              {
+                "id": "player-2",
+                "display_name": "Boreas",
+                "team_id": "team_1",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_1:token:0",
+                "index": 0,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:1",
+                "index": 1,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:2",
+                "index": 2,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:3",
+                "index": 3,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_2",
+            "name": "Drakonis",
+            "house_index": 1,
+            "house_id": "DRAKONIS",
+            "house_name": "Drakonis",
+            "colour": "Blue",
+            "colour_hex": "#2f6fed",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-4",
+                "display_name": "Ddraig",
+                "team_id": "team_2",
+                "seat": 0
+              },
+              {
+                "id": "player-3",
+                "display_name": "Ceto",
+                "team_id": "team_2",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_2:token:0",
+                "index": 0,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:1",
+                "index": 1,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:2",
+                "index": 2,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:3",
+                "index": 3,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_3",
+            "name": "Northwolf",
+            "house_index": 2,
+            "house_id": "NORTHWOLF",
+            "house_name": "Northwolf",
+            "colour": "Green",
+            "colour_hex": "#2e9e5b",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-5",
+                "display_name": "Eir",
+                "team_id": "team_3",
+                "seat": 0
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_3:token:0",
+                "index": 0,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:1",
+                "index": 1,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:2",
+                "index": 2,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:3",
+                "index": 3,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          }
+        ],
+        "active_house_indices": [
+          0,
+          1,
+          2
+        ],
+        "team_order": [
+          "team_1",
+          "team_2",
+          "team_3"
+        ],
+        "roll_count": 1
+      },
+      "legal_moves": [
+        {
+          "token_index": 0,
+          "token_id": "team_1:token:0",
+          "team_id": "team_1",
+          "route": "BASE_EXIT",
+          "from_state": "BASE",
+          "from_progress": null,
+          "from_cell": null,
+          "to_state": "MAIN_TRACK",
+          "to_progress": 0,
+          "to_cell": 0,
+          "to_lane_index": null,
+          "dice_value": 6,
+          "finishes": false,
+          "exits_base": true,
+          "enters_lane": false,
+          "captures": []
+        },
+        {
+          "token_index": 1,
+          "token_id": "team_1:token:1",
+          "team_id": "team_1",
+          "route": "BASE_EXIT",
+          "from_state": "BASE",
+          "from_progress": null,
+          "from_cell": null,
+          "to_state": "MAIN_TRACK",
+          "to_progress": 0,
+          "to_cell": 0,
+          "to_lane_index": null,
+          "dice_value": 6,
+          "finishes": false,
+          "exits_base": true,
+          "enters_lane": false,
+          "captures": []
+        },
+        {
+          "token_index": 2,
+          "token_id": "team_1:token:2",
+          "team_id": "team_1",
+          "route": "BASE_EXIT",
+          "from_state": "BASE",
+          "from_progress": null,
+          "from_cell": null,
+          "to_state": "MAIN_TRACK",
+          "to_progress": 0,
+          "to_cell": 0,
+          "to_lane_index": null,
+          "dice_value": 6,
+          "finishes": false,
+          "exits_base": true,
+          "enters_lane": false,
+          "captures": []
+        },
+        {
+          "token_index": 3,
+          "token_id": "team_1:token:3",
+          "team_id": "team_1",
+          "route": "BASE_EXIT",
+          "from_state": "BASE",
+          "from_progress": null,
+          "from_cell": null,
+          "to_state": "MAIN_TRACK",
+          "to_progress": 0,
+          "to_cell": 0,
+          "to_lane_index": null,
+          "dice_value": 6,
+          "finishes": false,
+          "exits_base": true,
+          "enters_lane": false,
+          "captures": []
+        }
+      ],
+      "viewer_player_id": "player-host",
+      "presence": {
+        "player-host": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-2": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-3": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-4": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-5": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        }
+      },
+      "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+      "server_time": "2026-12-25T12:00:00+00:00"
+    },
+    "action": "roll_dice",
+    "events": [
+      {
+        "seq": 4,
+        "type": "DiceRolled",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "dice": 6,
+          "is_bonus_roll": false,
+          "round": 1,
+          "opportunity_number": 1,
+          "consecutive_sixes": 1
+        }
+      }
+    ],
+    "dice_value": 6,
+    "legal_moves": [
+      {
+        "token_index": 0,
+        "token_id": "team_1:token:0",
+        "team_id": "team_1",
+        "route": "BASE_EXIT",
+        "from_state": "BASE",
+        "from_progress": null,
+        "from_cell": null,
+        "to_state": "MAIN_TRACK",
+        "to_progress": 0,
+        "to_cell": 0,
+        "to_lane_index": null,
+        "dice_value": 6,
+        "finishes": false,
+        "exits_base": true,
+        "enters_lane": false,
+        "captures": []
+      },
+      {
+        "token_index": 1,
+        "token_id": "team_1:token:1",
+        "team_id": "team_1",
+        "route": "BASE_EXIT",
+        "from_state": "BASE",
+        "from_progress": null,
+        "from_cell": null,
+        "to_state": "MAIN_TRACK",
+        "to_progress": 0,
+        "to_cell": 0,
+        "to_lane_index": null,
+        "dice_value": 6,
+        "finishes": false,
+        "exits_base": true,
+        "enters_lane": false,
+        "captures": []
+      },
+      {
+        "token_index": 2,
+        "token_id": "team_1:token:2",
+        "team_id": "team_1",
+        "route": "BASE_EXIT",
+        "from_state": "BASE",
+        "from_progress": null,
+        "from_cell": null,
+        "to_state": "MAIN_TRACK",
+        "to_progress": 0,
+        "to_cell": 0,
+        "to_lane_index": null,
+        "dice_value": 6,
+        "finishes": false,
+        "exits_base": true,
+        "enters_lane": false,
+        "captures": []
+      },
+      {
+        "token_index": 3,
+        "token_id": "team_1:token:3",
+        "team_id": "team_1",
+        "route": "BASE_EXIT",
+        "from_state": "BASE",
+        "from_progress": null,
+        "from_cell": null,
+        "to_state": "MAIN_TRACK",
+        "to_progress": 0,
+        "to_cell": 0,
+        "to_lane_index": null,
+        "dice_value": 6,
+        "finishes": false,
+        "exits_base": true,
+        "enters_lane": false,
+        "captures": []
+      }
+    ],
+    "move": null,
+    "captures": [],
+    "bonus": null,
+    "replayed": false
+  },
+  "moved": {
+    "match": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "name": "Friday Night Arena",
+      "mode": "private",
+      "status": "IN_PROGRESS",
+      "invite_code": "2WWYYVSJ",
+      "host_player_id": "player-host",
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "config": {
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1"
+      },
+      "created_at": "2026-12-25T12:00:00+00:00",
+      "started_at": "2026-12-25T12:00:00+00:00",
+      "finished_at": null,
+      "updated_at": "2026-12-25T12:00:00+00:00",
+      "state_version": 3,
+      "last_event_seq": 11,
+      "termination_reason": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 1,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 0,
+              "cell": 0
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "players": [
+        {
+          "player_id": "player-host",
+          "display_name": "Astra",
+          "team_id": "team_1",
+          "seat": 0
+        },
+        {
+          "player_id": "player-2",
+          "display_name": "Boreas",
+          "team_id": "team_1",
+          "seat": 1
+        },
+        {
+          "player_id": "player-4",
+          "display_name": "Ddraig",
+          "team_id": "team_2",
+          "seat": 0
+        },
+        {
+          "player_id": "player-3",
+          "display_name": "Ceto",
+          "team_id": "team_2",
+          "seat": 1
+        },
+        {
+          "player_id": "player-5",
+          "display_name": "Eir",
+          "team_id": "team_3",
+          "seat": 0
+        }
+      ],
+      "state": {
+        "match_id": "m_467b1b18ad9d4c17",
+        "status": "IN_PROGRESS",
+        "phase": "AWAITING_ROLL",
+        "version": 3,
+        "last_event_seq": 11,
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1",
+        "round_number": 1,
+        "opportunity_number": 1,
+        "current_team_id": "team_1",
+        "current_player_id": "player-host",
+        "dice_value": null,
+        "consecutive_sixes": 1,
+        "bonus_pending": true,
+        "placements": [],
+        "termination_reason": null,
+        "termination_actor": null,
+        "teams": [
+          {
+            "id": "team_1",
+            "name": "Valkyrie",
+            "house_index": 0,
+            "house_id": "VALKYRIE",
+            "house_name": "Valkyrie",
+            "colour": "Red",
+            "colour_hex": "#e63946",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 1,
+            "players": [
+              {
+                "id": "player-host",
+                "display_name": "Astra",
+                "team_id": "team_1",
+                "seat": 0
+              },
+              {
+                "id": "player-2",
+                "display_name": "Boreas",
+                "team_id": "team_1",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_1:token:0",
+                "index": 0,
+                "team_id": "team_1",
+                "state": "MAIN_TRACK",
+                "progress": 0,
+                "cell": 0
+              },
+              {
+                "id": "team_1:token:1",
+                "index": 1,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:2",
+                "index": 2,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:3",
+                "index": 3,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_2",
+            "name": "Drakonis",
+            "house_index": 1,
+            "house_id": "DRAKONIS",
+            "house_name": "Drakonis",
+            "colour": "Blue",
+            "colour_hex": "#2f6fed",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-4",
+                "display_name": "Ddraig",
+                "team_id": "team_2",
+                "seat": 0
+              },
+              {
+                "id": "player-3",
+                "display_name": "Ceto",
+                "team_id": "team_2",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_2:token:0",
+                "index": 0,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:1",
+                "index": 1,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:2",
+                "index": 2,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:3",
+                "index": 3,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_3",
+            "name": "Northwolf",
+            "house_index": 2,
+            "house_id": "NORTHWOLF",
+            "house_name": "Northwolf",
+            "colour": "Green",
+            "colour_hex": "#2e9e5b",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-5",
+                "display_name": "Eir",
+                "team_id": "team_3",
+                "seat": 0
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_3:token:0",
+                "index": 0,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:1",
+                "index": 1,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:2",
+                "index": 2,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:3",
+                "index": 3,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          }
+        ],
+        "active_house_indices": [
+          0,
+          1,
+          2
+        ],
+        "team_order": [
+          "team_1",
+          "team_2",
+          "team_3"
+        ],
+        "roll_count": 1
+      },
+      "legal_moves": [],
+      "viewer_player_id": "player-host",
+      "presence": {
+        "player-host": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-2": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-3": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-4": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-5": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        }
+      },
+      "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+      "server_time": "2026-12-25T12:00:00+00:00"
+    },
+    "action": "move_token",
+    "events": [
+      {
+        "seq": 5,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_ACTION",
+          "action": "move_token",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "route": "BASE_EXIT"
+        }
+      },
+      {
+        "seq": 6,
+        "type": "TokenExitedBase",
+        "payload": {
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "token_index": 0,
+          "dice": 6,
+          "from_state": "BASE",
+          "to_state": "MAIN_TRACK",
+          "to_progress": 0,
+          "to_cell": 0,
+          "round": 1,
+          "opportunity_number": 1
+        }
+      },
+      {
+        "seq": 7,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_CAPTURE",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "capture_count": 0
+        }
+      },
+      {
+        "seq": 8,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_FINISH",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "finished": false
+        }
+      },
+      {
+        "seq": 9,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_PLACEMENTS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "finished_count": 0,
+          "team_completed": false
+        }
+      },
+      {
+        "seq": 10,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "EVALUATING_BONUS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "team_completed": false
+        }
+      },
+      {
+        "seq": 11,
+        "type": "BonusGranted",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "dice_value": 6,
+          "sources": [
+            "SIX"
+          ],
+          "primary": "SIX",
+          "granted_roll": true,
+          "opportunity_number": 1,
+          "round": 1,
+          "is_winning_action": false
+        }
+      }
+    ],
+    "dice_value": 6,
+    "legal_moves": [],
+    "move": {
+      "token_index": 0,
+      "token_id": "team_1:token:0",
+      "team_id": "team_1",
+      "route": "BASE_EXIT",
+      "from_state": "BASE",
+      "from_progress": null,
+      "from_cell": null,
+      "to_state": "MAIN_TRACK",
+      "to_progress": 0,
+      "to_cell": 0,
+      "to_lane_index": null,
+      "dice_value": 6,
+      "finishes": false,
+      "exits_base": true,
+      "enters_lane": false,
+      "captures": []
+    },
+    "captures": [],
+    "bonus": {
+      "dice_value": 6,
+      "captured_opponents": 0,
+      "captured_teammates": 0,
+      "finished_token": false,
+      "team_completed": false,
+      "sources": [
+        "SIX"
+      ],
+      "primary": "SIX",
+      "granted": true
+    },
+    "replayed": false
+  },
+  "bonus_rolled": {
+    "match": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "name": "Friday Night Arena",
+      "mode": "private",
+      "status": "IN_PROGRESS",
+      "invite_code": "2WWYYVSJ",
+      "host_player_id": "player-host",
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "config": {
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1"
+      },
+      "created_at": "2026-12-25T12:00:00+00:00",
+      "started_at": "2026-12-25T12:00:00+00:00",
+      "finished_at": null,
+      "updated_at": "2026-12-25T12:00:00+00:00",
+      "state_version": 4,
+      "last_event_seq": 12,
+      "termination_reason": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 1,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 0,
+              "cell": 0
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "players": [
+        {
+          "player_id": "player-host",
+          "display_name": "Astra",
+          "team_id": "team_1",
+          "seat": 0
+        },
+        {
+          "player_id": "player-2",
+          "display_name": "Boreas",
+          "team_id": "team_1",
+          "seat": 1
+        },
+        {
+          "player_id": "player-4",
+          "display_name": "Ddraig",
+          "team_id": "team_2",
+          "seat": 0
+        },
+        {
+          "player_id": "player-3",
+          "display_name": "Ceto",
+          "team_id": "team_2",
+          "seat": 1
+        },
+        {
+          "player_id": "player-5",
+          "display_name": "Eir",
+          "team_id": "team_3",
+          "seat": 0
+        }
+      ],
+      "state": {
+        "match_id": "m_467b1b18ad9d4c17",
+        "status": "IN_PROGRESS",
+        "phase": "AWAITING_MOVE",
+        "version": 4,
+        "last_event_seq": 12,
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1",
+        "round_number": 1,
+        "opportunity_number": 1,
+        "current_team_id": "team_1",
+        "current_player_id": "player-host",
+        "dice_value": 2,
+        "consecutive_sixes": 0,
+        "bonus_pending": false,
+        "placements": [],
+        "termination_reason": null,
+        "termination_actor": null,
+        "teams": [
+          {
+            "id": "team_1",
+            "name": "Valkyrie",
+            "house_index": 0,
+            "house_id": "VALKYRIE",
+            "house_name": "Valkyrie",
+            "colour": "Red",
+            "colour_hex": "#e63946",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 1,
+            "players": [
+              {
+                "id": "player-host",
+                "display_name": "Astra",
+                "team_id": "team_1",
+                "seat": 0
+              },
+              {
+                "id": "player-2",
+                "display_name": "Boreas",
+                "team_id": "team_1",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_1:token:0",
+                "index": 0,
+                "team_id": "team_1",
+                "state": "MAIN_TRACK",
+                "progress": 0,
+                "cell": 0
+              },
+              {
+                "id": "team_1:token:1",
+                "index": 1,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:2",
+                "index": 2,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:3",
+                "index": 3,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_2",
+            "name": "Drakonis",
+            "house_index": 1,
+            "house_id": "DRAKONIS",
+            "house_name": "Drakonis",
+            "colour": "Blue",
+            "colour_hex": "#2f6fed",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-4",
+                "display_name": "Ddraig",
+                "team_id": "team_2",
+                "seat": 0
+              },
+              {
+                "id": "player-3",
+                "display_name": "Ceto",
+                "team_id": "team_2",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_2:token:0",
+                "index": 0,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:1",
+                "index": 1,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:2",
+                "index": 2,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:3",
+                "index": 3,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_3",
+            "name": "Northwolf",
+            "house_index": 2,
+            "house_id": "NORTHWOLF",
+            "house_name": "Northwolf",
+            "colour": "Green",
+            "colour_hex": "#2e9e5b",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-5",
+                "display_name": "Eir",
+                "team_id": "team_3",
+                "seat": 0
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_3:token:0",
+                "index": 0,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:1",
+                "index": 1,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:2",
+                "index": 2,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:3",
+                "index": 3,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          }
+        ],
+        "active_house_indices": [
+          0,
+          1,
+          2
+        ],
+        "team_order": [
+          "team_1",
+          "team_2",
+          "team_3"
+        ],
+        "roll_count": 2
+      },
+      "legal_moves": [
+        {
+          "token_index": 0,
+          "token_id": "team_1:token:0",
+          "team_id": "team_1",
+          "route": "MAIN_TRACK",
+          "from_state": "MAIN_TRACK",
+          "from_progress": 0,
+          "from_cell": 0,
+          "to_state": "MAIN_TRACK",
+          "to_progress": 2,
+          "to_cell": 2,
+          "to_lane_index": null,
+          "dice_value": 2,
+          "finishes": false,
+          "exits_base": false,
+          "enters_lane": false,
+          "captures": []
+        }
+      ],
+      "viewer_player_id": "player-host",
+      "presence": {
+        "player-host": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-2": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-3": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-4": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-5": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        }
+      },
+      "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+      "server_time": "2026-12-25T12:00:00+00:00"
+    },
+    "action": "roll_dice",
+    "events": [
+      {
+        "seq": 12,
+        "type": "DiceRolled",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "dice": 2,
+          "is_bonus_roll": true,
+          "round": 1,
+          "opportunity_number": 1,
+          "consecutive_sixes": 0
+        }
+      }
+    ],
+    "dice_value": 2,
+    "legal_moves": [
+      {
+        "token_index": 0,
+        "token_id": "team_1:token:0",
+        "team_id": "team_1",
+        "route": "MAIN_TRACK",
+        "from_state": "MAIN_TRACK",
+        "from_progress": 0,
+        "from_cell": 0,
+        "to_state": "MAIN_TRACK",
+        "to_progress": 2,
+        "to_cell": 2,
+        "to_lane_index": null,
+        "dice_value": 2,
+        "finishes": false,
+        "exits_base": false,
+        "enters_lane": false,
+        "captures": []
+      }
+    ],
+    "move": null,
+    "captures": [],
+    "bonus": null,
+    "replayed": false
+  },
+  "bonus_moved": {
+    "match": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "name": "Friday Night Arena",
+      "mode": "private",
+      "status": "IN_PROGRESS",
+      "invite_code": "2WWYYVSJ",
+      "host_player_id": "player-host",
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "config": {
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1"
+      },
+      "created_at": "2026-12-25T12:00:00+00:00",
+      "started_at": "2026-12-25T12:00:00+00:00",
+      "finished_at": null,
+      "updated_at": "2026-12-25T12:00:00+00:00",
+      "state_version": 5,
+      "last_event_seq": 21,
+      "termination_reason": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 3,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 2,
+              "cell": 2
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "players": [
+        {
+          "player_id": "player-host",
+          "display_name": "Astra",
+          "team_id": "team_1",
+          "seat": 0
+        },
+        {
+          "player_id": "player-2",
+          "display_name": "Boreas",
+          "team_id": "team_1",
+          "seat": 1
+        },
+        {
+          "player_id": "player-4",
+          "display_name": "Ddraig",
+          "team_id": "team_2",
+          "seat": 0
+        },
+        {
+          "player_id": "player-3",
+          "display_name": "Ceto",
+          "team_id": "team_2",
+          "seat": 1
+        },
+        {
+          "player_id": "player-5",
+          "display_name": "Eir",
+          "team_id": "team_3",
+          "seat": 0
+        }
+      ],
+      "state": {
+        "match_id": "m_467b1b18ad9d4c17",
+        "status": "IN_PROGRESS",
+        "phase": "AWAITING_ROLL",
+        "version": 5,
+        "last_event_seq": 21,
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1",
+        "round_number": 1,
+        "opportunity_number": 2,
+        "current_team_id": "team_2",
+        "current_player_id": "player-4",
+        "dice_value": null,
+        "consecutive_sixes": 0,
+        "bonus_pending": false,
+        "placements": [],
+        "termination_reason": null,
+        "termination_actor": null,
+        "teams": [
+          {
+            "id": "team_1",
+            "name": "Valkyrie",
+            "house_index": 0,
+            "house_id": "VALKYRIE",
+            "house_name": "Valkyrie",
+            "colour": "Red",
+            "colour_hex": "#e63946",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 3,
+            "players": [
+              {
+                "id": "player-host",
+                "display_name": "Astra",
+                "team_id": "team_1",
+                "seat": 0
+              },
+              {
+                "id": "player-2",
+                "display_name": "Boreas",
+                "team_id": "team_1",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_1:token:0",
+                "index": 0,
+                "team_id": "team_1",
+                "state": "MAIN_TRACK",
+                "progress": 2,
+                "cell": 2
+              },
+              {
+                "id": "team_1:token:1",
+                "index": 1,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:2",
+                "index": 2,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:3",
+                "index": 3,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_2",
+            "name": "Drakonis",
+            "house_index": 1,
+            "house_id": "DRAKONIS",
+            "house_name": "Drakonis",
+            "colour": "Blue",
+            "colour_hex": "#2f6fed",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-4",
+                "display_name": "Ddraig",
+                "team_id": "team_2",
+                "seat": 0
+              },
+              {
+                "id": "player-3",
+                "display_name": "Ceto",
+                "team_id": "team_2",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_2:token:0",
+                "index": 0,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:1",
+                "index": 1,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:2",
+                "index": 2,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:3",
+                "index": 3,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_3",
+            "name": "Northwolf",
+            "house_index": 2,
+            "house_id": "NORTHWOLF",
+            "house_name": "Northwolf",
+            "colour": "Green",
+            "colour_hex": "#2e9e5b",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-5",
+                "display_name": "Eir",
+                "team_id": "team_3",
+                "seat": 0
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_3:token:0",
+                "index": 0,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:1",
+                "index": 1,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:2",
+                "index": 2,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:3",
+                "index": 3,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          }
+        ],
+        "active_house_indices": [
+          0,
+          1,
+          2
+        ],
+        "team_order": [
+          "team_1",
+          "team_2",
+          "team_3"
+        ],
+        "roll_count": 2
+      },
+      "legal_moves": [],
+      "viewer_player_id": "player-host",
+      "presence": {
+        "player-host": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-2": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-3": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-4": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-5": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        }
+      },
+      "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+      "server_time": "2026-12-25T12:00:00+00:00"
+    },
+    "action": "move_token",
+    "events": [
+      {
+        "seq": 13,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_ACTION",
+          "action": "move_token",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "route": "MAIN_TRACK"
+        }
+      },
+      {
+        "seq": 14,
+        "type": "TokenMoved",
+        "payload": {
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "token_index": 0,
+          "dice": 2,
+          "route": "MAIN_TRACK",
+          "from_state": "MAIN_TRACK",
+          "from_progress": 0,
+          "from_cell": 0,
+          "to_state": "MAIN_TRACK",
+          "to_progress": 2,
+          "to_cell": 2,
+          "lane_index": null,
+          "round": 1,
+          "opportunity_number": 1
+        }
+      },
+      {
+        "seq": 15,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_CAPTURE",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "capture_count": 0
+        }
+      },
+      {
+        "seq": 16,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_FINISH",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "finished": false
+        }
+      },
+      {
+        "seq": 17,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_PLACEMENTS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "finished_count": 0,
+          "team_completed": false
+        }
+      },
+      {
+        "seq": 18,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "EVALUATING_BONUS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "team_completed": false
+        }
+      },
+      {
+        "seq": 19,
+        "type": "OpportunityEnded",
+        "payload": {
+          "reason": "ACTION_RESOLVED",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "round": 1,
+          "opportunity_number": 1,
+          "dice_value": 2
+        }
+      },
+      {
+        "seq": 20,
+        "type": "PlayerScheduled",
+        "payload": {
+          "player_id": "player-4",
+          "team_id": "team_2",
+          "round": 1,
+          "seat": 0,
+          "opportunity_number": 2
+        }
+      },
+      {
+        "seq": 21,
+        "type": "TurnStarted",
+        "payload": {
+          "player_id": "player-4",
+          "team_id": "team_2",
+          "round": 1,
+          "seat": 0,
+          "opportunity_number": 2,
+          "phase": "AWAITING_ROLL"
+        }
+      }
+    ],
+    "dice_value": 2,
+    "legal_moves": [],
+    "move": {
+      "token_index": 0,
+      "token_id": "team_1:token:0",
+      "team_id": "team_1",
+      "route": "MAIN_TRACK",
+      "from_state": "MAIN_TRACK",
+      "from_progress": 0,
+      "from_cell": 0,
+      "to_state": "MAIN_TRACK",
+      "to_progress": 2,
+      "to_cell": 2,
+      "to_lane_index": null,
+      "dice_value": 2,
+      "finishes": false,
+      "exits_base": false,
+      "enters_lane": false,
+      "captures": []
+    },
+    "captures": [],
+    "bonus": {
+      "dice_value": 2,
+      "captured_opponents": 0,
+      "captured_teammates": 0,
+      "finished_token": false,
+      "team_completed": false,
+      "sources": [],
+      "primary": null,
+      "granted": false
+    },
+    "replayed": false
+  },
+  "team2_turn": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "IN_PROGRESS",
+    "invite_code": "2WWYYVSJ",
+    "host_player_id": "player-host",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "reconnect_window_seconds": 60,
+    "board_version": "g2-balanced-60-v1",
+    "config": {
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1"
+    },
+    "created_at": "2026-12-25T12:00:00+00:00",
+    "started_at": "2026-12-25T12:00:00+00:00",
+    "finished_at": null,
+    "updated_at": "2026-12-25T12:00:00+00:00",
+    "state_version": 5,
+    "last_event_seq": 21,
+    "termination_reason": null,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 3,
+        "players": [
+          {
+            "id": "player-host",
+            "display_name": "Astra",
+            "team_id": "team_1",
+            "seat": 0
+          },
+          {
+            "id": "player-2",
+            "display_name": "Boreas",
+            "team_id": "team_1",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_1:token:0",
+            "index": 0,
+            "team_id": "team_1",
+            "state": "MAIN_TRACK",
+            "progress": 2,
+            "cell": 2
+          },
+          {
+            "id": "team_1:token:1",
+            "index": 1,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:2",
+            "index": 2,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:3",
+            "index": 3,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-4",
+            "display_name": "Ddraig",
+            "team_id": "team_2",
+            "seat": 0
+          },
+          {
+            "id": "player-3",
+            "display_name": "Ceto",
+            "team_id": "team_2",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_2:token:0",
+            "index": 0,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:1",
+            "index": 1,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:2",
+            "index": 2,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:3",
+            "index": 3,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-5",
+            "display_name": "Eir",
+            "team_id": "team_3",
+            "seat": 0
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_3:token:0",
+            "index": 0,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:1",
+            "index": 1,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:2",
+            "index": 2,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:3",
+            "index": 3,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      }
+    ],
+    "players": [
+      {
+        "player_id": "player-host",
+        "display_name": "Astra",
+        "team_id": "team_1",
+        "seat": 0
+      },
+      {
+        "player_id": "player-2",
+        "display_name": "Boreas",
+        "team_id": "team_1",
+        "seat": 1
+      },
+      {
+        "player_id": "player-4",
+        "display_name": "Ddraig",
+        "team_id": "team_2",
+        "seat": 0
+      },
+      {
+        "player_id": "player-3",
+        "display_name": "Ceto",
+        "team_id": "team_2",
+        "seat": 1
+      },
+      {
+        "player_id": "player-5",
+        "display_name": "Eir",
+        "team_id": "team_3",
+        "seat": 0
+      }
+    ],
+    "state": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "status": "IN_PROGRESS",
+      "phase": "AWAITING_ROLL",
+      "version": 5,
+      "last_event_seq": 21,
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "round_number": 1,
+      "opportunity_number": 2,
+      "current_team_id": "team_2",
+      "current_player_id": "player-4",
+      "dice_value": null,
+      "consecutive_sixes": 0,
+      "bonus_pending": false,
+      "placements": [],
+      "termination_reason": null,
+      "termination_actor": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 3,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 2,
+              "cell": 2
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "active_house_indices": [
+        0,
+        1,
+        2
+      ],
+      "team_order": [
+        "team_1",
+        "team_2",
+        "team_3"
+      ],
+      "roll_count": 2
+    },
+    "legal_moves": [],
+    "viewer_player_id": "player-host",
+    "presence": {
+      "player-host": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-2": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-3": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-4": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-5": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      }
+    },
+    "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "team2_view_turn": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "IN_PROGRESS",
+    "invite_code": "2WWYYVSJ",
+    "host_player_id": "player-host",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "reconnect_window_seconds": 60,
+    "board_version": "g2-balanced-60-v1",
+    "config": {
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1"
+    },
+    "created_at": "2026-12-25T12:00:00+00:00",
+    "started_at": "2026-12-25T12:00:00+00:00",
+    "finished_at": null,
+    "updated_at": "2026-12-25T12:00:00+00:00",
+    "state_version": 5,
+    "last_event_seq": 21,
+    "termination_reason": null,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 3,
+        "players": [
+          {
+            "id": "player-host",
+            "display_name": "Astra",
+            "team_id": "team_1",
+            "seat": 0
+          },
+          {
+            "id": "player-2",
+            "display_name": "Boreas",
+            "team_id": "team_1",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_1:token:0",
+            "index": 0,
+            "team_id": "team_1",
+            "state": "MAIN_TRACK",
+            "progress": 2,
+            "cell": 2
+          },
+          {
+            "id": "team_1:token:1",
+            "index": 1,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:2",
+            "index": 2,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:3",
+            "index": 3,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-4",
+            "display_name": "Ddraig",
+            "team_id": "team_2",
+            "seat": 0
+          },
+          {
+            "id": "player-3",
+            "display_name": "Ceto",
+            "team_id": "team_2",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_2:token:0",
+            "index": 0,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:1",
+            "index": 1,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:2",
+            "index": 2,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:3",
+            "index": 3,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-5",
+            "display_name": "Eir",
+            "team_id": "team_3",
+            "seat": 0
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_3:token:0",
+            "index": 0,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:1",
+            "index": 1,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:2",
+            "index": 2,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:3",
+            "index": 3,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      }
+    ],
+    "players": [
+      {
+        "player_id": "player-host",
+        "display_name": "Astra",
+        "team_id": "team_1",
+        "seat": 0
+      },
+      {
+        "player_id": "player-2",
+        "display_name": "Boreas",
+        "team_id": "team_1",
+        "seat": 1
+      },
+      {
+        "player_id": "player-4",
+        "display_name": "Ddraig",
+        "team_id": "team_2",
+        "seat": 0
+      },
+      {
+        "player_id": "player-3",
+        "display_name": "Ceto",
+        "team_id": "team_2",
+        "seat": 1
+      },
+      {
+        "player_id": "player-5",
+        "display_name": "Eir",
+        "team_id": "team_3",
+        "seat": 0
+      }
+    ],
+    "state": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "status": "IN_PROGRESS",
+      "phase": "AWAITING_ROLL",
+      "version": 5,
+      "last_event_seq": 21,
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "round_number": 1,
+      "opportunity_number": 2,
+      "current_team_id": "team_2",
+      "current_player_id": "player-4",
+      "dice_value": null,
+      "consecutive_sixes": 0,
+      "bonus_pending": false,
+      "placements": [],
+      "termination_reason": null,
+      "termination_actor": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 3,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 2,
+              "cell": 2
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "active_house_indices": [
+        0,
+        1,
+        2
+      ],
+      "team_order": [
+        "team_1",
+        "team_2",
+        "team_3"
+      ],
+      "roll_count": 2
+    },
+    "legal_moves": [],
+    "viewer_player_id": "player-2",
+    "presence": {
+      "player-host": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-2": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-3": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-4": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-5": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      }
+    },
+    "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "sync_snapshot": {
+    "match": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "name": "Friday Night Arena",
+      "mode": "private",
+      "status": "IN_PROGRESS",
+      "invite_code": "2WWYYVSJ",
+      "host_player_id": "player-host",
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "config": {
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1"
+      },
+      "created_at": "2026-12-25T12:00:00+00:00",
+      "started_at": "2026-12-25T12:00:00+00:00",
+      "finished_at": null,
+      "updated_at": "2026-12-25T12:00:00+00:00",
+      "state_version": 5,
+      "last_event_seq": 21,
+      "termination_reason": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 3,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 2,
+              "cell": 2
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "players": [
+        {
+          "player_id": "player-host",
+          "display_name": "Astra",
+          "team_id": "team_1",
+          "seat": 0
+        },
+        {
+          "player_id": "player-2",
+          "display_name": "Boreas",
+          "team_id": "team_1",
+          "seat": 1
+        },
+        {
+          "player_id": "player-4",
+          "display_name": "Ddraig",
+          "team_id": "team_2",
+          "seat": 0
+        },
+        {
+          "player_id": "player-3",
+          "display_name": "Ceto",
+          "team_id": "team_2",
+          "seat": 1
+        },
+        {
+          "player_id": "player-5",
+          "display_name": "Eir",
+          "team_id": "team_3",
+          "seat": 0
+        }
+      ],
+      "state": {
+        "match_id": "m_467b1b18ad9d4c17",
+        "status": "IN_PROGRESS",
+        "phase": "AWAITING_ROLL",
+        "version": 5,
+        "last_event_seq": 21,
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1",
+        "round_number": 1,
+        "opportunity_number": 2,
+        "current_team_id": "team_2",
+        "current_player_id": "player-4",
+        "dice_value": null,
+        "consecutive_sixes": 0,
+        "bonus_pending": false,
+        "placements": [],
+        "termination_reason": null,
+        "termination_actor": null,
+        "teams": [
+          {
+            "id": "team_1",
+            "name": "Valkyrie",
+            "house_index": 0,
+            "house_id": "VALKYRIE",
+            "house_name": "Valkyrie",
+            "colour": "Red",
+            "colour_hex": "#e63946",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 3,
+            "players": [
+              {
+                "id": "player-host",
+                "display_name": "Astra",
+                "team_id": "team_1",
+                "seat": 0
+              },
+              {
+                "id": "player-2",
+                "display_name": "Boreas",
+                "team_id": "team_1",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_1:token:0",
+                "index": 0,
+                "team_id": "team_1",
+                "state": "MAIN_TRACK",
+                "progress": 2,
+                "cell": 2
+              },
+              {
+                "id": "team_1:token:1",
+                "index": 1,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:2",
+                "index": 2,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:3",
+                "index": 3,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_2",
+            "name": "Drakonis",
+            "house_index": 1,
+            "house_id": "DRAKONIS",
+            "house_name": "Drakonis",
+            "colour": "Blue",
+            "colour_hex": "#2f6fed",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-4",
+                "display_name": "Ddraig",
+                "team_id": "team_2",
+                "seat": 0
+              },
+              {
+                "id": "player-3",
+                "display_name": "Ceto",
+                "team_id": "team_2",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_2:token:0",
+                "index": 0,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:1",
+                "index": 1,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:2",
+                "index": 2,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:3",
+                "index": 3,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_3",
+            "name": "Northwolf",
+            "house_index": 2,
+            "house_id": "NORTHWOLF",
+            "house_name": "Northwolf",
+            "colour": "Green",
+            "colour_hex": "#2e9e5b",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-5",
+                "display_name": "Eir",
+                "team_id": "team_3",
+                "seat": 0
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_3:token:0",
+                "index": 0,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:1",
+                "index": 1,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:2",
+                "index": 2,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:3",
+                "index": 3,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          }
+        ],
+        "active_house_indices": [
+          0,
+          1,
+          2
+        ],
+        "team_order": [
+          "team_1",
+          "team_2",
+          "team_3"
+        ],
+        "roll_count": 2
+      },
+      "legal_moves": [],
+      "viewer_player_id": "player-host",
+      "presence": {
+        "player-host": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-2": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-3": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-4": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-5": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        }
+      },
+      "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+      "server_time": "2026-12-25T12:00:00+00:00"
+    },
+    "events": [
+      {
+        "seq": 1,
+        "type": "MatchStarted",
+        "payload": {
+          "match_id": "m_467b1b18ad9d4c17",
+          "board_version": "g2-balanced-60-v1",
+          "friendly_fire": false,
+          "time_limit_seconds": 5400,
+          "reconnect_window_seconds": 60,
+          "team_count": 3,
+          "active_house_indices": [
+            0,
+            1,
+            2
+          ],
+          "team_order": [
+            "team_1",
+            "team_2",
+            "team_3"
+          ],
+          "tie_break_order": [
+            "team_1",
+            "team_2",
+            "team_3"
+          ],
+          "teams": [
+            {
+              "id": "team_1",
+              "name": "Valkyrie",
+              "house_index": 0,
+              "house_id": "VALKYRIE",
+              "players": [
+                {
+                  "id": "player-host",
+                  "display_name": "Astra",
+                  "seat": 0
+                },
+                {
+                  "id": "player-2",
+                  "display_name": "Boreas",
+                  "seat": 1
+                }
+              ],
+              "token_ids": [
+                "team_1:token:0",
+                "team_1:token:1",
+                "team_1:token:2",
+                "team_1:token:3"
+              ]
+            },
+            {
+              "id": "team_2",
+              "name": "Drakonis",
+              "house_index": 1,
+              "house_id": "DRAKONIS",
+              "players": [
+                {
+                  "id": "player-4",
+                  "display_name": "Ddraig",
+                  "seat": 0
+                },
+                {
+                  "id": "player-3",
+                  "display_name": "Ceto",
+                  "seat": 1
+                }
+              ],
+              "token_ids": [
+                "team_2:token:0",
+                "team_2:token:1",
+                "team_2:token:2",
+                "team_2:token:3"
+              ]
+            },
+            {
+              "id": "team_3",
+              "name": "Northwolf",
+              "house_index": 2,
+              "house_id": "NORTHWOLF",
+              "players": [
+                {
+                  "id": "player-5",
+                  "display_name": "Eir",
+                  "seat": 0
+                }
+              ],
+              "token_ids": [
+                "team_3:token:0",
+                "team_3:token:1",
+                "team_3:token:2",
+                "team_3:token:3"
+              ]
+            }
+          ]
+        },
+        "state_version": 1,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 2,
+        "type": "PlayerScheduled",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "round": 1,
+          "seat": 0,
+          "opportunity_number": 1
+        },
+        "state_version": 1,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 3,
+        "type": "TurnStarted",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "round": 1,
+          "seat": 0,
+          "opportunity_number": 1,
+          "phase": "AWAITING_ROLL"
+        },
+        "state_version": 1,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 4,
+        "type": "DiceRolled",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "dice": 6,
+          "is_bonus_roll": false,
+          "round": 1,
+          "opportunity_number": 1,
+          "consecutive_sixes": 1
+        },
+        "state_version": 2,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 5,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_ACTION",
+          "action": "move_token",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "route": "BASE_EXIT"
+        },
+        "state_version": 3,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 6,
+        "type": "TokenExitedBase",
+        "payload": {
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "token_index": 0,
+          "dice": 6,
+          "from_state": "BASE",
+          "to_state": "MAIN_TRACK",
+          "to_progress": 0,
+          "to_cell": 0,
+          "round": 1,
+          "opportunity_number": 1
+        },
+        "state_version": 3,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 7,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_CAPTURE",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "capture_count": 0
+        },
+        "state_version": 3,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 8,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_FINISH",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "finished": false
+        },
+        "state_version": 3,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 9,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_PLACEMENTS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "finished_count": 0,
+          "team_completed": false
+        },
+        "state_version": 3,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 10,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "EVALUATING_BONUS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "team_completed": false
+        },
+        "state_version": 3,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 11,
+        "type": "BonusGranted",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "dice_value": 6,
+          "sources": [
+            "SIX"
+          ],
+          "primary": "SIX",
+          "granted_roll": true,
+          "opportunity_number": 1,
+          "round": 1,
+          "is_winning_action": false
+        },
+        "state_version": 3,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 12,
+        "type": "DiceRolled",
+        "payload": {
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "dice": 2,
+          "is_bonus_roll": true,
+          "round": 1,
+          "opportunity_number": 1,
+          "consecutive_sixes": 0
+        },
+        "state_version": 4,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 13,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_ACTION",
+          "action": "move_token",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "route": "MAIN_TRACK"
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 14,
+        "type": "TokenMoved",
+        "payload": {
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "token_index": 0,
+          "dice": 2,
+          "route": "MAIN_TRACK",
+          "from_state": "MAIN_TRACK",
+          "from_progress": 0,
+          "from_cell": 0,
+          "to_state": "MAIN_TRACK",
+          "to_progress": 2,
+          "to_cell": 2,
+          "lane_index": null,
+          "round": 1,
+          "opportunity_number": 1
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 15,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "RESOLVING_CAPTURE",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "capture_count": 0
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 16,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_FINISH",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "token_id": "team_1:token:0",
+          "finished": false
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 17,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "CHECKING_PLACEMENTS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "finished_count": 0,
+          "team_completed": false
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 18,
+        "type": "PhaseChanged",
+        "payload": {
+          "phase": "EVALUATING_BONUS",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "team_completed": false
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 19,
+        "type": "OpportunityEnded",
+        "payload": {
+          "reason": "ACTION_RESOLVED",
+          "player_id": "player-host",
+          "team_id": "team_1",
+          "round": 1,
+          "opportunity_number": 1,
+          "dice_value": 2
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 20,
+        "type": "PlayerScheduled",
+        "payload": {
+          "player_id": "player-4",
+          "team_id": "team_2",
+          "round": 1,
+          "seat": 0,
+          "opportunity_number": 2
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      },
+      {
+        "seq": 21,
+        "type": "TurnStarted",
+        "payload": {
+          "player_id": "player-4",
+          "team_id": "team_2",
+          "round": 1,
+          "seat": 0,
+          "opportunity_number": 2,
+          "phase": "AWAITING_ROLL"
+        },
+        "state_version": 5,
+        "created_at": "2026-12-25T12:00:00+00:00"
+      }
+    ],
+    "state_version": 5,
+    "last_event_seq": 21,
+    "reconnect_window_seconds": 60,
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "abandoned": {
+    "match": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "name": "Friday Night Arena",
+      "mode": "private",
+      "status": "IN_PROGRESS",
+      "invite_code": "2WWYYVSJ",
+      "host_player_id": "player-host",
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "config": {
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1"
+      },
+      "created_at": "2026-12-25T12:00:00+00:00",
+      "started_at": "2026-12-25T12:00:00+00:00",
+      "finished_at": null,
+      "updated_at": "2026-12-25T12:00:00+00:00",
+      "state_version": 6,
+      "last_event_seq": 22,
+      "termination_reason": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": true,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 3,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 2,
+              "cell": 2
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "players": [
+        {
+          "player_id": "player-host",
+          "display_name": "Astra",
+          "team_id": "team_1",
+          "seat": 0
+        },
+        {
+          "player_id": "player-2",
+          "display_name": "Boreas",
+          "team_id": "team_1",
+          "seat": 1
+        },
+        {
+          "player_id": "player-4",
+          "display_name": "Ddraig",
+          "team_id": "team_2",
+          "seat": 0
+        },
+        {
+          "player_id": "player-3",
+          "display_name": "Ceto",
+          "team_id": "team_2",
+          "seat": 1
+        },
+        {
+          "player_id": "player-5",
+          "display_name": "Eir",
+          "team_id": "team_3",
+          "seat": 0
+        }
+      ],
+      "state": {
+        "match_id": "m_467b1b18ad9d4c17",
+        "status": "IN_PROGRESS",
+        "phase": "AWAITING_ROLL",
+        "version": 6,
+        "last_event_seq": 22,
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1",
+        "round_number": 1,
+        "opportunity_number": 2,
+        "current_team_id": "team_2",
+        "current_player_id": "player-4",
+        "dice_value": null,
+        "consecutive_sixes": 0,
+        "bonus_pending": false,
+        "placements": [],
+        "termination_reason": null,
+        "termination_actor": null,
+        "teams": [
+          {
+            "id": "team_1",
+            "name": "Valkyrie",
+            "house_index": 0,
+            "house_id": "VALKYRIE",
+            "house_name": "Valkyrie",
+            "colour": "Red",
+            "colour_hex": "#e63946",
+            "abandoned": true,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 3,
+            "players": [
+              {
+                "id": "player-host",
+                "display_name": "Astra",
+                "team_id": "team_1",
+                "seat": 0
+              },
+              {
+                "id": "player-2",
+                "display_name": "Boreas",
+                "team_id": "team_1",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_1:token:0",
+                "index": 0,
+                "team_id": "team_1",
+                "state": "MAIN_TRACK",
+                "progress": 2,
+                "cell": 2
+              },
+              {
+                "id": "team_1:token:1",
+                "index": 1,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:2",
+                "index": 2,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:3",
+                "index": 3,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_2",
+            "name": "Drakonis",
+            "house_index": 1,
+            "house_id": "DRAKONIS",
+            "house_name": "Drakonis",
+            "colour": "Blue",
+            "colour_hex": "#2f6fed",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-4",
+                "display_name": "Ddraig",
+                "team_id": "team_2",
+                "seat": 0
+              },
+              {
+                "id": "player-3",
+                "display_name": "Ceto",
+                "team_id": "team_2",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_2:token:0",
+                "index": 0,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:1",
+                "index": 1,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:2",
+                "index": 2,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:3",
+                "index": 3,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_3",
+            "name": "Northwolf",
+            "house_index": 2,
+            "house_id": "NORTHWOLF",
+            "house_name": "Northwolf",
+            "colour": "Green",
+            "colour_hex": "#2e9e5b",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-5",
+                "display_name": "Eir",
+                "team_id": "team_3",
+                "seat": 0
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_3:token:0",
+                "index": 0,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:1",
+                "index": 1,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:2",
+                "index": 2,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:3",
+                "index": 3,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          }
+        ],
+        "active_house_indices": [
+          0,
+          1,
+          2
+        ],
+        "team_order": [
+          "team_1",
+          "team_2",
+          "team_3"
+        ],
+        "roll_count": 2
+      },
+      "legal_moves": [],
+      "viewer_player_id": "player-host",
+      "presence": {
+        "player-host": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-2": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-3": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-4": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        },
+        "player-5": {
+          "online": true,
+          "offline_since": null,
+          "reconnect_deadline": null
+        }
+      },
+      "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+      "server_time": "2026-12-25T12:00:00+00:00"
+    },
+    "action": "abandon_team",
+    "events": [
+      {
+        "seq": 22,
+        "type": "TeamAbandoned",
+        "payload": {
+          "team_id": "team_1",
+          "actor": "player-host",
+          "reason": "ABANDONED",
+          "round": 1,
+          "opportunity_number": 2
+        }
+      }
+    ],
+    "dice_value": null,
+    "legal_moves": [],
+    "move": null,
+    "captures": [],
+    "bonus": null,
+    "replayed": false
+  },
+  "after_abandon": {
+    "match_id": "m_467b1b18ad9d4c17",
+    "name": "Friday Night Arena",
+    "mode": "private",
+    "status": "IN_PROGRESS",
+    "invite_code": "2WWYYVSJ",
+    "host_player_id": "player-host",
+    "friendly_fire": false,
+    "time_limit_seconds": 5400,
+    "reconnect_window_seconds": 60,
+    "board_version": "g2-balanced-60-v1",
+    "config": {
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1"
+    },
+    "created_at": "2026-12-25T12:00:00+00:00",
+    "started_at": "2026-12-25T12:00:00+00:00",
+    "finished_at": null,
+    "updated_at": "2026-12-25T12:00:00+00:00",
+    "state_version": 6,
+    "last_event_seq": 22,
+    "termination_reason": null,
+    "teams": [
+      {
+        "id": "team_1",
+        "name": "Valkyrie",
+        "house_index": 0,
+        "house_id": "VALKYRIE",
+        "house_name": "Valkyrie",
+        "colour": "Red",
+        "colour_hex": "#e63946",
+        "abandoned": true,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 3,
+        "players": [
+          {
+            "id": "player-host",
+            "display_name": "Astra",
+            "team_id": "team_1",
+            "seat": 0
+          },
+          {
+            "id": "player-2",
+            "display_name": "Boreas",
+            "team_id": "team_1",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_1:token:0",
+            "index": 0,
+            "team_id": "team_1",
+            "state": "MAIN_TRACK",
+            "progress": 2,
+            "cell": 2
+          },
+          {
+            "id": "team_1:token:1",
+            "index": 1,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:2",
+            "index": 2,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_1:token:3",
+            "index": 3,
+            "team_id": "team_1",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_2",
+        "name": "Drakonis",
+        "house_index": 1,
+        "house_id": "DRAKONIS",
+        "house_name": "Drakonis",
+        "colour": "Blue",
+        "colour_hex": "#2f6fed",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-4",
+            "display_name": "Ddraig",
+            "team_id": "team_2",
+            "seat": 0
+          },
+          {
+            "id": "player-3",
+            "display_name": "Ceto",
+            "team_id": "team_2",
+            "seat": 1
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_2:token:0",
+            "index": 0,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:1",
+            "index": 1,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:2",
+            "index": 2,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_2:token:3",
+            "index": 3,
+            "team_id": "team_2",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      },
+      {
+        "id": "team_3",
+        "name": "Northwolf",
+        "house_index": 2,
+        "house_id": "NORTHWOLF",
+        "house_name": "Northwolf",
+        "colour": "Green",
+        "colour_hex": "#2e9e5b",
+        "abandoned": false,
+        "completed": false,
+        "finished_count": 0,
+        "progress_score": 0,
+        "players": [
+          {
+            "id": "player-5",
+            "display_name": "Eir",
+            "team_id": "team_3",
+            "seat": 0
+          }
+        ],
+        "tokens": [
+          {
+            "id": "team_3:token:0",
+            "index": 0,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:1",
+            "index": 1,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:2",
+            "index": 2,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          },
+          {
+            "id": "team_3:token:3",
+            "index": 3,
+            "team_id": "team_3",
+            "state": "BASE",
+            "progress": null,
+            "cell": null
+          }
+        ]
+      }
+    ],
+    "players": [
+      {
+        "player_id": "player-host",
+        "display_name": "Astra",
+        "team_id": "team_1",
+        "seat": 0
+      },
+      {
+        "player_id": "player-2",
+        "display_name": "Boreas",
+        "team_id": "team_1",
+        "seat": 1
+      },
+      {
+        "player_id": "player-4",
+        "display_name": "Ddraig",
+        "team_id": "team_2",
+        "seat": 0
+      },
+      {
+        "player_id": "player-3",
+        "display_name": "Ceto",
+        "team_id": "team_2",
+        "seat": 1
+      },
+      {
+        "player_id": "player-5",
+        "display_name": "Eir",
+        "team_id": "team_3",
+        "seat": 0
+      }
+    ],
+    "state": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "status": "IN_PROGRESS",
+      "phase": "AWAITING_ROLL",
+      "version": 6,
+      "last_event_seq": 22,
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "round_number": 1,
+      "opportunity_number": 2,
+      "current_team_id": "team_2",
+      "current_player_id": "player-4",
+      "dice_value": null,
+      "consecutive_sixes": 0,
+      "bonus_pending": false,
+      "placements": [],
+      "termination_reason": null,
+      "termination_actor": null,
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": true,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 3,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 2,
+              "cell": 2
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "active_house_indices": [
+        0,
+        1,
+        2
+      ],
+      "team_order": [
+        "team_1",
+        "team_2",
+        "team_3"
+      ],
+      "roll_count": 2
+    },
+    "legal_moves": [],
+    "viewer_player_id": "player-host",
+    "presence": {
+      "player-host": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-2": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-3": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-4": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      },
+      "player-5": {
+        "online": true,
+        "offline_since": null,
+        "reconnect_deadline": null
+      }
+    },
+    "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+    "server_time": "2026-12-25T12:00:00+00:00"
+  },
+  "terminated": {
+    "match": {
+      "match_id": "m_467b1b18ad9d4c17",
+      "name": "Friday Night Arena",
+      "mode": "private",
+      "status": "COMPLETED",
+      "invite_code": "2WWYYVSJ",
+      "host_player_id": "player-host",
+      "friendly_fire": false,
+      "time_limit_seconds": 5400,
+      "reconnect_window_seconds": 60,
+      "board_version": "g2-balanced-60-v1",
+      "config": {
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1"
+      },
+      "created_at": "2026-12-25T12:00:00+00:00",
+      "started_at": "2026-12-25T12:00:00+00:00",
+      "finished_at": "2026-12-25T12:00:00+00:00",
+      "updated_at": "2026-12-25T12:00:00+00:00",
+      "state_version": 7,
+      "last_event_seq": 26,
+      "termination_reason": "ADMIN",
+      "teams": [
+        {
+          "id": "team_1",
+          "name": "Valkyrie",
+          "house_index": 0,
+          "house_id": "VALKYRIE",
+          "house_name": "Valkyrie",
+          "colour": "Red",
+          "colour_hex": "#e63946",
+          "abandoned": true,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 3,
+          "players": [
+            {
+              "id": "player-host",
+              "display_name": "Astra",
+              "team_id": "team_1",
+              "seat": 0
+            },
+            {
+              "id": "player-2",
+              "display_name": "Boreas",
+              "team_id": "team_1",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_1:token:0",
+              "index": 0,
+              "team_id": "team_1",
+              "state": "MAIN_TRACK",
+              "progress": 2,
+              "cell": 2
+            },
+            {
+              "id": "team_1:token:1",
+              "index": 1,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:2",
+              "index": 2,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_1:token:3",
+              "index": 3,
+              "team_id": "team_1",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_2",
+          "name": "Drakonis",
+          "house_index": 1,
+          "house_id": "DRAKONIS",
+          "house_name": "Drakonis",
+          "colour": "Blue",
+          "colour_hex": "#2f6fed",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-4",
+              "display_name": "Ddraig",
+              "team_id": "team_2",
+              "seat": 0
+            },
+            {
+              "id": "player-3",
+              "display_name": "Ceto",
+              "team_id": "team_2",
+              "seat": 1
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_2:token:0",
+              "index": 0,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:1",
+              "index": 1,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:2",
+              "index": 2,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_2:token:3",
+              "index": 3,
+              "team_id": "team_2",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        },
+        {
+          "id": "team_3",
+          "name": "Northwolf",
+          "house_index": 2,
+          "house_id": "NORTHWOLF",
+          "house_name": "Northwolf",
+          "colour": "Green",
+          "colour_hex": "#2e9e5b",
+          "abandoned": false,
+          "completed": false,
+          "finished_count": 0,
+          "progress_score": 0,
+          "players": [
+            {
+              "id": "player-5",
+              "display_name": "Eir",
+              "team_id": "team_3",
+              "seat": 0
+            }
+          ],
+          "tokens": [
+            {
+              "id": "team_3:token:0",
+              "index": 0,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:1",
+              "index": 1,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:2",
+              "index": 2,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            },
+            {
+              "id": "team_3:token:3",
+              "index": 3,
+              "team_id": "team_3",
+              "state": "BASE",
+              "progress": null,
+              "cell": null
+            }
+          ]
+        }
+      ],
+      "players": [
+        {
+          "player_id": "player-host",
+          "display_name": "Astra",
+          "team_id": "team_1",
+          "seat": 0
+        },
+        {
+          "player_id": "player-2",
+          "display_name": "Boreas",
+          "team_id": "team_1",
+          "seat": 1
+        },
+        {
+          "player_id": "player-4",
+          "display_name": "Ddraig",
+          "team_id": "team_2",
+          "seat": 0
+        },
+        {
+          "player_id": "player-3",
+          "display_name": "Ceto",
+          "team_id": "team_2",
+          "seat": 1
+        },
+        {
+          "player_id": "player-5",
+          "display_name": "Eir",
+          "team_id": "team_3",
+          "seat": 0
+        }
+      ],
+      "state": {
+        "match_id": "m_467b1b18ad9d4c17",
+        "status": "COMPLETED",
+        "phase": "MATCH_COMPLETE",
+        "version": 7,
+        "last_event_seq": 26,
+        "friendly_fire": false,
+        "time_limit_seconds": 5400,
+        "reconnect_window_seconds": 60,
+        "board_version": "g2-balanced-60-v1",
+        "round_number": 1,
+        "opportunity_number": 2,
+        "current_team_id": "team_2",
+        "current_player_id": "player-4",
+        "dice_value": null,
+        "consecutive_sixes": 0,
+        "bonus_pending": false,
+        "placements": [
+          {
+            "place": 1,
+            "team_id": "team_2",
+            "method": "PROGRESS",
+            "finished_tokens": 0,
+            "progress_score": 0,
+            "at_event_seq": 23
+          },
+          {
+            "place": 2,
+            "team_id": "team_3",
+            "method": "PROGRESS",
+            "finished_tokens": 0,
+            "progress_score": 0,
+            "at_event_seq": 24
+          },
+          {
+            "place": 3,
+            "team_id": "team_1",
+            "method": "ABANDONED",
+            "finished_tokens": 0,
+            "progress_score": 3,
+            "at_event_seq": 25
+          }
+        ],
+        "termination_reason": "ADMIN",
+        "termination_actor": "player-host",
+        "teams": [
+          {
+            "id": "team_1",
+            "name": "Valkyrie",
+            "house_index": 0,
+            "house_id": "VALKYRIE",
+            "house_name": "Valkyrie",
+            "colour": "Red",
+            "colour_hex": "#e63946",
+            "abandoned": true,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 3,
+            "players": [
+              {
+                "id": "player-host",
+                "display_name": "Astra",
+                "team_id": "team_1",
+                "seat": 0
+              },
+              {
+                "id": "player-2",
+                "display_name": "Boreas",
+                "team_id": "team_1",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_1:token:0",
+                "index": 0,
+                "team_id": "team_1",
+                "state": "MAIN_TRACK",
+                "progress": 2,
+                "cell": 2
+              },
+              {
+                "id": "team_1:token:1",
+                "index": 1,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:2",
+                "index": 2,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_1:token:3",
+                "index": 3,
+                "team_id": "team_1",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_2",
+            "name": "Drakonis",
+            "house_index": 1,
+            "house_id": "DRAKONIS",
+            "house_name": "Drakonis",
+            "colour": "Blue",
+            "colour_hex": "#2f6fed",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-4",
+                "display_name": "Ddraig",
+                "team_id": "team_2",
+                "seat": 0
+              },
+              {
+                "id": "player-3",
+                "display_name": "Ceto",
+                "team_id": "team_2",
+                "seat": 1
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_2:token:0",
+                "index": 0,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:1",
+                "index": 1,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:2",
+                "index": 2,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_2:token:3",
+                "index": 3,
+                "team_id": "team_2",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          },
+          {
+            "id": "team_3",
+            "name": "Northwolf",
+            "house_index": 2,
+            "house_id": "NORTHWOLF",
+            "house_name": "Northwolf",
+            "colour": "Green",
+            "colour_hex": "#2e9e5b",
+            "abandoned": false,
+            "completed": false,
+            "finished_count": 0,
+            "progress_score": 0,
+            "players": [
+              {
+                "id": "player-5",
+                "display_name": "Eir",
+                "team_id": "team_3",
+                "seat": 0
+              }
+            ],
+            "tokens": [
+              {
+                "id": "team_3:token:0",
+                "index": 0,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:1",
+                "index": 1,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:2",
+                "index": 2,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              },
+              {
+                "id": "team_3:token:3",
+                "index": 3,
+                "team_id": "team_3",
+                "state": "BASE",
+                "progress": null,
+                "cell": null
+              }
+            ]
+          }
+        ],
+        "active_house_indices": [
+          0,
+          1,
+          2
+        ],
+        "team_order": [
+          "team_1",
+          "team_2",
+          "team_3"
+        ],
+        "roll_count": 2
+      },
+      "legal_moves": [],
+      "viewer_player_id": "player-host",
+      "presence": {},
+      "opportunity_started_at": "2026-12-25T12:00:00+00:00",
+      "server_time": "2026-12-25T12:00:00+00:00"
+    },
+    "action": "terminate_match",
+    "events": [
+      {
+        "seq": 23,
+        "type": "TeamPlaced",
+        "payload": {
+          "place": 1,
+          "team_id": "team_2",
+          "team_name": "Drakonis",
+          "house_index": 1,
+          "method": "PROGRESS",
+          "finished_tokens": 0,
+          "progress_score": 0
+        }
+      },
+      {
+        "seq": 24,
+        "type": "TeamPlaced",
+        "payload": {
+          "place": 2,
+          "team_id": "team_3",
+          "team_name": "Northwolf",
+          "house_index": 2,
+          "method": "PROGRESS",
+          "finished_tokens": 0,
+          "progress_score": 0
+        }
+      },
+      {
+        "seq": 25,
+        "type": "TeamPlaced",
+        "payload": {
+          "place": 3,
+          "team_id": "team_1",
+          "team_name": "Valkyrie",
+          "house_index": 0,
+          "method": "ABANDONED",
+          "finished_tokens": 0,
+          "progress_score": 3
+        }
+      },
+      {
+        "seq": 26,
+        "type": "MatchFinished",
+        "payload": {
+          "match_id": "m_467b1b18ad9d4c17",
+          "reason": "ADMIN",
+          "actor": "player-host",
+          "placements": [
+            {
+              "place": 1,
+              "team_id": "team_2",
+              "method": "PROGRESS",
+              "finished_tokens": 0,
+              "progress_score": 0,
+              "at_event_seq": 23
+            },
+            {
+              "place": 2,
+              "team_id": "team_3",
+              "method": "PROGRESS",
+              "finished_tokens": 0,
+              "progress_score": 0,
+              "at_event_seq": 24
+            },
+            {
+              "place": 3,
+              "team_id": "team_1",
+              "method": "ABANDONED",
+              "finished_tokens": 0,
+              "progress_score": 3,
+              "at_event_seq": 25
+            }
+          ],
+          "winner_team_id": "team_2"
+        }
+      }
+    ],
+    "dice_value": null,
+    "legal_moves": [],
+    "move": null,
+    "captures": [],
+    "bonus": null,
+    "replayed": false
+  }
+}
