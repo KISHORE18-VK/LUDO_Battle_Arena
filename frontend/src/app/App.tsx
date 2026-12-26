@@ -29,8 +29,10 @@ const FEATURES: Array<{ title: string; body: string; accent: string }> = [
 ];
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("home");
   const [session, setSession] = useState<Session | null>(() => loadSession());
+  // A persisted authenticated session enters the online recovery gate first,
+  // preventing a refresh from briefly routing the player to the home screen.
+  const [screen, setScreen] = useState<Screen>(() => (session ? "online" : "home"));
 
   const handleLogout = async () => {
     const current = session;

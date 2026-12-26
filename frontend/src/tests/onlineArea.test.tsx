@@ -57,6 +57,7 @@ afterEach(() => {
 describe("OnlineArea auth wiring", () => {
   it("shows the auth gate when logged out and persists the session after sign in", async () => {
     installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") return { body: { status: "none" } };
       if (call.method === "POST" && call.path === "/api/v1/auth/login") return { body: TOKENS };
       if (call.method === "GET" && call.path === "/api/v1/auth/me") return { body: PROFILE };
       if (call.method === "GET" && call.path === "/api/v1/matches") {
@@ -78,7 +79,7 @@ describe("OnlineArea auth wiring", () => {
     expect(JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY)!)).toEqual(SESSION);
 
     rerender(<OnlineArea session={SESSION} onSessionChange={onSessionChange} />);
-    expect(screen.getByTestId("online-hub")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument());
     await waitFor(() =>
       expect(screen.getByText(/No battles yet\./)).toBeInTheDocument(),
     );
@@ -86,18 +87,33 @@ describe("OnlineArea auth wiring", () => {
 });
 
 describe("App online flow", () => {
+  it("restores a server-confirmed active match on refresh without rendering the hub", async () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
+    installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") {
+        return { body: { status: "lobby", match: views.lobby_host } };
+      }
+      return undefined;
+    });
+    render(<App />);
+    expect(screen.getByTestId("session-recovery")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("lobby-screen")).toBeInTheDocument());
+    expect(screen.queryByTestId("online-hub")).not.toBeInTheDocument();
+    expect(localStorage.getItem("ludo-battle-arena.active-match.v1")).toBe(views.matchId);
+    expect(ws.sockets).toHaveLength(1);
+  });
+
   it("opens a recent battle from the hub into its live lobby and back again", async () => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
     installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") return { body: { status: "none" } };
       if (call.method === "GET" && call.path === "/api/v1/matches") {
         return { body: { matches: [views.lobby_host] } };
       }
       return undefined;
     });
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Enter Online Arena" }));
-
-    expect(screen.getByTestId("online-hub")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId("recent-match")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("recent-match"));
 
@@ -123,6 +139,7 @@ describe("App online flow", () => {
   it("signing out from a live room returns to the auth gate and clears the stored session", async () => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
     installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") return { body: { status: "none" } };
       if (call.method === "GET" && call.path === "/api/v1/matches") {
         return { body: { matches: [views.lobby_host] } };
       }
@@ -132,7 +149,6 @@ describe("App online flow", () => {
       return undefined;
     });
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Enter Online Arena" }));
     await waitFor(() => expect(screen.getByTestId("recent-match")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("recent-match"));
     expect(screen.getByTestId("lobby-screen")).toBeInTheDocument();

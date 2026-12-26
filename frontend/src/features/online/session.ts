@@ -3,6 +3,31 @@
 import type { PlayerProfile, Session, TokenResponse } from "@/types";
 
 export const SESSION_STORAGE_KEY = "ludo-battle-arena.session.v1";
+export const ACTIVE_MATCH_STORAGE_KEY = "ludo-battle-arena.active-match.v1";
+
+export function loadActiveMatchId(): string | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveMatchId(matchId: string): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, matchId);
+  } catch {
+    // Server-side discovery still recovers the match when storage is unavailable.
+  }
+}
+
+export function clearActiveMatchId(): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export function sessionFromAuth(tokens: TokenResponse, profile: PlayerProfile): Session {
   return {
@@ -62,4 +87,5 @@ export function clearSession(): void {
   } catch {
     // ignore
   }
+  clearActiveMatchId();
 }

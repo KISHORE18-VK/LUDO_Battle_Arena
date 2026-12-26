@@ -49,7 +49,8 @@ class MongoDBClient:
             logger.warning("MongoDB client already connected; skipping connect")
             return
 
-        logger.info("Connecting to MongoDB at %s", settings.mongodb_url)
+        # Do not include the URI: Atlas credentials are embedded in it.
+        logger.info("Connecting to MongoDB (database=%s)", settings.mongodb_database)
         self._client = AsyncIOMotorClient(
             settings.mongodb_url,
             serverSelectionTimeoutMS=5000,
@@ -59,7 +60,14 @@ class MongoDBClient:
         self._database = self._client[settings.mongodb_database]
 
         # Verify connectivity with a ping command.
-        await self._client.admin.command("ping")
+        try:
+            await self._client.admin.command("ping")
+        except Exception:
+            self._client.close()
+            self._client = None
+            self._database = None
+            logger.exception("MongoDB connection check failed")
+            raise
         logger.info("MongoDB connected (database=%s)", settings.mongodb_database)
 
     async def disconnect(self) -> None:
@@ -81,7 +89,7 @@ class MongoDBClient:
             await self._client.admin.command("ping")
             return True
         except Exception as exc:  # noqa: BLE001 - any error means unhealthy
-            logger.warning("MongoDB health check failed: %s", exc)
+            logger.warning("MongoDB health check failed (%s)", type(exc).__name__)
             return False
 
     # ------------------------------------------------------------------

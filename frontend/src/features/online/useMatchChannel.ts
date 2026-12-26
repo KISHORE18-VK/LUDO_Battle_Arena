@@ -111,6 +111,14 @@ export function useMatchChannel({
   optionsRef.current = { matchId, token, onSessionExpired };
 
   const applyMatch = useCallback((next: MatchView) => {
+    const current = matchRef.current;
+    if (
+      current &&
+      (next.state_version < current.state_version ||
+        (next.state_version === current.state_version && next.last_event_seq < current.last_event_seq))
+    ) {
+      return;
+    }
     matchRef.current = next;
     setMatch(next);
   }, []);

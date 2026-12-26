@@ -89,6 +89,19 @@ async def list_my_matches(
     return {"matches": matches}
 
 
+@router.get("/me/active")
+async def recover_my_active_match(
+    match_id: str | None = Query(default=None, min_length=1),
+    player_id: str = Depends(get_current_player),
+    service: MatchService = Depends(get_match_service),
+) -> dict[str, Any]:
+    """Recover this player's active match; an optional hint is membership checked."""
+    try:
+        return await service.recover_active_match(player_id, match_id=match_id)
+    except MatchServiceError as exc:
+        raise _http(exc) from exc
+
+
 @router.get("/{match_id}")
 async def get_match(
     match_id: str,

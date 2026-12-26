@@ -495,3 +495,72 @@ async def test_http_roll_and_skip_actions_on_active_match():
         assert skip_data["match"]["state"]["opportunity_number"] == 3
         assert skip_data["match"]["state_version"] == 3
         assert any(e["type"] == "PlayerSkipped" for e in skip_data["events"])
+
+
+async def test_active_match_recovery_is_authenticated_and_membership_checked():
+    app, _, repo = build_app(dice=[6])
+    alice, mallory = headers("alice"), headers("mallory")
+    recovery_room = {
+        "name": "Recovery Room",
+        "teams": [
+            {"house": "VALKYRIE", "players": [{"player_id": "alice"}]},
+            {"house": "DRAKONIS", "players": [{"player_id": "bob"}]},
+        ],
+    }
+    async with client_for(app) as client:
+        created = await client.post("/api/v1/matches", json=recovery_room, headers=alice)
+        match_id = created.json()["match_id"]
+        second = await client.post("/api/v1/matches", json=recovery_room, headers=alice)
+        second_match_id = second.json()["match_id"]
+
+        denied = await client.get("/api/v1/matches/me/active", headers=mallory)
+        assert denied.status_code == 200 and denied.json() == {"status": "none"}
+        unauth = await client.get("/api/v1/matches/me/active")
+        assert unauth.status_code in (401, 403)
+
+        lobby = await client.get("/api/v1/matches/me/active", headers=alice)
+        assert lobby.status_code == 200
+        assert lobby.json()["status"] == "lobby"
+        # Equal timestamps resolve consistently by ascending match ID.
+        assert lobby.json()["match"]["match_id"] == min(match_id, second_match_id)
+        assert lobby.json()["match"]["state"] is None
+
+        # A genuinely newer update takes priority over the deterministic tie-break.
+        repo.matches[match_id]["updated_at"] = T0.replace(second=1)
+        lobby = await client.get("/api/v1/matches/me/active", headers=alice)
+        assert lobby.json()["match"]["match_id"] == match_id
+
+        started = await client.post(f"/api/v1/matches/{match_id}/start", headers=alice)
+        assert started.status_code == 200
+        repo.matches[match_id]["updated_at"] = T0.replace(second=2)
+        restored = await client.get("/api/v1/matches/me/active", headers=alice)
+        assert restored.json()["status"] == "in_progress"
+        assert restored.json()["match"]["state"] == started.json()["state"]
+
+        # Completed results can be recovered by a valid hint only when no
+        # lobby/live match takes priority. Cancelled/expired states are not
+        # revived as active sessions.
+        repo.matches[match_id]["status"] = "COMPLETED"
+        repo.matches[second_match_id]["status"] = "CANCELLED"
+        cancelled = await client.get(
+            f"/api/v1/matches/me/active?match_id={second_match_id}", headers=alice
+        )
+        assert cancelled.json() == {"status": "none"}
+        completed = await client.get(
+            f"/api/v1/matches/me/active?match_id={match_id}", headers=alice
+        )
+        assert completed.json()["status"] == "completed"
+        repo.matches[second_match_id]["status"] = "EXPIRED"
+        expired = await client.get(
+            f"/api/v1/matches/me/active?match_id={second_match_id}", headers=alice
+        )
+        assert expired.json() == {"status": "none"}
+
+        forbidden_hint = await client.get(
+            f"/api/v1/matches/me/active?match_id={match_id}", headers=mallory
+        )
+        assert forbidden_hint.status_code == 403
+        missing_hint = await client.get(
+            "/api/v1/matches/me/active?match_id=missing", headers=alice
+        )
+        assert missing_hint.status_code == 404

@@ -766,7 +766,7 @@ describe("OnlineMatchRoom errors and terminal closes", () => {
     expect(screen.queryByTestId("game-error")).not.toBeInTheDocument();
   });
 
-  it("surfaces an action error for an older pending id and still applies its authoritative view", async () => {
+  it("surfaces an action error for an older pending id without applying stale snapshots", async () => {
     installFetch(() => undefined);
     renderRoom();
     const socket = socketAt();
@@ -783,7 +783,7 @@ describe("OnlineMatchRoom errors and terminal closes", () => {
     expect(screen.getByTestId("game-error")).toHaveTextContent("Not allowed");
     expect(screen.getByTestId("roll-button")).toBeDisabled();
 
-    // An ack for an older timed-out id still applies the view but leaves the pending action waiting.
+    // A newer committed snapshot from an older timed-out action may still apply.
     await emit(socket, {
       type: "ack",
       clientMsgId: "older-id",
@@ -798,6 +798,15 @@ describe("OnlineMatchRoom errors and terminal closes", () => {
       type: "ack",
       clientMsgId: pending.clientMsgId,
       payload: views.moved,
+    });
+    expect(screen.getByText("Bonus roll ready")).toBeInTheDocument();
+    expect(screen.getByTestId("roll-button")).toBeEnabled();
+
+    // A delayed older snapshot must never roll the board back.
+    await emit(socket, {
+      type: "ack",
+      clientMsgId: "late-older-id",
+      payload: views.rolled,
     });
     expect(screen.getByText("Bonus roll ready")).toBeInTheDocument();
     expect(screen.getByTestId("roll-button")).toBeEnabled();

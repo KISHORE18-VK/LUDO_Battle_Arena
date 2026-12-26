@@ -149,6 +149,9 @@ describe("App shell", () => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
     let expired = false;
     const { calls } = installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") {
+        return { body: { status: "none" } };
+      }
       if (call.method === "GET" && call.path === "/api/v1/matches") {
         if (expired) return { status: 401, body: { detail: { code: "TOKEN_EXPIRED", message: "Token expired", details: {} } } };
         return { body: { matches: [] } };
@@ -160,8 +163,7 @@ describe("App shell", () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Enter Online Arena" }));
-    expect(screen.getByTestId("online-hub")).toHaveTextContent("Choose your battle, Astra");
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toHaveTextContent("Choose your battle, Astra"));
     await waitFor(() =>
       expect(screen.getByText(/No battles yet\. Find a public match/)).toBeInTheDocument(),
     );

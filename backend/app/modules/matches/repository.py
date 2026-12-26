@@ -66,6 +66,7 @@ class MatchRepository(Protocol):
     async def get_match_by_invite_code(self, invite_code: str) -> Optional[dict[str, Any]]: ...
     async def update_match(self, match_id: str, expected_revision: int, set_fields: dict[str, Any]) -> bool: ...
     async def list_matches_for_player(self, player_id: str, limit: int = 50) -> list[dict[str, Any]]: ...
+    async def find_active_match_for_player(self, player_id: str) -> Optional[dict[str, Any]]: ...
     async def list_active_matches(self) -> list[dict[str, Any]]: ...
     async def insert_events(self, events: list[dict[str, Any]]) -> None: ...
     async def get_events(self, match_id: str, since_seq: int = 0) -> list[dict[str, Any]]: ...
@@ -104,6 +105,10 @@ class MongoMatchRepository:
         )
         await matches.create_index("player_ids", name="ix_player_ids")
         await matches.create_index("status", name="ix_match_status")
+        await matches.create_index(
+            [("player_ids", 1), ("status", 1), ("updated_at", -1), ("match_id", 1)],
+            name="ix_player_status_updated",
+        )
         await matches.create_index(
             [("mode", 1), ("status", 1)], name="ix_match_mode_status"
         )
@@ -158,6 +163,13 @@ class MongoMatchRepository:
             .limit(limit)
         )
         return [doc async for doc in cursor]
+
+    async def find_active_match_for_player(self, player_id: str) -> Optional[dict[str, Any]]:
+        return await self._db[MATCHES].find_one(
+            {"player_ids": player_id, "status": {"$in": ["LOBBY", "IN_PROGRESS"]}},
+            {"_id": 0},
+            sort=[("updated_at", -1), ("match_id", 1)],
+        )
 
     async def list_active_matches(self) -> list[dict[str, Any]]:
         cursor = self._db[MATCHES].find({"status": "IN_PROGRESS"}, {"_id": 0})
@@ -314,8 +326,19 @@ class InMemoryMatchRepository:
 
     async def list_matches_for_player(self, player_id: str, limit: int = 50) -> list[dict[str, Any]]:
         docs = [copy.deepcopy(d) for d in self.matches.values() if player_id in d.get("player_ids", [])]
-        docs.sort(key=lambda d: (d.get("updated_at") or d["created_at"]), reverse=True)
+        docs.sort(key=lambda d: d.get("match_id", ""))
+        docs.sort(key=lambda d: d.get("updated_at") or d["created_at"], reverse=True)
         return docs[:limit]
+
+    async def find_active_match_for_player(self, player_id: str) -> Optional[dict[str, Any]]:
+        docs = [
+            doc for doc in self.matches.values()
+            if player_id in doc.get("player_ids", []) and doc.get("status") in {"LOBBY", "IN_PROGRESS"}
+        ]
+        if not docs:
+            return None
+        docs.sort(key=lambda d: (d.get("updated_at") or d["created_at"]), reverse=True)
+        return copy.deepcopy(docs[0])
 
     async def list_active_matches(self) -> list[dict[str, Any]]:
         return [copy.deepcopy(d) for d in self.matches.values() if d.get("status") == "IN_PROGRESS"]

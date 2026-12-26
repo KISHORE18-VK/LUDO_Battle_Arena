@@ -15,13 +15,16 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.logging import configure_logging
 from app.api.router import api_router
 from app.infrastructure.database.client import mongodb_client
 
 logger = logging.getLogger(__name__)
+configure_logging()
 
 
 async def _sweeper_loop(interval: float) -> None:
@@ -49,9 +52,8 @@ async def _sweeper_loop(interval: float) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan: connect to MongoDB on startup, disconnect on shutdown.
 
-    MongoDB connection is attempted but not required for the app to start.
-    If MongoDB is unavailable, the app continues without it and the /health
-    endpoint reports the database as disconnected. When connected, additive
+    MongoDB is required in production and optional in local development.
+    When connected, additive
     indexes for match collections are ensured and the match sweeper runs.
     """
     # --- startup ---
@@ -59,9 +61,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         await mongodb_client.connect()
     except Exception as exc:  # noqa: BLE001 - don't block startup on DB
-        logging.getLogger(__name__).warning(
-            "MongoDB connection failed during startup; continuing without DB: %s", exc
-        )
+        logger.exception("MongoDB connection failed during startup")
+        if settings.environment.lower() == "production":
+            raise RuntimeError("MongoDB is required in production; startup aborted") from exc
+        logger.warning("Continuing without MongoDB in development")
     if mongodb_client.is_connected:
         try:
             from app.modules.matches.dependencies import get_match_service
@@ -102,7 +105,7 @@ def create_app() -> FastAPI:
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=origins if origins else ["*"],
+        allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -128,10 +131,11 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["health"])
     async def health():
         db_healthy = await mongodb_client.health_check()
-        return {
+        content = {
             "status": "healthy" if db_healthy else "degraded",
             "database": "connected" if db_healthy else "disconnected",
         }
+        return content if db_healthy else JSONResponse(status_code=503, content=content)
 
     return app
 

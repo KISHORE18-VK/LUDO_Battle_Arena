@@ -7,7 +7,7 @@ see ``backend/.env.example`` for the required keys.
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -30,7 +30,9 @@ class Settings(BaseSettings):
     # API
     # ------------------------------------------------------------------
     api_v1_prefix: str = Field(default="/api/v1", env="API_V1_PREFIX")
-    cors_origins: str = Field(default="*", env="CORS_ORIGINS")
+    cors_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173", env="CORS_ORIGINS"
+    )
 
     # ------------------------------------------------------------------
     # Security
@@ -62,6 +64,23 @@ class Settings(BaseSettings):
     default_time_limit_seconds: int = Field(default=5400, env="DEFAULT_TIME_LIMIT_SECONDS")
     reconnect_window_seconds: int = Field(default=60, env="RECONNECT_WINDOW_SECONDS")
     sweeper_interval_seconds: float = Field(default=1.0, env="SWEEPER_INTERVAL_SECONDS")
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        """Reject insecure or incomplete configuration before serving traffic."""
+        if self.environment.lower() == "production":
+            if self.debug:
+                raise ValueError("Production requires DEBUG=false")
+            if self.secret_key == "dev-secret-change-me" or len(self.secret_key) < 32:
+                raise ValueError("Production requires SECRET_KEY with at least 32 characters")
+            if not self.mongodb_url.strip() or self.mongodb_url == "mongodb://localhost:27017":
+                raise ValueError("Production requires a configured MONGODB_URL")
+            if not self.mongodb_database.strip():
+                raise ValueError("Production requires MONGODB_DATABASE")
+            origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+            if not origins or "*" in origins:
+                raise ValueError("Production CORS_ORIGINS must list explicit frontend origins")
+        return self
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

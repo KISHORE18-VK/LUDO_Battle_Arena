@@ -20,6 +20,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
 
 from app.core.security import decode_access_token
+from app.core.config import settings
 from app.modules.matches.dependencies import get_match_service
 from app.modules.matches.errors import (
     MatchForbiddenError,
@@ -297,6 +298,13 @@ async def match_websocket(
     hub: RealtimeHub = Depends(get_realtime_hub),
 ) -> None:
     """Authenticated match channel: sync on connect, actions, resync, presence."""
+    origin = websocket.headers.get("origin")
+    allowed_origins = {
+        item.strip() for item in settings.cors_origins.split(",") if item.strip()
+    }
+    if origin and origin not in allowed_origins:
+        await websocket.close(code=WS_CLOSE_FORBIDDEN)
+        return
     raw_token = token or _bearer_token(websocket.headers.get("authorization"))
     claims = decode_access_token(raw_token) if raw_token else None
     player_id = claims.get("sub") if claims else None

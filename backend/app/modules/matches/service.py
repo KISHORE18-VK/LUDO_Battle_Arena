@@ -974,6 +974,37 @@ class MatchService:
         docs = await self.repo.list_matches_for_player(player_id)
         return [self._view(doc, player_id) for doc in docs]
 
+    async def recover_active_match(
+        self, player_id: str, *, match_id: Optional[str] = None
+    ) -> dict[str, Any]:
+        """Return an authenticated player's authoritative recoverable match.
+
+        A supplied browser hint is never sufficient for access: membership is
+        checked against Mongo's match document before building the view.
+        Without a hint, prefer a lobby or live game over historical matches.
+        """
+        hinted_doc: Optional[dict[str, Any]] = None
+        if match_id:
+            hinted_doc = await self.repo.get_match(match_id)
+            if hinted_doc is None:
+                raise MatchNotFoundError("Match not found")
+            if player_id not in hinted_doc.get("player_ids", []):
+                raise MatchForbiddenError("You are not a participant in this match")
+
+        active = await self.repo.find_active_match_for_player(player_id)
+        if active is not None:
+            return {
+                "status": str(active["status"]).lower(),
+                "match": self._view(active, player_id),
+            }
+
+        # A client hint may recover the completed result after a refresh, but
+        # it must not shadow a newer active match or revive cancelled/expired
+        # records. Membership remains mandatory for every hinted document.
+        if hinted_doc is not None and hinted_doc.get("status") == "COMPLETED":
+            return {"status": "completed", "match": self._view(hinted_doc, player_id)}
+        return {"status": "none"}
+
     async def get_events(
         self, match_id: str, viewer_player_id: str, since_seq: int = 0
     ) -> dict[str, Any]:

@@ -183,6 +183,10 @@ export interface ActionRequestFields {
 }
 
 export const matchApi = {
+  recoverActive(token: string, matchId?: string): Promise<{ status: string; match?: MatchView }> {
+    const hint = matchId ? `?match_id=${encodeURIComponent(matchId)}` : "";
+    return api.get<{ status: string; match?: MatchView }>(`${API_PREFIX}/matches/me/active${hint}`, token);
+  },
   createRoom(input: CreateMatchInput, token: string): Promise<MatchView> {
     return api.post<MatchView>(`${API_PREFIX}/matches`, input, token);
   },
