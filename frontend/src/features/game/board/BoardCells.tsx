@@ -1,5 +1,6 @@
 import { HOUSES } from "@/game/board";
-import { LANE_CELL_SIZE, TRACK_CELL_SIZE } from "./boardGeometry";
+import { CELL_SIZE, CORRIDOR_BUFFER_CELLS } from "./boardGeometry";
+import { BOARD_HOUSE_COLOURS, BOARD_PALETTE } from "./boardPalette";
 import { HOME_LANE_LAYOUT } from "./homeLaneLayout";
 import { MAIN_TRACK_LAYOUT } from "./boardLayout";
 
@@ -7,7 +8,7 @@ interface BoardCellsProps {
   activeHouseIndices?: ReadonlySet<number>;
 }
 
-function starPoints(outer = 7, inner = 3.2): string {
+function starPoints(outer = 10, inner = 4.4): string {
   return Array.from({ length: 10 }, (_, index) => {
     const radius = index % 2 === 0 ? outer : inner;
     const angle = (-90 + index * 36) * (Math.PI / 180);
@@ -15,86 +16,114 @@ function starPoints(outer = 7, inner = 3.2): string {
   }).join(" ");
 }
 
+/** Shared cell square; one cell unit on the canonical corridor grid. */
+function CellSquare({
+  fill,
+  opacity = 1,
+}: {
+  fill: string;
+  opacity?: number;
+}) {
+  return (
+    <rect
+      x={-CELL_SIZE / 2}
+      y={-CELL_SIZE / 2}
+      width={CELL_SIZE}
+      height={CELL_SIZE}
+      fill={fill}
+      fillOpacity={opacity}
+      stroke={BOARD_PALETTE.ink}
+      strokeWidth={1.1}
+    />
+  );
+}
+
 export default function BoardCells({ activeHouseIndices }: BoardCellsProps) {
   return (
     <g className="board-cells">
+      {/* White outer buffer row (row 0) of every 3 x 6 corridor. */}
+      {CORRIDOR_BUFFER_CELLS.map((cell) => (
+        <g
+          key={`corridor-buffer-${cell.houseIndex}-${cell.column}`}
+          transform={`translate(${cell.center.x} ${cell.center.y}) rotate(${cell.rotationDegrees})`}
+          data-testid="corridor-buffer-cell"
+          data-house={cell.houseId}
+          data-row={cell.row}
+          data-column={cell.column}
+        >
+          <CellSquare fill={BOARD_PALETTE.cell} />
+        </g>
+      ))}
+
       {HOUSES.map((house) => {
-        const sectorCells = MAIN_TRACK_LAYOUT.filter((cell) => cell.sector === house.index);
+        const houseColour = BOARD_HOUSE_COLOURS[house.id];
+        const sectorCells = MAIN_TRACK_LAYOUT
+          .filter((cell) => cell.sector === house.index)
+          .sort((a, b) => a.cell - b.cell);
         const active = activeHouseIndices?.has(house.index) ?? true;
         return (
           <g key={`track-section-${house.id}`} data-testid="track-section" data-sector={house.index}>
-          {sectorCells.map((cell) => (
-          <g
-            key={`track-${cell.cell}`}
-            transform={`translate(${cell.center.x} ${cell.center.y}) rotate(${cell.angle})`}
-            data-testid="track-cell"
-            data-cell={cell.cell}
-            data-safe={cell.isSafe ? "true" : "false"}
-            data-house={cell.houseId}
-            data-sector={cell.sector}
-          >
-            <rect
-              className="track-cell"
-              x={-TRACK_CELL_SIZE * 0.45}
-              y={-TRACK_CELL_SIZE * 0.45}
-              width={TRACK_CELL_SIZE * 0.9}
-              height={TRACK_CELL_SIZE * 0.9}
-              fill="#f5e9d0"
-              fillOpacity={cell.isSafe ? 0.98 : active ? 0.92 : 0.55}
-              stroke="rgba(10,9,24,.72)"
-              strokeWidth={1.4}
-            />
-            {cell.isStart && (
-              <path
-                d="M -5 4 L 0 -5 L 5 4 Z"
-                fill={HOUSES[cell.sector].colourHex}
-                stroke="#171225"
-                strokeWidth={0.8}
-                data-testid="start-marker"
+            {sectorCells.map((cell) => (
+              <g
+                key={`track-${cell.cell}`}
+                transform={`translate(${cell.center.x} ${cell.center.y}) rotate(${cell.angle})`}
+                data-testid="track-cell"
                 data-cell={cell.cell}
-              />
-            )}
-            {cell.isSafe && !cell.isStart && (
-              <polygon
-                points={starPoints()}
-                fill="#b8862b"
-                stroke="#fff3d6"
-                strokeWidth={0.6}
-                data-testid="safe-star"
-                data-cell={cell.cell}
-              />
-            )}
-            {cell.isGateway && (
-              <rect
-                x={-3.8}
-                y={-3.8}
-                width={7.6}
-                height={7.6}
-                rx={1}
-                transform="rotate(45)"
-                fill="#ffd166"
-                stroke="#3b2a12"
-                strokeWidth={1}
-                data-testid="gateway-marker"
-                data-cell={cell.cell}
-              />
-            )}
-            <text
-              className="track-cell__label"
-              x={0}
-              y={3.5}
-              textAnchor="middle"
-              fill="#28203a"
-            >
-              {cell.cell + 1}
-            </text>
-          </g>
-          ))}
+                data-safe={cell.isSafe ? "true" : "false"}
+                data-house={cell.houseId}
+                data-sector={cell.sector}
+                data-row={cell.row}
+                data-column={cell.column}
+              >
+                <CellSquare
+                  fill={cell.isStart ? houseColour : BOARD_PALETTE.cell}
+                  opacity={active ? 1 : 0.5}
+                />
+                {cell.isStart && (
+                  <path
+                    d="M 0 7.5 L -6.4 -5 L 6.4 -5 Z"
+                    fill={BOARD_PALETTE.ink}
+                    stroke={BOARD_PALETTE.ink}
+                    strokeLinejoin="round"
+                    strokeWidth={0.7}
+                    data-testid="start-marker"
+                    data-cell={cell.cell}
+                  />
+                )}
+                {cell.isSafe && !cell.isStart && (
+                  <polygon
+                    points={starPoints()}
+                    fill={BOARD_PALETTE.star}
+                    stroke={BOARD_PALETTE.star}
+                    strokeWidth={0.8}
+                    strokeLinejoin="round"
+                    data-testid="safe-star"
+                    data-cell={cell.cell}
+                  />
+                )}
+                {cell.isGateway && (
+                  <rect
+                    x={-4}
+                    y={-4}
+                    width={8}
+                    height={8}
+                    rx={1}
+                    fill="none"
+                    stroke="none"
+                    opacity={0}
+                    data-testid="gateway-marker"
+                    data-cell={cell.cell}
+                  />
+                )}
+              </g>
+            ))}
           </g>
         );
       })}
+
       {HOME_LANE_LAYOUT.map((cells, houseIndex) => {
         const house = HOUSES[houseIndex];
+        const houseColour = BOARD_HOUSE_COLOURS[house.id];
         const active = activeHouseIndices?.has(houseIndex) ?? true;
         return (
           <g key={`lane-${house.id}`} data-testid="home-lane" data-house={house.id}>
@@ -105,21 +134,22 @@ export default function BoardCells({ activeHouseIndices }: BoardCellsProps) {
                 data-testid="lane-cell"
                 data-house={house.id}
                 data-lane-index={cell.laneIndex}
+                data-finish={cell.isFinish ? "true" : "false"}
               >
-                <rect
-                  x={-LANE_CELL_SIZE * 0.45}
-                  y={-LANE_CELL_SIZE * 0.45}
-                  width={LANE_CELL_SIZE * 0.9}
-                  height={LANE_CELL_SIZE * 0.9}
-                  fill={cell.isFinish ? "#f7d67a" : house.colourHex}
-                  fillOpacity={cell.isFinish ? 0.98 : active ? 0.9 : 0.45}
-                  stroke={cell.isFinish ? "#fff8e7" : "rgba(10,9,24,.7)"}
-                  strokeWidth={cell.isFinish ? 2 : 1.2}
-                />
                 {cell.isFinish ? (
-                  <polygon points={starPoints(7, 3)} fill="#3b2a12" />
+                  // The finish is the coloured central triangle itself; keep
+                  // an invisible route anchor for the engine/token mapping.
+                  <rect
+                    x={-CELL_SIZE / 2}
+                    y={-CELL_SIZE / 2}
+                    width={CELL_SIZE}
+                    height={CELL_SIZE}
+                    fill="none"
+                    stroke="none"
+                    opacity={0}
+                  />
                 ) : (
-                  <circle r={2.2} fill="#0b0918" opacity={0.45} />
+                  <CellSquare fill={houseColour} opacity={active ? 1 : 0.5} />
                 )}
               </g>
             ))}

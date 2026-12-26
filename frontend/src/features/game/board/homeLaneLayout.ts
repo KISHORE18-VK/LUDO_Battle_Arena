@@ -1,14 +1,12 @@
 import { HOUSES, TRACK_CELL_COUNT } from "@/game/board";
 import {
-  BOARD_CENTER,
-  CELL_SIZE,
+  HOME_LANE_COORDINATES,
   HOME_LANE_LENGTH,
-  SECTOR_GEOMETRIES,
+  HOUSE_CORRIDOR_GEOMETRY,
+  toCellCoordinate,
   type CellCoordinate,
   type Point,
-  toCellCoordinate,
 } from "./boardGeometry";
-import { trackCellAt } from "./boardLayout";
 
 export interface HomeLaneCellLayout {
   houseIndex: number;
@@ -21,47 +19,25 @@ export interface HomeLaneCellLayout {
   isFinish: boolean;
 }
 
-/** Each sector's home lane extends inward from its gateway toward the board centre.
- *  Home lanes are the private coloured lanes belonging to one house each.
- *  Lane 0 is closest to the gateway, lane 5 (isFinish=true) is the finish position.
- *  Progress values: 60 + laneIndex (60-65), preserving game contracts. */
+/**
+ * Six private inward lanes, one per house, sharing the canonical corridor
+ * geometry. Lane cells 0..4 are the coloured middle-column cells adjacent to
+ * the house's own gateway; lane 5 is the finish inside its central triangle.
+ * Progress values remain 60 + laneIndex (60..65).
+ */
 export const HOME_LANE_LAYOUT: readonly HomeLaneCellLayout[][] = HOUSES.map(
-  (house) => {
-    // Get gateway center from the track cell at the house's gateway cell
-    const gatewayTrack = trackCellAt(house.gatewayCell);
-    const gatewayCenter = gatewayTrack.center;
-
-    // Compute radial direction from gateway to board centre
-    const dx = BOARD_CENTER.x - gatewayCenter.x;
-    const dy = BOARD_CENTER.y - gatewayCenter.y;
-    const length = Math.hypot(dx, dy);
-    const unitX = dx / length;
-    const unitY = dy / length;
-
-    // Get the sector angle for this house
-    const sector = SECTOR_GEOMETRIES[house.index];
-
-    return Array.from({ length: HOME_LANE_LENGTH }, (_, laneIndex) => {
-      // Home lane extends inward from gateway, with cells spaced CELL_SIZE apart
-      // Lane 0 is at CELL_SIZE from gateway, lane 1 at 2*CELL_SIZE, etc.
-      // Lane 5 (isFinish=true) is the finish position
-      const distance = CELL_SIZE * (laneIndex + 1);
-      const center = {
-        x: Math.round(gatewayCenter.x + unitX * distance),
-        y: Math.round(gatewayCenter.y + unitY * distance),
-      };
-      const coordinate = toCellCoordinate(center);
-      return {
-        houseIndex: house.index,
-        houseId: house.id,
-        laneIndex,
-        progress: TRACK_CELL_COUNT + laneIndex, // 60 + laneIndex
-        center,
-        coordinate,
-        angle: sector.angle,
-        isFinish: laneIndex === HOME_LANE_LENGTH - 1,
-      };
-    });
+  (house, houseIndex) => {
+    const corridor = HOUSE_CORRIDOR_GEOMETRY[houseIndex];
+    return HOME_LANE_COORDINATES[houseIndex].map((center, laneIndex) => ({
+      houseIndex,
+      houseId: house.id,
+      laneIndex,
+      progress: TRACK_CELL_COUNT + laneIndex,
+      center,
+      coordinate: toCellCoordinate(center),
+      angle: corridor.tangentAngle,
+      isFinish: laneIndex === HOME_LANE_LENGTH - 1,
+    }));
   },
 );
 

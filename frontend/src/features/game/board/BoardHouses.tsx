@@ -1,5 +1,13 @@
 import { HOUSES } from "@/game/board";
-import { HOUSE_GEOMETRIES, OUTER_HEX_VERTICES, toSvgPoints } from "./boardGeometry";
+import {
+  HOUSE_GEOMETRIES,
+  HOUSE_PLATE_CORNER_RADIUS,
+  HOUSE_PLATE_SIZE,
+  HOUSE_SLOT_RADIUS,
+  OUTER_HEX_VERTICES,
+  toSvgPoints,
+} from "./boardGeometry";
+import { BOARD_HOUSE_COLOURS, BOARD_PALETTE } from "./boardPalette";
 
 interface BoardHousesProps {
   activeHouseIndices?: ReadonlySet<number>;
@@ -16,13 +24,15 @@ export default function BoardHouses({
     <g className="board-houses">
       <polygon
         points={toSvgPoints(OUTER_HEX_VERTICES)}
-        fill="#100d25"
-        stroke="rgba(232,198,122,.82)"
-        strokeWidth={2.5}
+        fill={BOARD_PALETTE.background}
+        stroke={BOARD_PALETTE.ink}
+        strokeWidth={2.6}
+        strokeLinejoin="round"
         data-testid="board-outline"
       />
       {HOUSE_GEOMETRIES.map((geometry) => {
         const house = HOUSES[geometry.index];
+        const houseColour = BOARD_HOUSE_COLOURS[house.id];
         const active = activeHouseIndices?.has(house.index) ?? true;
         const current = teams.some(
           (team) => team.id === currentTeamId && team.house_index === house.index,
@@ -31,11 +41,11 @@ export default function BoardHouses({
           <g key={house.id} data-house={house.id}>
             <polygon
               points={toSvgPoints(geometry.polygon)}
-              fill={house.colourHex}
-              fillOpacity={active ? 0.24 : 0.09}
-              stroke={house.colourHex}
-              strokeOpacity={active ? 0.72 : 0.28}
-              strokeWidth={1.5}
+              fill={houseColour}
+              fillOpacity={active ? 1 : 0.35}
+              stroke={BOARD_PALETTE.ink}
+              strokeWidth={1.6}
+              strokeLinejoin="round"
               data-testid="house-sector"
             />
             <g
@@ -46,36 +56,32 @@ export default function BoardHouses({
               opacity={active ? 1 : 0.5}
             >
               <rect
-                x={-32}
-                y={-32}
-                width={64}
-                height={64}
-                rx={11}
-                fill="#f5e9d0"
-                fillOpacity={0.96}
-                stroke={current ? "#fff8e7" : house.colourHex}
+                x={-HOUSE_PLATE_SIZE / 2}
+                y={-HOUSE_PLATE_SIZE / 2}
+                width={HOUSE_PLATE_SIZE}
+                height={HOUSE_PLATE_SIZE}
+                rx={HOUSE_PLATE_CORNER_RADIUS}
+                fill={BOARD_PALETTE.cell}
+                fillOpacity={1}
+                stroke={current ? "#e8c67a" : BOARD_PALETTE.ink}
                 strokeWidth={current ? 3 : 2}
                 className={current ? "house-plate house-plate--active" : "house-plate"}
               />
-              {geometry.slots.map((slot, index) => (
-                <g
-                  key={`base-slot-${index}`}
-                  transform={`translate(${slot.x - geometry.plateCenter.x} ${slot.y - geometry.plateCenter.y})`}
-                >
-                  <circle r={11} fill={house.colourHex} stroke="#fff8e7" strokeWidth={1.3} />
-                  <circle r={7} fill="rgba(8,7,20,.12)" />
-                </g>
-              ))}
-              <text
-                x={0}
-                y={47}
-                textAnchor="middle"
-                fill="#fdf6e3"
-                className="house-plate__name"
-              >
-                {house.name.toUpperCase()}
-              </text>
             </g>
+            {geometry.slots.map((slot, index) => (
+              <g
+                key={`base-slot-${index}`}
+                transform={`translate(${slot.x} ${slot.y})`}
+                opacity={active ? 1 : 0.5}
+              >
+                <circle
+                  r={HOUSE_SLOT_RADIUS}
+                  fill={houseColour}
+                  stroke={BOARD_PALETTE.ink}
+                  strokeWidth={1.8}
+                />
+              </g>
+            ))}
           </g>
         );
       })}

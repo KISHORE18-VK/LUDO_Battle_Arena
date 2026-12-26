@@ -1,12 +1,30 @@
 import { HOUSES, SAFE_CELLS, TRACK_CELL_COUNT } from "@/game/board";
-import { SECTOR_GEOMETRIES, toCellCoordinate, type CellCoordinate, type Point } from "./boardGeometry";
+import {
+  CORRIDOR_SECTORS,
+  HOUSE_SECTOR_INDEX,
+  MAIN_TRACK_ANGLES,
+  MAIN_TRACK_CELL_GEOMETRY,
+  MAIN_TRACK_COORDINATES,
+  MAIN_TRACK_CORRIDORS,
+  toCellCoordinate,
+  type CellCoordinate,
+  type Point,
+} from "./boardGeometry";
 
 export interface TrackCellLayout {
   cell: number;
   coordinate: CellCoordinate;
   center: Point;
   angle: number;
+  /** Logical ten-cell sector group (floor(cell / 10)) used for rendering. */
   sector: number;
+  /** Physical corridor/house index whose 3-lane grid contains this cell. */
+  corridor: number;
+  side: number;
+  /** Corridor grid placement for validation and geometry consumers. */
+  row: number;
+  column: number;
+  visualSector: number;
   houseId: string;
   isSafe: boolean;
   isStart: boolean;
@@ -14,34 +32,41 @@ export interface TrackCellLayout {
   gatewayOfHouse: string | null;
 }
 
-/** Explicit route-index lookup: sixty track cells through the six-connected sector grid.
- *  Each sector contributes 10 track cells along its outer edge.
- *  The complete 60-position route snakes clockwise around the board.
- *  Logical route position 0-59 maps to exactly one visual cell.
- *  Track positions at column 0 of each 3×10 row (offset * 3 + 0). */
-export const MAIN_TRACK_LAYOUT: readonly TrackCellLayout[] = SECTOR_GEOMETRIES.flatMap(
-  (sector) => {
-    const house = HOUSES[sector.index];
-    return Array.from({ length: 10 }, (_, offset) => {
-      // Track position offset (0-9) within this sector
-      // Track centers are at routeCenters[offset] (the 10 track positions per sector)
-      // The track is at column 0 of each 3×10 row, so index = offset
-      const center = sector.routeCenters[offset];
-      const cell = sector.startCell + offset;
-      const gatewayHouse = HOUSES.find((candidate) => candidate.gatewayCell === cell);
-      return {
-        cell,
-        coordinate: toCellCoordinate(center),
-        center,
-        angle: sector.angle,
-        sector: sector.index,
-        houseId: house.id,
-        isSafe: SAFE_CELLS.has(cell),
-        isStart: house.startCell === cell,
-        isGateway: gatewayHouse !== undefined,
-        gatewayOfHouse: gatewayHouse?.id ?? null,
-      };
-    });
+/**
+ * Explicit 60-position route laid out on six 3-lane x 6-row corridors.
+ * Every logical cell 0..59 maps one-to-one to a corridor side-lane cell and
+ * consecutive cell indices advance clockwise through the corridors in logical
+ * house order (0..5). Each physical corridor holds ten consecutive logical
+ * positions `start_h-5 .. start_h+4`, while the rendering `sector` remains
+ * floor(cell / 10) for the ten-cell logical start blocks.
+ */
+export const MAIN_TRACK_LAYOUT: readonly TrackCellLayout[] = Array.from(
+  { length: TRACK_CELL_COUNT },
+  (_, cell) => {
+    const geometry = MAIN_TRACK_CELL_GEOMETRY[cell];
+    const corridor = MAIN_TRACK_CORRIDORS[cell];
+    const corridorGeometry = CORRIDOR_SECTORS[HOUSE_SECTOR_INDEX[corridor]];
+    const sector = Math.floor(cell / 10);
+    const house = HOUSES[sector];
+    const center = MAIN_TRACK_COORDINATES[cell];
+    const gatewayHouse = HOUSES.find((candidate) => candidate.gatewayCell === cell);
+    return {
+      cell,
+      coordinate: toCellCoordinate(center),
+      center,
+      angle: MAIN_TRACK_ANGLES[cell],
+      sector,
+      corridor,
+      side: corridorGeometry.index,
+      row: geometry.row,
+      column: geometry.column,
+      visualSector: geometry.sectorIndex,
+      houseId: house.id,
+      isSafe: SAFE_CELLS.has(cell),
+      isStart: house.startCell === cell,
+      isGateway: gatewayHouse !== undefined,
+      gatewayOfHouse: gatewayHouse?.id ?? null,
+    };
   },
 );
 

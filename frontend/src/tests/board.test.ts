@@ -22,7 +22,7 @@ describe("logical board catalogue", () => {
   });
 
   it("uses the adopted H-1 balanced house subsets", () => {
-    expect(BALANCED_HOUSES[2]).toEqual(["VALKYRIE", "ARCANUM"]);
+    expect(BALANCED_HOUSES[2]).toEqual(["VALKYRIE", "ELDERGROVE"]);
     expect(BALANCED_HOUSES[3]).toEqual(["VALKYRIE", "NORTHWOLF", "ARCANUM"]);
     expect(BALANCED_HOUSES[4]).toEqual([
       "VALKYRIE", "DRAKONIS", "ELDERGROVE", "ARCANUM",
