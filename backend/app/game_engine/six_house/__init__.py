@@ -1,6 +1,7 @@
 """Six-house Ludo Battle Arena domain engine (pure Python, no I/O imports).
 
-Adopted baseline: G-2 Balanced 60 board, 2-6 active teams, shared team
+Adopted baseline: G-2 Balanced 78 board (full 13-cell sectors), 2-6 active
+teams, shared team
 tokens, two-round interleaved scheduling, optional Friendly Fire, single
 extra-roll bonus policy (Six > Capture > Finish), multiple placements.
 """
@@ -9,6 +10,8 @@ from .board import (
     BALANCED_ACTIVE_HOUSES,
     BOARD_VERSION,
     DEFAULT_BOARD,
+    EXPECTED_HOME_SAFE_CELLS,
+    HOME_SAFE_CELLS,
     HOUSES,
     BoardConfiguration,
     BoardConfigurationError,
@@ -93,6 +96,8 @@ __all__ = [
     "BALANCED_ACTIVE_HOUSES",
     "BOARD_VERSION",
     "DEFAULT_BOARD",
+    "EXPECTED_HOME_SAFE_CELLS",
+    "HOME_SAFE_CELLS",
     "HOUSES",
     "BoardConfiguration",
     "BoardConfigurationError",

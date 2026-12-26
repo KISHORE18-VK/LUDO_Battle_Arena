@@ -23,11 +23,14 @@ import type {
   TokenView,
 } from "@/types";
 import {
+  BOARD_VERSION,
+  FINISH_PROGRESS,
+  HOME_ENTRY_PROGRESS,
   HOME_LANE_LENGTH,
   HOUSES,
   LANE_PROGRESS_OFFSET,
-  SAFE_CELLS,
   TRACK_CELL_COUNT,
+  isSafePosition,
 } from "./board";
 
 export interface LocalPlayerInput {
@@ -64,8 +67,7 @@ export interface LocalMoveOutcome {
   events: EventView[];
 }
 
-const GATEWAY_PROGRESS = TRACK_CELL_COUNT - 1; // 59
-const FINISH = LANE_PROGRESS_OFFSET + HOME_LANE_LENGTH - 1; // 65
+const FINISH = FINISH_PROGRESS;
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -97,7 +99,7 @@ function cloneTeams(teams: TeamView[]): TeamView[] {
 
 function tokenScore(token: TokenView): number {
   if (token.state === "BASE") return 0;
-  if (token.state === "FINISHED") return FINISH + 2; // 67
+  if (token.state === "FINISHED") return FINISH + 2; // 82
   return (token.progress ?? 0) + 1;
 }
 
@@ -206,15 +208,39 @@ export function computeLocalLegalMoves(
       continue;
     }
 
-    // MAIN_TRACK: walking the ring wraps modulo 60. Arriving on the gateway
-    // does not force entry; only a token that STARTS on its gateway may pick
-    // ENTER_LANE (offered after the MAIN_TRACK continuation, mirroring the
-    // authoritative engine's deterministic route order).
-    const destination = (progress + dice) % TRACK_CELL_COUNT;
+    // MAIN_TRACK: one continuous route. Before the designated home-entry
+    // route position the token stays on the common outer ring; once the die
+    // carries it past the entry it continues directly into its private lane
+    // (never wrapping for another outer loop and never overshooting the finish).
+    const destination = progress + dice;
+    if (destination > HOME_ENTRY_PROGRESS) {
+      if (destination > FINISH) continue;
+      const finishes = destination === FINISH;
+      moves.push({
+        token_index: token.index,
+        token_id: token.id,
+        team_id: team.id,
+        route: "ENTER_LANE",
+        from_state: "MAIN_TRACK",
+        from_progress: progress,
+        from_cell: (start + progress) % TRACK_CELL_COUNT,
+        to_state: finishes ? "FINISHED" : "HOME_LANE",
+        to_progress: destination,
+        to_cell: null,
+        to_lane_index: destination - LANE_PROGRESS_OFFSET,
+        dice_value: dice,
+        finishes,
+        exits_base: false,
+        enters_lane: true,
+        captures: [],
+      });
+      continue;
+    }
+
     const landingCell = (start + destination) % TRACK_CELL_COUNT;
     const fromCell = (start + progress) % TRACK_CELL_COUNT;
     const occupants = occupantsOnCell(teams, landingCell);
-    const safe = SAFE_CELLS.has(landingCell);
+    const safe = isSafePosition(landingCell, team.id);
     const opponents = occupants.filter((occupant) => occupant.team.id !== team.id);
     if (safe && opponents.length > 0) continue; // occupied safe cell blocks landing
     const captures: LegalMove["captures"] = [];
@@ -260,30 +286,6 @@ export function computeLocalLegalMoves(
       enters_lane: false,
       captures,
     });
-
-    if (progress === GATEWAY_PROGRESS) {
-      // Standing on own gateway: enter the private lane to H(d-1); d=6 finishes.
-      const laneTarget = progress + dice; // 60..65
-      const finishes = laneTarget === FINISH;
-      moves.push({
-        token_index: token.index,
-        token_id: token.id,
-        team_id: team.id,
-        route: "ENTER_LANE",
-        from_state: "MAIN_TRACK",
-        from_progress: progress,
-        from_cell: (start + progress) % TRACK_CELL_COUNT,
-        to_state: finishes ? "FINISHED" : "HOME_LANE",
-        to_progress: laneTarget,
-        to_cell: null,
-        to_lane_index: laneTarget - LANE_PROGRESS_OFFSET,
-        dice_value: dice,
-        finishes,
-        exits_base: false,
-        enters_lane: true,
-        captures: [],
-      });
-    }
   }
   return moves;
 }
@@ -716,7 +718,7 @@ export function createLocalMatch(config: LocalMatchConfig): LocalMatchView {
     friendly_fire: Boolean(config.friendlyFire),
     time_limit_seconds: 0,
     reconnect_window_seconds: 0,
-    board_version: "g2-balanced-60-v1",
+    board_version: BOARD_VERSION,
     round_number: 1,
     opportunity_number: 1,
     current_team_id: firstTeam.id,

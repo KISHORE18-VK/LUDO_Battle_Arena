@@ -19,7 +19,7 @@ import type {
 } from "@/types";
 
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000"
+  import.meta.env.VITE_API_BASE_URL ?? ""
 ).replace(/\/+$/, "");
 export const API_PREFIX = "/api/v1";
 
@@ -238,7 +238,9 @@ export const queueApi = {
 };
 
 export function websocketUrl(matchId: string, token: string, sinceSeq = 0): string {
-  const base = API_BASE_URL.replace(/^http/i, "ws");
+  const base = API_BASE_URL
+    ? API_BASE_URL.replace(/^http/i, "ws")
+    : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
   return `${base}${API_PREFIX}/ws/matches/${encodeURIComponent(matchId)}?token=${encodeURIComponent(
     token,
   )}&since_seq=${Math.max(0, Math.floor(sinceSeq))}`;

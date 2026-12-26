@@ -1,4 +1,4 @@
-import { HOUSES, SAFE_CELLS, TRACK_CELL_COUNT } from "@/game/board";
+import { CELLS_PER_SECTOR, HOUSES, SAFE_CELLS, TRACK_CELL_COUNT } from "@/game/board";
 import {
   CORRIDOR_SECTORS,
   HOUSE_SECTOR_INDEX,
@@ -16,7 +16,7 @@ export interface TrackCellLayout {
   coordinate: CellCoordinate;
   center: Point;
   angle: number;
-  /** Logical ten-cell sector group (floor(cell / 10)) used for rendering. */
+  /** Logical thirteen-cell sector group (floor(cell / 13)) used for rendering. */
   sector: number;
   /** Physical corridor/house index whose 3-lane grid contains this cell. */
   corridor: number;
@@ -33,12 +33,12 @@ export interface TrackCellLayout {
 }
 
 /**
- * Explicit 60-position route laid out on six 3-lane x 6-row corridors.
- * Every logical cell 0..59 maps one-to-one to a corridor side-lane cell and
- * consecutive cell indices advance clockwise through the corridors in logical
- * house order (0..5). Each physical corridor holds ten consecutive logical
- * positions `start_h-5 .. start_h+4`, while the rendering `sector` remains
- * floor(cell / 10) for the ten-cell logical start blocks.
+ * Explicit 78-position route laid out on six 3-lane x 6-row corridors.
+ * Every logical cell 0..77 maps one-to-one to a corridor cell and consecutive
+ * cell indices advance clockwise through the corridors in logical house order
+ * (0..5). Each physical corridor holds thirteen consecutive logical positions,
+ * while the rendering `sector` remains floor(cell / 13) for the thirteen-cell
+ * logical start blocks.
  */
 export const MAIN_TRACK_LAYOUT: readonly TrackCellLayout[] = Array.from(
   { length: TRACK_CELL_COUNT },
@@ -46,7 +46,7 @@ export const MAIN_TRACK_LAYOUT: readonly TrackCellLayout[] = Array.from(
     const geometry = MAIN_TRACK_CELL_GEOMETRY[cell];
     const corridor = MAIN_TRACK_CORRIDORS[cell];
     const corridorGeometry = CORRIDOR_SECTORS[HOUSE_SECTOR_INDEX[corridor]];
-    const sector = Math.floor(cell / 10);
+    const sector = Math.floor(cell / CELLS_PER_SECTOR);
     const house = HOUSES[sector];
     const center = MAIN_TRACK_COORDINATES[cell];
     const gatewayHouse = HOUSES.find((candidate) => candidate.gatewayCell === cell);

@@ -185,10 +185,11 @@ def _main_track_landing(
     occupants = main_track_occupants(board, state, cell)
     captures: list[CapturePrediction] = []
 
-    if board.is_safe_cell(cell):
-        # Safe cells protect every token from every capture (including FF).
-        # Opponents cannot share a cell, so an opponent-occupied safe cell
-        # blocks landing.  Same-team stacking is allowed.
+    if board.is_safe_position(cell, team.id):
+        # Star safe cells and designated home-safe cells protect every token
+        # from every capture (including FF).  Opponents cannot share a cell,
+        # so an opponent-occupied protected position blocks landing.
+        # Same-team stacking is allowed.
         if any(occ_team.id != team.id for occ_team, _ in occupants):
             return MoveEvaluation(False, "Safe cell is occupied by an opponent")
     else:
@@ -255,7 +256,11 @@ def _track_option(
 ) -> MoveEvaluation:
     if token.state != TokenState.MAIN_TRACK or token.progress is None:
         return MoveEvaluation(False, "Token is not on the main track")
-    destination = (token.progress + dice) % board.track_length
+    destination = token.progress + dice
+    if destination > board.home_entry_progress:
+        # The route continues directly from the designated home-entry cell
+        # into the private lane; it never wraps for another outer-track loop.
+        return MoveEvaluation(False, "Move continues into the private home lane")
     return _main_track_landing(board, state, team, token, destination, dice, MoveRoute.MAIN_TRACK)
 
 
@@ -268,12 +273,14 @@ def _enter_lane_option(
 ) -> MoveEvaluation:
     if token.state != TokenState.MAIN_TRACK or token.progress is None:
         return MoveEvaluation(False, "Token is not on the main track")
-    if token.progress != board.track_length - 1:
-        return MoveEvaluation(False, "Token must be on its own gateway to enter the home lane")
-    # Gateway-stop model: die d places the token on H(d-1); d=6 finishes.
-    destination = board.track_length + (dice - 1)
+    destination = token.progress + dice
+    if destination <= board.home_entry_progress:
+        return MoveEvaluation(False, "Token has not reached its home-entry route position")
     if destination > board.finish_progress:
-        return MoveEvaluation(False, "Home-lane entry would overshoot the finish")
+        return MoveEvaluation(False, "Move would overshoot the finish")
+    # One continuous route: the step after the home-entry cell is H(0), so
+    # reaching the entry with die d and continuing forward lands on H(d-1).
+    lane_index = destination - board.lane_progress_offset
     finishes = destination == board.finish_progress
     to_state = TokenState.FINISHED if finishes else TokenState.HOME_LANE
     option = MoveOption(
@@ -287,7 +294,7 @@ def _enter_lane_option(
         to_state=to_state,
         to_progress=destination,
         to_cell=None,
-        to_lane_index=destination - board.track_length,
+        to_lane_index=lane_index,
         dice_value=dice,
         finishes=finishes,
         exits_base=False,
@@ -306,11 +313,11 @@ def _home_lane_option(
 ) -> MoveEvaluation:
     if token.state != TokenState.HOME_LANE or token.progress is None:
         return MoveEvaluation(False, "Token is not in the home lane")
-    lane_index = token.progress - board.track_length
+    lane_index = token.progress - board.lane_progress_offset
     destination_index = lane_index + dice
     if destination_index > board.finish_lane_index:
         return MoveEvaluation(False, "Move would overshoot the finish")
-    destination = board.track_length + destination_index
+    destination = board.lane_progress_offset + destination_index
     finishes = destination == board.finish_progress
     to_state = TokenState.FINISHED if finishes else TokenState.HOME_LANE
     option = MoveOption(
@@ -373,10 +380,10 @@ def legal_move_options(
 ) -> tuple[MoveOption, ...]:
     """Every legal move for the scheduled team with the pending dice value.
 
-    Order is deterministic: token index ascending, and for a token on its
-    gateway ``MAIN_TRACK`` (continue around the track) is listed before
-    ``ENTER_LANE``.  Returns an empty tuple unless the match is in progress,
-    awaiting a move, with a valid pending die.
+    Order is deterministic: token index ascending, and only the route that
+    matches the token's next position (``MAIN_TRACK`` before the entry,
+    ``ENTER_LANE`` once the move crosses the entry) is legal.  Returns an empty
+    tuple unless the match is in progress, awaiting a move, with a valid die.
     """
     if state is None:
         return ()

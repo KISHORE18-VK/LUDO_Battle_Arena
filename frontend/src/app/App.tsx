@@ -14,7 +14,7 @@ const FEATURES: Array<{ title: string; body: string; accent: string }> = [
   {
     title: "Six rival houses",
     accent: "#e63946",
-    body: "Valkyrie, Drakonis, Northwolf, Eldergrove, Arcanum and Ironclad fight around a 60-cell ring with private home lanes and protected safe cells.",
+    body: "Valkyrie, Drakonis, Northwolf, Eldergrove, Arcanum and Ironclad fight around a 78-cell ring with private home lanes and protected safe cells.",
   },
   {
     title: "Live, server-authoritative battles",
@@ -139,7 +139,7 @@ export default function App() {
               <ul className="home-hero__chips" aria-label="Highlights">
                 <li>2–6 houses</li>
                 <li>Up to 2 players per team</li>
-                <li>60-cell Balanced board</li>
+                <li>78-cell balanced board</li>
                 <li>60-second reconnect shield</li>
               </ul>
             </div>
@@ -187,7 +187,7 @@ export default function App() {
                   token home grants one extra roll. Three sixes in a row forfeit the turn.
                 </li>
                 <li>
-                  <strong>Enter your lane.</strong> Stop on your gateway, then march down your
+                  <strong>Enter your lane.</strong> Pass your house's home entry, then march down your
                   private lane — exact rolls only — to bring all four tokens home.
                 </li>
                 <li>
@@ -207,7 +207,7 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        <span>Ludo Battle Arena · G-2 Balanced 60 board</span>
+        <span>Ludo Battle Arena · G-2 Balanced 78 board</span>
         <span>Local mode runs entirely in your browser. Online battles are decided by the arena server.</span>
       </footer>
     </div>

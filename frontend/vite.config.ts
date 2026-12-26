@@ -1,23 +1,28 @@
-import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
-import path from "node:path";
 
-// https://vitejs.dev/config/
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { fileURLToPath, URL } from 'node:url'
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   server: {
+    host: '0.0.0.0',
     port: 5173,
-    open: false,
+    strictPort: true,
+    allowedHosts: [
+      'butler-belongs-bob-services.trycloudflare.com',
+    ],
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        ws: true,
+      },
+    },
   },
-  test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: "./src/tests/setup.ts",
-    css: false,
-  },
-});
+})

@@ -41,7 +41,7 @@ function CellSquare({
 export default function BoardCells({ activeHouseIndices }: BoardCellsProps) {
   return (
     <g className="board-cells">
-      {/* White outer buffer row (row 0) of every 3 x 6 corridor. */}
+      {/* Compatibility pass: full 78-cell corridors have no unassigned buffer cells. */}
       {CORRIDOR_BUFFER_CELLS.map((cell) => (
         <g
           key={`corridor-buffer-${cell.houseIndex}-${cell.column}`}

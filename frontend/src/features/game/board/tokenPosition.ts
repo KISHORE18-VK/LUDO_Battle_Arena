@@ -1,5 +1,5 @@
 import type { TokenView } from "@/types";
-import { HOUSES } from "@/game/board";
+import { HOME_LANE_LENGTH, HOUSES, LANE_PROGRESS_OFFSET, TRACK_CELL_COUNT } from "@/game/board";
 import { HOUSE_GEOMETRIES, type Point } from "./boardGeometry";
 import { laneCellAt } from "./homeLaneLayout";
 import { trackCellAt } from "./boardLayout";
@@ -20,18 +20,18 @@ export function tokenPosition(houseIndex: number, token: TokenView): TokenPositi
     return { kind: "base", x: slot.x, y: slot.y, groupKey: `base:${houseIndex}:${token.index}` };
   }
   if (token.state === "FINISHED") {
-    const finish = laneCellAt(houseIndex, 5).center;
+    const finish = laneCellAt(houseIndex, HOME_LANE_LENGTH - 1).center;
     return { kind: "finished", x: finish.x, y: finish.y, groupKey: `finished:${houseIndex}` };
   }
   if (token.state === "HOME_LANE") {
-    const rawIndex = (token.progress ?? 60) - 60;
-    const index = Math.max(0, Math.min(4, Number.isFinite(rawIndex) ? rawIndex : 0));
+    const rawIndex = (token.progress ?? LANE_PROGRESS_OFFSET) - LANE_PROGRESS_OFFSET;
+    const index = Math.max(0, Math.min(HOME_LANE_LENGTH - 2, Number.isFinite(rawIndex) ? rawIndex : 0));
     const cell = laneCellAt(houseIndex, index);
     return { kind: "lane", x: cell.center.x, y: cell.center.y, groupKey: `lane:${houseIndex}:${index}` };
   }
 
   const houseStart = HOUSES[houseIndex]?.startCell ?? HOUSES[0].startCell;
-  const cell = token.cell ?? ((houseStart + (token.progress ?? 0)) % 60);
+  const cell = token.cell ?? ((houseStart + (token.progress ?? 0)) % TRACK_CELL_COUNT);
   const track = trackCellAt(cell);
   return { kind: "track", x: track.center.x, y: track.center.y, groupKey: `track:${track.cell}` };
 }

@@ -1,6 +1,29 @@
-import { HOUSES, SAFE_CELLS, TRACK_CELL_COUNT } from "@/game/board";
+import {
+  CELLS_PER_SECTOR,
+  HOME_LANE_LENGTH,
+  HOUSES,
+  LANE_PROGRESS_OFFSET,
+  SAFE_CELLS,
+  TRACK_CELL_COUNT,
+} from "@/game/board";
 
-export { BALANCED_HOUSES, SAFE_CELLS, TRACK_CELL_COUNT } from "@/game/board";
+export {
+  BALANCED_HOUSES,
+  BOARD_VERSION,
+  CELLS_PER_SECTOR,
+  FINISH_PROGRESS,
+  HOME_ENTRY_PROGRESS,
+  HOME_LANE_LENGTH,
+  HOME_SAFE_CELLS,
+  LANE_PROGRESS_OFFSET,
+  PROTECTED_CELLS,
+  SAFE_CELLS,
+  SAFE_STAR_OFFSET,
+  SKIPPED_HOME_STRETCH_CELLS,
+  TRACK_CELL_COUNT,
+  isHomeSafeCell,
+  isSafePosition,
+} from "@/game/board";
 
 /** All visual coordinates use this normalized, square SVG viewBox. */
 export const BOARD_SIZE = 600;
@@ -8,7 +31,6 @@ export const BOARD_CENTER = { x: BOARD_SIZE / 2, y: BOARD_SIZE / 2 } as const;
 export const CELL_SIZE = 29.5;
 export const TRACK_CELL_SIZE = CELL_SIZE;
 export const LANE_CELL_SIZE = CELL_SIZE;
-export const HOME_LANE_LENGTH = 6;
 
 /** Every corridor is a canonical 3-column x 6-row grid. */
 export const CORRIDOR_COLUMNS = 3;
@@ -128,26 +150,19 @@ export const HOUSE_VERTICES: readonly Point[] = HOUSE_VERTEX_ANGLES.map((angle) 
 
 /**
  * Corridor grid slots. Column 0 is the counter-clockwise side lane, column 1
- * is the private home lane, column 2 is the clockwise side lane. Rows run
- * outward -> inward from 0..5. Row 0 is the white outer buffer row; track
- * cells occupy the two side lanes on rows 1..5.
+ * is the private home lane (rows 1..5), column 2 is the clockwise side lane.
+ * Rows run outward -> inward from 0..5. Every corridor cell is playable:
+ * 13 track cells form the outer U (col0 rows 5..0, row0 cols 1..2, col2 rows
+ * 1..5) and 5 cells in col1 rows 1..5 form the private lane.
  *
- * The route advances clockwise around the arena through the corridors in
- * logical house order 0, 1, 2, 3, 4, 5. Within one corridor the consecutive
- * logical cells occupy two runs:
- *   start_h-5 .. start_h-1 : col0 rows 5..1 (inner -> outer, ending at gateway)
- *   start_h   .. start_h+4 : col2 rows 1..5 (outer -> inner, from start)
- * Neighbouring cells inside each run are exactly one CELL_SIZE apart. The two
- * special transitions per corridor are unavoidable on the reference 3x6 grid
- * because the coloured private lane occupies the middle column:
- *   start_h+4 -> start_h+5  crosses the shared inner corner into the next
- *                           clockwise corridor (1.366 * CELL_SIZE, cells touch
- *                           corner-to-corner), and
- *   start_h-1 -> start_h    crosses the private lane at the outer row
- *                           (2 * CELL_SIZE, jumping over the lane-entry cell).
- * Keeping this mapping one-to-one for all 60 logical cells avoids every large
- * cross-board jump while preserving the reference corridor geometry, marker
- * positions and authoritative lane/gateway adjacency.
+ * The track advances clockwise around the arena in logical house order 0..5.
+ * Consecutive slots inside a corridor are orthogonally adjacent (one
+ * CELL_SIZE). The only special transition is the shared inner corner between
+ * corridors (offset +4 col2 row5 -> next corridor offset -8 col0 row5), where
+ * the two cells touch diagonally without skipping any physical cell. The
+ * home-entry cell is offset -4 (col0 row1), directly beside lane cell H0 at
+ * the centre of the marked row1 three-cell region; the start is offset 0
+ * (col2 row1) and is never used as the home-entry destination.
  */
 export interface CorridorTrackSlot {
   offset: number;
@@ -156,11 +171,14 @@ export interface CorridorTrackSlot {
 }
 
 export const CORRIDOR_TRACK_SLOTS: readonly CorridorTrackSlot[] = [
-  { offset: -5, row: 5, column: 0 },
-  { offset: -4, row: 4, column: 0 },
-  { offset: -3, row: 3, column: 0 },
-  { offset: -2, row: 2, column: 0 },
-  { offset: -1, row: 1, column: 0 },
+  { offset: -8, row: 5, column: 0 },
+  { offset: -7, row: 4, column: 0 },
+  { offset: -6, row: 3, column: 0 },
+  { offset: -5, row: 2, column: 0 },
+  { offset: -4, row: 1, column: 0 },
+  { offset: -3, row: 0, column: 0 },
+  { offset: -2, row: 0, column: 1 },
+  { offset: -1, row: 0, column: 2 },
   { offset: 0, row: 1, column: 2 },
   { offset: 1, row: 2, column: 2 },
   { offset: 2, row: 3, column: 2 },
@@ -185,7 +203,7 @@ export interface CorridorGridCell {
   logicalCell: number | null;
   /** Private lane index 0..4 for coloured lane cells, otherwise null. */
   laneIndex: number | null;
-  /** Engine progress 60..64 for coloured lane cells, otherwise null. */
+  /** Engine route progress 75..79 for coloured lane cells, otherwise null. */
   progress: number | null;
 }
 
@@ -318,7 +336,7 @@ function buildTrackCellPlacements(): ReadonlyMap<number, {
     }
   });
   if (placements.size !== TRACK_CELL_COUNT) {
-    throw new Error("Corridor geometry did not place all 60 main-track cells");
+    throw new Error("Corridor geometry did not place all 78 main-track cells");
   }
   return placements;
 }
@@ -333,22 +351,7 @@ export const CORRIDOR_GRIDS: readonly (readonly (readonly CorridorGridCell[])[])
     return Array.from({ length: CORRIDOR_ROWS }, (_, row) =>
       Array.from({ length: CORRIDOR_COLUMNS }, (_, column) => {
         const center = corridorCellCenter(houseIndex, row, column);
-        if (row === 0) {
-          return {
-            houseIndex,
-            houseId: house.id,
-            sectorIndex,
-            row,
-            column,
-            center,
-            rotationDegrees,
-            kind: "buffer" as const,
-            logicalCell: null,
-            laneIndex: null,
-            progress: null,
-          };
-        }
-        if (column === 1) {
+        if (column === 1 && row >= 1) {
           const laneIndex = row - 1;
           return {
             houseIndex,
@@ -361,12 +364,16 @@ export const CORRIDOR_GRIDS: readonly (readonly (readonly CorridorGridCell[])[])
             kind: "lane" as const,
             logicalCell: null,
             laneIndex,
-            progress: TRACK_CELL_COUNT + laneIndex,
+            progress: LANE_PROGRESS_OFFSET + laneIndex,
           };
         }
-        const logicalCell = ((house.startCell + CORRIDOR_TRACK_SLOTS.find(
-          (slot) => slot.row === row && slot.column === column,
-        )!.offset) % TRACK_CELL_COUNT + TRACK_CELL_COUNT) % TRACK_CELL_COUNT;
+        const slot = CORRIDOR_TRACK_SLOTS.find(
+          (candidate) => candidate.row === row && candidate.column === column,
+        );
+        if (!slot) {
+          throw new Error(`Missing track slot for corridor cell row ${row} column ${column}`);
+        }
+        const logicalCell = ((house.startCell + slot.offset) % TRACK_CELL_COUNT + TRACK_CELL_COUNT) % TRACK_CELL_COUNT;
         return {
           houseIndex,
           houseId: house.id,
@@ -385,12 +392,12 @@ export const CORRIDOR_GRIDS: readonly (readonly (readonly CorridorGridCell[])[])
   },
 );
 
-/** White outer buffer cells (row 0 of every corridor). */
+/** Retained compatibility export: full 78-cell corridors have no buffer row. */
 export const CORRIDOR_BUFFER_CELLS: readonly CorridorGridCell[] = CORRIDOR_GRIDS.flatMap(
-  (grid) => grid[0],
+  (grid) => grid.flat().filter((cell) => cell.kind === "buffer"),
 );
 
-/** Shared 60-position main-track coordinate array indexed by logical cell. */
+/** Shared 78-position main-track coordinate array indexed by logical cell. */
 export const MAIN_TRACK_COORDINATES: readonly Point[] = Array.from(
   { length: TRACK_CELL_COUNT },
   (_, cell) => {
@@ -446,7 +453,7 @@ export const MAIN_TRACK_CELL_GEOMETRY: readonly MainTrackCellGeometry[] = Array.
   },
 );
 
-/** Shared gateway coordinates for every house's authoritative gateway cell. */
+/** Shared coordinates for every house's designated home-entry (gateway) cell. */
 export const GATEWAY_COORDINATES: readonly Point[] = HOUSES.map(
   (house) => MAIN_TRACK_COORDINATES[house.gatewayCell],
 );
@@ -454,7 +461,7 @@ export const GATEWAY_COORDINATES: readonly Point[] = HOUSES.map(
 /**
  * Shared six-cell private lane coordinates indexed [houseIndex][laneIndex].
  * Lanes 0..4 are the five coloured middle-column cells running inward from the
- * gateway; lane 5 is the finish point inside that house's central triangle.
+ * home-entry connection; lane 5 is the finish point inside that house's central triangle.
  */
 export const HOME_LANE_COORDINATES: readonly (readonly Point[])[] = HOUSES.map(
   (_house, houseIndex) =>
@@ -540,7 +547,7 @@ export const CORRIDOR_SECTORS: readonly CorridorSectorGeometry[] = Array.from(
       lanePositions,
       lanes,
       startCell: house.startCell,
-      endCell: house.startCell + 9,
+      endCell: (house.startCell + CELLS_PER_SECTOR - 1) % TRACK_CELL_COUNT,
       gatewayCell: house.gatewayCell,
       gatewayPoint: GATEWAY_COORDINATES[houseIndex],
       routeCells,
@@ -646,7 +653,7 @@ export const SECTOR_GEOMETRIES: readonly {
 
 /* --------------------------- Neighbour topology -------------------------- */
 
-/** Logical circular route neighbours (previous/next cell mod 60). */
+/** Logical circular route neighbours (previous/next cell mod 78). */
 export const TRACK_ROUTE_NEIGHBOURS: ReadonlyMap<number, readonly [number, number]> = new Map(
   Array.from({ length: TRACK_CELL_COUNT }, (_, cell) => [
     cell,
@@ -664,13 +671,13 @@ export const TRACK_GRID_NEIGHBOURS: ReadonlyMap<number, readonly number[]> = (()
   for (let cell = 0; cell < TRACK_CELL_COUNT; cell += 1) neighbours.set(cell, []);
   for (const grid of CORRIDOR_GRIDS) {
     for (let row = 0; row < CORRIDOR_ROWS; row += 1) {
-      for (const column of [0, 2]) {
+      for (let column = 0; column < CORRIDOR_COLUMNS; column += 1) {
         const current = grid[row][column].logicalCell;
         if (current === null) continue;
         for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
           const nextRow = row + dr;
           const nextColumn = column + dc;
-          if (nextRow < 1 || nextRow >= CORRIDOR_ROWS) continue;
+          if (nextRow < 0 || nextRow >= CORRIDOR_ROWS) continue;
           if (nextColumn < 0 || nextColumn >= CORRIDOR_COLUMNS) continue;
           const next = grid[nextRow][nextColumn].logicalCell;
           if (next === null) continue;

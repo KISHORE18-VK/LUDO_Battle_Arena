@@ -292,17 +292,17 @@ def token_progress_score(token: Token, board: BoardConfiguration = DEFAULT_BOARD
     """Normalized per-token progress score (monotonic, deterministic).
 
     * ``BASE`` -> ``0``
-    * ``MAIN_TRACK`` at progress ``q`` -> ``q + 1`` (1..60)
-    * ``HOME_LANE`` at progress ``q`` -> ``q + 1`` (61..65), i.e. ``N + 1 + j``
-    * ``FINISHED`` -> ``N + L + 1`` (67)
+    * ``MAIN_TRACK`` at progress ``q`` -> ``q + 1`` (1..75)
+    * ``HOME_LANE`` at progress ``q`` -> ``q + 1`` (76..80), i.e. ``N + 1 + j``
+    * ``FINISHED`` -> ``finish_progress + 2`` (82)
 
     A finished token is intentionally worth one point more than the last
-    lane cell (66) to reward completion, matching the documented D.5 formula.
+    lane cell (81) to reward completion, matching the documented D.5 formula.
     """
     if token.state == TokenState.BASE:
         return 0
     if token.state == TokenState.FINISHED:
-        return board.track_length + board.home_lane_length + 1
+        return board.finish_progress + 2
     if token.progress is None:
         return 0
     return token.progress + 1

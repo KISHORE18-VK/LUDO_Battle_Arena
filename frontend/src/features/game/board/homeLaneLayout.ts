@@ -1,4 +1,4 @@
-import { HOUSES, TRACK_CELL_COUNT } from "@/game/board";
+import { HOUSES, LANE_PROGRESS_OFFSET } from "@/game/board";
 import {
   HOME_LANE_COORDINATES,
   HOME_LANE_LENGTH,
@@ -21,9 +21,9 @@ export interface HomeLaneCellLayout {
 
 /**
  * Six private inward lanes, one per house, sharing the canonical corridor
- * geometry. Lane cells 0..4 are the coloured middle-column cells adjacent to
- * the house's own gateway; lane 5 is the finish inside its central triangle.
- * Progress values remain 60 + laneIndex (60..65).
+ * geometry. Lane cells 0..4 are the coloured middle-column cells starting at
+ * the house's own designated home entry; lane 5 is the finish inside its
+ * central triangle. Progress values are 75 + laneIndex (75..80).
  */
 export const HOME_LANE_LAYOUT: readonly HomeLaneCellLayout[][] = HOUSES.map(
   (house, houseIndex) => {
@@ -32,7 +32,7 @@ export const HOME_LANE_LAYOUT: readonly HomeLaneCellLayout[][] = HOUSES.map(
       houseIndex,
       houseId: house.id,
       laneIndex,
-      progress: TRACK_CELL_COUNT + laneIndex,
+      progress: LANE_PROGRESS_OFFSET + laneIndex,
       center,
       coordinate: toCellCoordinate(center),
       angle: corridor.tangentAngle,

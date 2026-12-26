@@ -31,22 +31,22 @@ house suggestions, P-01 pairing/IDs and all Parts B–E recommendations.
 
 ---
 
-## 2. Board geometry B-01..B-13 (G-2 Balanced 60, `g2-balanced-60-v1`)
+## 2. Board geometry B-01..B-13 (G-2 Balanced 78, `g2-balanced-78-v2`)
 
 | ID | Decision | Status | Adopted value |
 |----|----------|--------|---------------|
-| B-01 | Main-track length | `PRODUCT_DEFAULT_ADOPTED` | N = 60 cells |
-| B-02 | Indexing / topology | `PRODUCT_DEFAULT_ADOPTED` | Circular `0..59` clockwise, 6 sectors × 10 cells, 6°/cell |
+| B-01 | Main-track length | `PRODUCT_DEFAULT_ADOPTED` | N = 78 cells |
+| B-02 | Indexing / topology | `PRODUCT_DEFAULT_ADOPTED` | Circular `0..77` clockwise, 6 sectors ? 13 cells, 360/78? per cell |
 | B-03 | Movement direction | `PRODUCT_CONFIRMED` | Clockwise increasing index |
-| B-04 | Entry gateways | `PRODUCT_DEFAULT_ADOPTED` | One gateway per house at `(s_h − 1) mod 60` |
-| B-05 | Starts for six houses | `PRODUCT_DEFAULT_ADOPTED` | `s_h = 10h` → `{0,10,20,30,40,50}` |
+| B-04 | Entry gateways | `PRODUCT_DEFAULT_ADOPTED` | One designated home entry per house at `(s_h + 74) mod 78` |
+| B-05 | Starts for six houses | `PRODUCT_DEFAULT_ADOPTED` | `s_h = 13h` ? `{0,13,26,39,52,65}` |
 | B-06 | Home-lane geometry | `PRODUCT_DEFAULT_ADOPTED` | Private `H_h(0..5)`, length 6 per house |
-| B-07 | Safe-cell positions | `PRODUCT_DEFAULT_ADOPTED` | 12 cells `{s_h, s_h+5}` = `{0,5,...,55}` |
+| B-07 | Safe-cell positions | `PRODUCT_DEFAULT_ADOPTED` | 12 cells `{s_h, s_h+8}` = `{0,8,13,21,26,34,39,47,52,60,65,73}` |
 | B-08 | Safe-cell ownership/scope | `PRODUCT_DEFAULT_ADOPTED` | Shared cells; protect all occupants incl. FF; lane exempt; leaving loses protection |
-| B-09 | Gateway per house | `PRODUCT_DEFAULT_ADOPTED` | `g_h = (s_h − 1) mod 60` = `{59,9,19,29,39,49}`; gateway-stop entry offer |
-| B-10 | Finish representation | `PRODUCT_DEFAULT_ADOPTED` | `H_h(5)` = progress `q = 65`, `FINISHED`, immutable |
-| B-11 | Route positions / steps | `PRODUCT_DEFAULT_ADOPTED` | 66 positions; 65 steps start→finish |
-| B-12 | Symmetry | `PRODUCT_DEFAULT_ADOPTED` | `h → h+1` adds 10 cells (60°) |
+| B-09 | Gateway per house | `PRODUCT_DEFAULT_ADOPTED` | `e_h = (s_h + 74) mod 78` = `{74,9,22,35,48,61}`; adjacent to lane H0, continuous entry |
+| B-10 | Finish representation | `PRODUCT_DEFAULT_ADOPTED` | `H_h(5)` = progress `q = 80`, `FINISHED`, immutable |
+| B-11 | Route positions / steps | `PRODUCT_DEFAULT_ADOPTED` | 81 positions; 80 steps start?finish |
+| B-12 | Symmetry | `PRODUCT_DEFAULT_ADOPTED` | `h ? h+1` adds 13 cells (60?) |
 | B-13 | 2–6 teams / scaling | `PRODUCT_CONFIRMED` | Permanent six-house board; no scaling; inactive houses disabled; main track continuous |
 
 ---
@@ -57,9 +57,9 @@ house suggestions, P-01 pairing/IDs and all Parts B–E recommendations.
 |----|---------------|--------|---------------|
 | P-01 | House identities/order | `PRODUCT_DEFAULT_ADOPTED` | Valkyrie→Red `VALKYRIE`, Drakonis→Blue `DRAKONIS`, Northwolf→Green `NORTHWOLF`, Eldergrove→Yellow `ELDERGROVE`, Arcanum→Purple `ARCANUM`, Ironclad→Orange `IRONCLAD`; listed order = team/schedule order |
 | P-02 | Roster/config | `PRODUCT_CONFIRMED` | 2–6 active teams; 1–2 players/team; max 12; four shared tokens/team (max 24); solo/duo coexist; inactive-house rules |
-| P-03 | Board geometry | `PRODUCT_DEFAULT_ADOPTED` | G-2 Balanced 60 (B-01..B-12) |
+| P-03 | Board geometry | `PRODUCT_DEFAULT_ADOPTED` | G-2 Balanced 78 (B-01..B-12) |
 | P-04 | Base exit | `PRODUCT_DEFAULT_ADOPTED` | Exit on 1 or 6; free choice between release and existing move on 1 or 6; stacks on own start; opponent on safe start blocks; no base-exit capture |
-| P-05 | Home-lane entry | `PRODUCT_DEFAULT_ADOPTED` | Gateway-stop: from gateway with die d enter to `H_h(d−1)` (d=6 finishes) or declare and continue to `q'=d−1`; private lane; exact finish |
+| P-05 | Home-lane entry | `PRODUCT_DEFAULT_ADOPTED` | Pass the designated home entry beside lane H0 and continue directly into the private lane; exact finish only |
 | P-06 | Exact finish | `PRODUCT_CONFIRMED` | Exact dice only; overshoot illegal |
 | P-07 | Stacking/occupancy | `PRODUCT_DEFAULT_ADOPTED` | Same-team stack up to 4; per-team single token per lane cell; opponents never share; no blockades; pass-through; base-exit landing rules |
 | P-08 | Safe cells | `PRODUCT_DEFAULT_ADOPTED` | 12 shared safe cells; all-occupant capture protection; occupied-by-opponent blocks landing; same-team stack allowed; no capture on safe; lane exempt |
@@ -81,7 +81,7 @@ house suggestions, P-01 pairing/IDs and all Parts B–E recommendations.
 | Decision | Date | Authority | Status |
 |----------|------|-----------|--------|
 | P-02, P-06, P-12, P-13, P-14; B-03; B-13 structure | 2026-12-25 | Product Owner directive | `PRODUCT_CONFIRMED` |
-| G-2 Balanced 60 (B-01..B-12), H-1, P-01 pairing/IDs, all Parts B–E recommendations (P-03, P-04, P-05, P-07..P-11, P-15..P-18) | 2026-12-25 | Product Owner master autonomous build directive | `PRODUCT_DEFAULT_ADOPTED` |
+| G-2 Balanced 78 (B-01..B-12), H-1, P-01 pairing/IDs, all Parts B–E recommendations (P-03, P-04, P-05, P-07..P-11, P-15..P-18) | 2026-12-25 | Product Owner master autonomous build directive | `PRODUCT_DEFAULT_ADOPTED` |
 | R-08, R-19, R-27..R-30 | 2026-12-25 | Engineering brief | `ENGINEERING_CONFIRMED` |
 
 ---

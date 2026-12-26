@@ -1,51 +1,67 @@
-"""Authoritative G-2 "Balanced 60" six-house board configuration.
+"""Authoritative six-house hex-board configuration (full 13-cell sectors).
 
 This module is the single geometry authority for the arena engine.  All
-house identities, starts, gateways, private home lanes, safe cells and route
-math are derived here from the adopted G-2 vector:
+house identities, starts, home entries, private home lanes, safe cells and
+route math are derived here from one continuous clockwise track:
 
-* main track length ``N = 60`` cells indexed ``0..59`` clockwise,
-* six sectors of ``10`` cells / ``60`` degrees, each cell ``6`` degrees,
-* house ``h`` start ``s_h = 10 * h``, gateway ``g_h = (s_h - 1) mod 60``,
+* main track length ``N = 78`` cells indexed ``0..77`` clockwise,
+* six sectors of ``13`` cells / ``60`` degrees (3 x 6 corridor U-path),
+* house ``h`` start ``s_h = 13 * h`` = ``{0, 13, 26, 39, 52, 65}``,
+* home-entry cell ``e_h = (s_h + 74) mod 78`` (the track cell beside lane 0),
 * private home lane ``H_h(0)..H_h(5)`` with ``H_h(5)`` the finish cell,
-* 12 safe cells ``{s_h, s_h + 5}`` = ``{0, 5, 10, ..., 55}``.
+* 12 star/start safe cells ``{s_h, s_h + 8}`` = ``{0, 8, 13, 21, ..., 73}``,
+* six protected home-safe cells at the designated home entries
+  ``e_h = (s_h + 74) mod 78`` = ``{74, 9, 22, 35, 48, 61}``.
 
-Route progress model (gateway-stop semantics)::
+Each house route follows the common outer track from its start to its own
+home-entry cell, then continues directly into its private lane.  The three
+outer-row cells of a house's own corridor after its entry are only skipped by
+that house's token when it turns into its lane; every other token traverses
+all 78 cells.
 
-    q = 0 .. 59    MAIN_TRACK      cell = (start_h + q) mod 60
-    q = 60 .. 64   HOME_LANE       H_h(0) .. H_h(4)
-    q = 65         FINISHED        H_h(5)
+Route progress model (continuous home-entry, no extra outer loop)::
 
-From the start cell to the finish is 65 steps and there are 66 route
-positions.  A token standing on its own gateway (``q = 59``) at the start of
-a move may either enter the lane (``q = 60 + dice - 1``) or continue on the
-main track (``q = dice - 1``).  Entry is therefore optional and decided by
-the player, and exact dice are required to finish.
+    q = 0  .. 74   MAIN_TRACK      cell = (start_h + q) mod 78
+    q = 75 .. 79   HOME_LANE       H_h(0) .. H_h(4)
+    q = 80         FINISHED        H_h(5)
+
+From the start cell to the finish is 80 steps and there are 81 route
+positions.  A main-track move whose destination passes the home-entry cell
+continues directly into the lane (``q = 75 + lane_index``); exact dice are
+required to finish and overshooting the finish remains illegal.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Union
+from typing import Iterable, Optional, Union
 
-BOARD_VERSION = "g2-balanced-60-v1"
+BOARD_VERSION = "g2-balanced-78-v2"
 
-TRACK_LENGTH = 60
+TRACK_LENGTH = 78
 HOUSE_COUNT = 6
-CELLS_PER_SECTOR = 10
+CELLS_PER_SECTOR = 13
 HOME_LANE_LENGTH = 6
 TOKENS_PER_TEAM = 4
 DEGREES_PER_SECTOR = 60
-DEGREES_PER_CELL = 6
+DEGREES_PER_CELL = 360 / TRACK_LENGTH
 
+#: Outer-row cells of the token's own corridor bypassed when it turns home.
+SKIPPED_HOME_STRETCH_CELLS = 3
+#: Relative progress value of a house's designated home-entry track cell.
+HOME_ENTRY_PROGRESS = TRACK_LENGTH - SKIPPED_HOME_STRETCH_CELLS - 1  # 74
+#: Progress value of private lane cell ``H_h(0)``; main track ends at 74.
+LANE_PROGRESS_OFFSET = HOME_ENTRY_PROGRESS + 1  # 75
 #: Number of physical route positions from the start through the finish.
-TOTAL_ROUTE_POSITIONS = TRACK_LENGTH + HOME_LANE_LENGTH  # 66
+TOTAL_ROUTE_POSITIONS = LANE_PROGRESS_OFFSET + HOME_LANE_LENGTH  # 81
 #: Relative progress value of the finish cell ``H_h(5)``.
-FINISH_PROGRESS = TOTAL_ROUTE_POSITIONS - 1  # 65
+FINISH_PROGRESS = TOTAL_ROUTE_POSITIONS - 1  # 80
 #: Number of steps from the start cell to the finish cell (exact finish).
-STEPS_START_TO_FINISH = FINISH_PROGRESS  # 65
+STEPS_START_TO_FINISH = FINISH_PROGRESS  # 80
 #: Highest rounded (HOME_LANE) progress value before the finish.
-LAST_LANE_PROGRESS = FINISH_PROGRESS - 1  # 64
+LAST_LANE_PROGRESS = FINISH_PROGRESS - 1  # 79
+#: Safe star cell offset from each house start (fourth box of next col0 lane).
+SAFE_STAR_OFFSET = 8
 
 
 @dataclass(frozen=True)
@@ -58,9 +74,14 @@ class HouseDefinition:
     colour: str
     colour_hex: str
     start_cell: int
-    gateway_cell: int
+    gateway_cell: int  # designated home-entry track cell (legacy field name)
     sector_start_degrees: int
     sector_end_degrees: int
+
+    @property
+    def home_entry_cell(self) -> int:
+        """Designated track cell that connects directly to the private lane."""
+        return self.gateway_cell
 
     def to_dict(self) -> dict:
         return {
@@ -71,6 +92,7 @@ class HouseDefinition:
             "colour_hex": self.colour_hex,
             "start_cell": self.start_cell,
             "gateway_cell": self.gateway_cell,
+            "home_entry_cell": self.home_entry_cell,
             "sector_start_degrees": self.sector_start_degrees,
             "sector_end_degrees": self.sector_end_degrees,
         }
@@ -78,12 +100,12 @@ class HouseDefinition:
 
 #: Approved house catalogue: natural listed order with adopted P-01 pairing.
 HOUSES: tuple[HouseDefinition, ...] = (
-    HouseDefinition(0, "VALKYRIE", "Valkyrie", "Red", "#e63946", 0, 59, 0, 60),
-    HouseDefinition(1, "DRAKONIS", "Drakonis", "Blue", "#2f6fed", 10, 9, 60, 120),
-    HouseDefinition(2, "NORTHWOLF", "Northwolf", "Green", "#2e9e5b", 20, 19, 120, 180),
-    HouseDefinition(3, "ELDERGROVE", "Eldergrove", "Yellow", "#e0b414", 30, 29, 180, 240),
-    HouseDefinition(4, "ARCANUM", "Arcanum", "Purple", "#8e44ad", 40, 39, 240, 300),
-    HouseDefinition(5, "IRONCLAD", "Ironclad", "Orange", "#ef7d1a", 50, 49, 300, 360),
+    HouseDefinition(0, "VALKYRIE", "Valkyrie", "Red", "#e63946", 0, 74, 0, 60),
+    HouseDefinition(1, "DRAKONIS", "Drakonis", "Blue", "#2f6fed", 13, 9, 60, 120),
+    HouseDefinition(2, "NORTHWOLF", "Northwolf", "Green", "#2e9e5b", 26, 22, 120, 180),
+    HouseDefinition(3, "ELDERGROVE", "Eldergrove", "Yellow", "#e0b414", 39, 35, 180, 240),
+    HouseDefinition(4, "ARCANUM", "Arcanum", "Purple", "#8e44ad", 52, 48, 240, 300),
+    HouseDefinition(5, "IRONCLAD", "Ironclad", "Orange", "#ef7d1a", 65, 61, 300, 360),
 )
 
 
@@ -95,11 +117,20 @@ def _expected_safe_cells() -> frozenset[int]:
     safe: set[int] = set()
     for house in HOUSES:
         safe.add(house.start_cell)
-        safe.add((house.start_cell + 5) % TRACK_LENGTH)
+        safe.add((house.start_cell + SAFE_STAR_OFFSET) % TRACK_LENGTH)
     return frozenset(safe)
 
 
 EXPECTED_SAFE_CELLS = _expected_safe_cells()
+
+
+def _expected_home_safe_cells() -> frozenset[int]:
+    return frozenset(house.home_entry_cell for house in HOUSES)
+
+
+#: Shared protected home-safe track cells, one per house home entry.
+EXPECTED_HOME_SAFE_CELLS = _expected_home_safe_cells()
+HOME_SAFE_CELLS = EXPECTED_HOME_SAFE_CELLS
 
 #: Balanced default active-house subsets for 2..6 active teams (H-1).
 BALANCED_ACTIVE_HOUSES: dict[int, tuple[int, ...]] = {
@@ -129,6 +160,8 @@ class BoardConfiguration:
     tokens_per_team: int = TOKENS_PER_TEAM
     houses: tuple[HouseDefinition, ...] = HOUSES
     safe_cells: frozenset[int] = EXPECTED_SAFE_CELLS
+    home_safe_cells: frozenset[int] = EXPECTED_HOME_SAFE_CELLS
+    protected_cells: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         if self.version != BOARD_VERSION:
@@ -136,13 +169,15 @@ class BoardConfiguration:
         if self.house_count != HOUSE_COUNT:
             raise BoardConfigurationError("G-2 requires exactly six permanent houses")
         if self.cells_per_sector != CELLS_PER_SECTOR:
-            raise BoardConfigurationError("G-2 requires ten main-track cells per sector")
+            raise BoardConfigurationError(
+                "The six-house board requires 13 main-track cells per sector"
+            )
         if self.track_length != self.house_count * self.cells_per_sector:
             raise BoardConfigurationError("track_length must equal house_count * cells_per_sector")
         if self.track_length != TRACK_LENGTH:
-            raise BoardConfigurationError("G-2 main track must have 60 cells")
+            raise BoardConfigurationError("The six-house main track must have 78 cells")
         if self.home_lane_length != HOME_LANE_LENGTH:
-            raise BoardConfigurationError("G-2 home lanes must have six cells")
+            raise BoardConfigurationError("Home lanes must have six route positions")
         if self.tokens_per_team != TOKENS_PER_TEAM:
             raise BoardConfigurationError("Each team must own exactly four shared tokens")
         if len(self.houses) != HOUSE_COUNT:
@@ -156,11 +191,13 @@ class BoardConfiguration:
                 raise BoardConfigurationError(f"Duplicate house id: {house.id}")
             seen_ids.add(house.id)
             expected_start = (position * self.cells_per_sector) % self.track_length
-            expected_gateway = (expected_start - 1) % self.track_length
+            expected_gateway = (expected_start + HOME_ENTRY_PROGRESS) % self.track_length
             if house.start_cell != expected_start:
                 raise BoardConfigurationError(f"House {house.id} start must be {expected_start}")
             if house.gateway_cell != expected_gateway:
-                raise BoardConfigurationError(f"House {house.id} gateway must be {expected_gateway}")
+                raise BoardConfigurationError(
+                    f"House {house.id} home entry must be {expected_gateway}"
+                )
             sector_start = position * DEGREES_PER_SECTOR
             if (house.sector_start_degrees, house.sector_end_degrees) != (
                 sector_start,
@@ -173,15 +210,39 @@ class BoardConfiguration:
             raise BoardConfigurationError("House ids must be unique")
         if self.safe_cells != EXPECTED_SAFE_CELLS:
             raise BoardConfigurationError(
-                "G-2 safe cells must be exactly {0, 5, 10, 15, ..., 55}"
+                "Safe cells must be exactly each house start and start + 8"
             )
+        expected_home_safe = frozenset(
+            house.home_entry_cell for house in self.houses
+        )
+        if self.home_safe_cells != expected_home_safe:
+            raise BoardConfigurationError(
+                "Home-safe cells must be exactly each house's designated home entry"
+            )
+        for cell in self.protected_cells:
+            if (
+                not isinstance(cell, int)
+                or isinstance(cell, bool)
+                or not 0 <= cell < self.track_length
+            ):
+                raise BoardConfigurationError(
+                    "Protected cells must be main-track cell indices in range"
+                )
 
     # ------------------------------------------------------------------
     # scalar properties
     # ------------------------------------------------------------------
     @property
+    def home_entry_progress(self) -> int:
+        return self.track_length - SKIPPED_HOME_STRETCH_CELLS - 1
+
+    @property
+    def lane_progress_offset(self) -> int:
+        return self.home_entry_progress + 1
+
+    @property
     def total_route_positions(self) -> int:
-        return self.track_length + self.home_lane_length
+        return self.lane_progress_offset + self.home_lane_length
 
     @property
     def finish_progress(self) -> int:
@@ -208,12 +269,23 @@ class BoardConfiguration:
         return self.house_count * self.tokens_per_team
 
     @property
-    def degrees_per_cell(self) -> int:
-        return 360 // self.track_length
+    def degrees_per_cell(self) -> float:
+        return 360 / self.track_length
 
     @property
     def safe_cell_list(self) -> tuple[int, ...]:
         return tuple(sorted(self.safe_cells))
+
+    @property
+    def home_safe_cell_list(self) -> tuple[int, ...]:
+        return tuple(sorted(self.home_safe_cells))
+
+    @property
+    def protected_cell_list(self) -> tuple[int, ...]:
+        """All protected main-track cells: stars/starts, home-safe and extra."""
+        return tuple(
+            sorted(self.safe_cells | self.home_safe_cells | self.protected_cells)
+        )
 
     @property
     def house_ids(self) -> tuple[str, ...]:
@@ -241,8 +313,32 @@ class BoardConfiguration:
     def house_index(self, ref: Union[int, str]) -> int:
         return self.house(ref).index
 
+    def is_home_safe_cell(self, cell: int) -> bool:
+        """True for a house's designated protected home-entry track cell."""
+        return cell in self.home_safe_cells
+
+    def is_safe_position(self, position: int, team_id: Optional[Union[str, int]] = None) -> bool:
+        """Central protection predicate for main-track positions.
+
+        Star/start safe cells, all six designated home-safe cells and any
+        explicitly configured protected cells protect every occupant from
+        capture.  ``team_id`` is accepted for ownership-aware callers; these
+        shared track protections apply equally to every team.  Foreign private
+        home lanes remain inaccessible and are never resolved as track
+        positions here.
+        """
+        _ = team_id
+        if not isinstance(position, int) or isinstance(position, bool):
+            return False
+        return (
+            position in self.safe_cells
+            or position in self.home_safe_cells
+            or position in self.protected_cells
+        )
+
     def is_safe_cell(self, cell: int) -> bool:
-        return cell in self.safe_cells
+        """Compatibility alias for the centralized position safety check."""
+        return self.is_safe_position(cell)
 
     # ------------------------------------------------------------------
     # geometry helpers
@@ -253,11 +349,16 @@ class BoardConfiguration:
     def gateway_cell(self, house: Union[int, str]) -> int:
         return self.house(house).gateway_cell
 
+    def home_entry_cell(self, house: Union[int, str]) -> int:
+        return self.house(house).home_entry_cell
+
     def main_cell(self, house: Union[int, str], progress: int) -> int:
-        """Absolute main-track cell for relative main-track progress ``q``."""
+        """Absolute main-track cell for relative route progress ``q``."""
         h = self.house(house)
-        if not 0 <= progress < self.track_length:
-            raise ValueError("Main-track progress must be in 0..track_length-1")
+        if not 0 <= progress <= self.home_entry_progress:
+            raise ValueError(
+                f"Main-track progress must be in 0..{self.home_entry_progress}"
+            )
         return (h.start_cell + progress) % self.track_length
 
     def main_progress(self, house: Union[int, str], cell: int) -> int:
@@ -265,20 +366,28 @@ class BoardConfiguration:
         h = self.house(house)
         if not 0 <= cell < self.track_length:
             raise ValueError("Cell must be in 0..track_length-1")
-        return (cell - h.start_cell) % self.track_length
+        progress = (cell - h.start_cell) % self.track_length
+        if progress > self.home_entry_progress:
+            raise ValueError("Cell lies past this house's designated home entry")
+        return progress
 
     def lane_progress(self, lane_index: int) -> int:
         if not 0 <= lane_index < self.home_lane_length:
             raise ValueError("lane_index out of range")
-        return self.track_length + lane_index
+        return self.lane_progress_offset + lane_index
 
     def lane_index(self, progress: int) -> int:
-        if not self.track_length <= progress < self.finish_progress:
+        if not self.lane_progress_offset <= progress < self.finish_progress:
             raise ValueError("Progress is not a home-lane position")
-        return progress - self.track_length
+        return progress - self.lane_progress_offset
 
     def is_gateway(self, house: Union[int, str], progress: int) -> bool:
-        return progress == self.track_length - 1
+        """Compatibility helper: true when a main-track token is on its entry."""
+        return progress == self.home_entry_progress
+
+    def is_home_entry(self, house: Union[int, str], progress: int) -> bool:
+        """True when a main-track token is on its designated home-entry cell."""
+        return self.main_cell(house, progress) == self.home_entry_cell(house)
 
     def balanced_house_indices(self, team_count: int) -> tuple[int, ...]:
         """Return the balanced default active-house subset for 2..6 teams."""
@@ -287,7 +396,7 @@ class BoardConfiguration:
         return BALANCED_ACTIVE_HOUSES[team_count]
 
     def all_sector_cells(self) -> tuple[int, ...]:
-        """All 60 main-track cells remain present regardless of active teams."""
+        """All 78 main-track cells remain present regardless of active teams."""
         return tuple(range(self.track_length))
 
     def to_dict(self) -> dict:
@@ -299,11 +408,17 @@ class BoardConfiguration:
             "degrees_per_cell": self.degrees_per_cell,
             "home_lane_length": self.home_lane_length,
             "tokens_per_team": self.tokens_per_team,
+            "home_entry_progress": self.home_entry_progress,
+            "lane_progress_offset": self.lane_progress_offset,
             "total_route_positions": self.total_route_positions,
             "finish_progress": self.finish_progress,
             "steps_start_to_finish": self.steps_start_to_finish,
+            "safe_star_offset": SAFE_STAR_OFFSET,
             "houses": [h.to_dict() for h in self.houses],
             "safe_cells": sorted(self.safe_cells),
+            "home_safe_cells": sorted(self.home_safe_cells),
+            "protected_cells": sorted(self.protected_cells),
+            "protected_cell_list": list(self.protected_cell_list),
             "balanced_active_houses": {
                 str(k): list(v) for k, v in BALANCED_ACTIVE_HOUSES.items()
             },

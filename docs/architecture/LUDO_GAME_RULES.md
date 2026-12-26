@@ -3,7 +3,7 @@
 **Status:** Reconciled to the master autonomous build directive (2026-12-25).
 Only `PRODUCT_CONFIRMED`, `PRODUCT_DEFAULT_ADOPTED` and `ENGINEERING_CONFIRMED`
 statuses exist; there are no pending product approvals. The directive adopts the
-Phase 2 package (G-2 Balanced 60 geometry, H-1 balanced house suggestions and
+Phase 2 package (G-2 Balanced 78 geometry, H-1 balanced house suggestions and
 all Parts B–E recommendations) as the implementation baseline.
 **Date:** 2026-12-25
 **Scope:** Rules that drive the pure Python game engine in `backend/app/game_engine/`.
@@ -51,10 +51,10 @@ be used as an implicit baseline.
 | House identities (P-01) | Approved names and palette with the natural listed-order pairing adopted as the stable default: Valkyrie→Red (`VALKYRIE`), Drakonis→Blue (`DRAKONIS`), Northwolf→Green (`NORTHWOLF`), Eldergrove→Yellow (`ELDERGROVE`), Arcanum→Purple (`ARCANUM`), Ironclad→Orange (`IRONCLAD`). Stable IDs and single central configuration. |
 | Visual direction | Premium 3D fantasy Ludo board with six distinct bases, house-specific home lanes, recognizable tokens, continuous central track, clearly identifiable safe cells, readable game presentation; browser + mobile; future 3D. |
 | Movement direction | Clockwise. Forward-only route movement; tokens cannot move backwards or enter another team's private lane. |
-| Board/route structure (G-2 Balanced 60, adopted) | `N = 60` main-track cells `0..59` clockwise in six sectors of 10 cells (60° per sector, 6° per cell). House `h` start `s_h = 10h` = `{0,10,20,30,40,50}`; gateway `g_h = (s_h − 1) mod 60` = `{59,9,19,29,39,49}`; private home lane `H_h(0..5)` of length 6 with finish `H_h(5)`; **66 route positions** (`q = 0..59` main track, `q = 60..64` lane, `q = 65` finish), **65 steps** start→finish; rotation `h→h+1` adds 10 cells. `PRODUCT_DEFAULT_ADOPTED`. |
-| Safe cells (G-2, adopted) | Shared safe main-track cells `{s_h, s_h + 5}` = `{0,5,10,15,20,25,30,35,40,45,50,55}` (12 cells). Safe cells protect every occupant (including from Friendly Fire capture); leaving a safe cell loses protection. Safe cells never block passing. Occupied safe-cell landing by an opponent is illegal; same-team stacking is allowed; no capture occurs on a safe cell. Home lanes are exempt from all capture. `PRODUCT_DEFAULT_ADOPTED`. |
+| Board/route structure (G-2 Balanced 78, adopted) | `N = 78` main-track cells `0..77` clockwise in six sectors of 13 cells (60? per sector, 4.615? per cell), matching the six 3 x 6 corridor U-tracks. House `h` start `s_h = 13h` = `{0,13,26,39,52,65}`; designated home entry `e_h = (s_h + 74) mod 78` = `{74,9,22,35,48,61}`; private home lane `H_h(0..5)` of length 6 with finish `H_h(5)`; **81 route positions** (`q = 0..74` main track, `q = 75..79` lane, `q = 80` finish), **80 steps** start?finish; rotation `h?h+1` adds 13 cells. `PRODUCT_DEFAULT_ADOPTED`. |
+| Safe cells (G-2, adopted) | 12 shared safe cells: each house start and its fourth-box star cell `{s_h, s_h + 8}` = `{0,8,13,21,26,34,39,47,52,60,65,73}`. Safe cells protect every occupant (including from Friendly Fire capture); leaving a safe cell loses protection. Safe cells never block passing. Occupied safe-cell landing by an opponent is illegal; same-team stacking is allowed; no capture occurs on a safe cell. Home lanes are exempt from all capture. `PRODUCT_DEFAULT_ADOPTED`. |
 | Stacking (P-07, adopted) | Same-team tokens may stack (up to the four team tokens; home-lane stacking allowed). Opponent tokens can never share a cell with another team's tokens. Stacks never form blockades: opponents pass through any occupied intermediate cell. Base exit stacks on a team-occupied own start cell. |
-| Home-lane entry (P-05, gateway-stop, adopted) | A token standing on its own gateway (`q = 59`) at the start of a move with die `d` may either enter its private lane to `H_h(d−1)` (a roll of 6 finishes directly) or decline and continue on the main track to `q' = d−1`. Entry is offered only when starting the move on the gateway (classic gateway stop; arriving on or passing the gateway does not trap or auto-enter). Private lanes admit only the owning team's tokens. `PRODUCT_DEFAULT_ADOPTED`. |
+| Home-lane entry (P-05, adopted) | The common outer route runs clockwise from each house start to its designated home-entry track cell (beside lane `H_h(0)`). A move that reaches or passes that entry continues directly into the private lane (`q = 75 + lane_index`); the token never takes another outer loop and the start cell is never used as the home-entry destination. Exact dice are required to finish and overshooting the finish is illegal. Private lanes admit only the owning team's tokens. `PRODUCT_DEFAULT_ADOPTED`. |
 | Finishing | Exact dice value is required to finish a token. Overshooting the finish (lane position `j` with `j + d > 5`) is illegal. Finished tokens are immutable. |
 | Token ownership | Four tokens belong to each team, not to individual players. Solo/duo players operate their team's shared tokens during their scheduled opportunities. Captured tokens return to their own team base and ownership never changes. |
 | Token lifecycle | `BASE`, `MAIN_TRACK`, `HOME_LANE`, `FINISHED`; explicit models and validated transitions. Inactive teams cannot own playable tokens. |
@@ -104,18 +104,18 @@ be used as an implicit baseline.
 The product owner's master autonomous build directive instructs the team to
 treat the Phase 2 package as adopted baseline without re-approval:
 
-- **Geometry G-2 Balanced 60** (`BOARD_VERSION = g2-balanced-60-v1`): B-01..B-12
-  as defined in the Phase 2 package (60 cells, 0..59 clockwise, 6 sectors × 10
-  cells, 6°/cell, starts 10h, gateways (s_h−1) mod 60, safe cells
-  {0,5,...,55}, lane length 6, finish H_h(5), 66 route positions, 65 steps).
+- **Geometry G-2 Balanced 78** (`BOARD_VERSION = g2-balanced-78-v2`):
+  full six-corridor topology (78 cells, 0..77 clockwise, 6 sectors ? 13
+  cells, starts 13h, home entries (s_h+74) mod 78, safe cells
+  {s_h, s_h+8}, lane length 6, finish H_h(5), 81 route positions, 80 steps).
 - **House selection H-1**: balanced active-house suggestions 2→{0,3},
   3→{0,2,4}, 4→{0,1,3,4}, 5→{0,1,2,3,4}, 6→all for public matchmaking;
   private rooms keep explicit selections.
 - **P-01 pairing/IDs**: Valkyrie→Red (`VALKYRIE`), Drakonis→Blue
   (`DRAKONIS`), Northwolf→Green (`NORTHWOLF`), Eldergrove→Yellow
   (`ELDERGROVE`), Arcanum→Purple (`ARCANUM`), Ironclad→Orange (`IRONCLAD`).
-- **Parts B–E recommendations:** roll-1 base-exit choice; gateway-stop lane
-  entry (d=6 finishes); third consecutive six cancels the third-six move and
+- **Parts B–E recommendations:** roll-1 base-exit choice; continuous home-entry lane
+  entry (exact finish); third consecutive six cancels the third-six move and
   bonus, ends the opportunity, preserves prior moves, resets streak; stack cap
   4 per team, per-team single token per lane cell, safe-cell occupancy rules,
   base-exit stacking/blocking without capture; multi-teammate Friendly Fire
@@ -134,7 +134,7 @@ Superseded / rejected defaults:
   safe cells and 57-step route: **REJECTED**, never to be reused implicitly.
 - Historical geometry proposals G-A (60-cell) and G-B (54-cell) recorded during
   the earlier consolidation pass: superseded, illustrative only; never implemented.
-- Geometry G-2 Balanced 60 is adopted (`PRODUCT_DEFAULT_ADOPTED`); G-1 and G-3
+- Geometry G-2 Balanced 78 is adopted (`PRODUCT_DEFAULT_ADOPTED`); G-1 and G-3
   are not used.
 - H-1 balanced suggestions, the P-01 pairing/IDs and all Part B–E edge
   recommendations are adopted (`PRODUCT_DEFAULT_ADOPTED`).
@@ -158,7 +158,7 @@ Superseded / rejected defaults:
   R-28, R-29, R-30), **17 `PRODUCT_DEFAULT_ADOPTED`** (R-01, R-04, R-05, R-06,
   R-07, R-09, R-11, R-13, R-14, R-15, R-16, R-17, R-18, R-20, R-21, R-25, R-26).
 - **Board geometry B-01..B-13:** all resolved — B-03/B-13 `PRODUCT_CONFIRMED`,
-  B-01, B-02, B-04..B-12 `PRODUCT_DEFAULT_ADOPTED` (G-2 Balanced 60).
+  B-01, B-02, B-04..B-12 `PRODUCT_DEFAULT_ADOPTED` (G-2 Balanced 78).
 - **Product decisions P-01..P-18:** P-02, P-06, P-12, P-13, P-14
   `PRODUCT_CONFIRMED`; P-01, P-03, P-04, P-05, P-07, P-08, P-09, P-10, P-11,
   P-15, P-16, P-17, P-18 `PRODUCT_DEFAULT_ADOPTED`. No undecided items.
@@ -351,7 +351,7 @@ Parts B–E) and are binding as `PRODUCT_DEFAULT_ADOPTED`.
   start of move, or can it enter while passing gateway?); whether gateway is an
   explicit main-track stop; whether a player can decline entry and continue
   around track; treatment of rolls that would overshoot lane entry; interaction
-  with bonus rolls. Phase 2 recommends gateway-stop choice (PRODUCT_DEFAULT_ADOPTED (adopted)).
+  with bonus rolls. Phase 2 uses continuous home-entry routing into the private lane (PRODUCT_DEFAULT_ADOPTED (adopted)).
 - **Tests:** eligible entry from gateway; decline/continue around track if
   approved; foreign lane rejected; entry boundary per geometry; overshoot cases
   illegal; rejected move unchanged.
@@ -688,43 +688,43 @@ Parts B–E) and are binding as `PRODUCT_DEFAULT_ADOPTED`.
 
 ---
 
-## 4. Board geometry register — G-2 Balanced 60 (`PRODUCT_DEFAULT_ADOPTED`)
+## 4. Board geometry register ? G-2 Balanced 78 (`PRODUCT_DEFAULT_ADOPTED`)
 
-**Adopted baseline:** G-2 Balanced 60, `BOARD_VERSION = "g2-balanced-60-v1"`.
+**Adopted baseline:** G-2 Balanced 78, `BOARD_VERSION = "g2-balanced-78-v2"`.
+
 Single immutable source of truth: `backend/app/game_engine/six_house/board.py`
 (`DEFAULT_BOARD`, `BoardConfiguration`). G-1 and G-3 are not used.
 
 | ID | Board decision | Status | Adopted value |
 |----|----------------|--------|---------------|
-| B-01 | Main track length | `PRODUCT_DEFAULT_ADOPTED` | `N = 60` cells |
-| B-02 | Cell indexing / topology | `PRODUCT_DEFAULT_ADOPTED` | Circular `0..59` clockwise; 6 sectors × 10 cells; 6° per cell |
+| B-01 | Main track length | `PRODUCT_DEFAULT_ADOPTED` | `N = 78` cells |
+| B-02 | Cell indexing / topology | `PRODUCT_DEFAULT_ADOPTED` | Circular `0..77` clockwise; 6 sectors ? 13 cells; 360/78? per cell |
 | B-03 | Movement direction | `PRODUCT_CONFIRMED` | Clockwise increasing index |
-| B-04 | Entry/start gateways | `PRODUCT_DEFAULT_ADOPTED` | One gateway per house at `(s_h − 1) mod 60` |
-| B-05 | Starts for six houses | `PRODUCT_DEFAULT_ADOPTED` | `s_h = 10h` → `0,10,20,30,40,50` |
+| B-04 | Entry/start gateways | `PRODUCT_DEFAULT_ADOPTED` | Designated home entry per house at `(s_h + 74) mod 78` |
+| B-05 | Starts for six houses | `PRODUCT_DEFAULT_ADOPTED` | `s_h = 13h` ? `0,13,26,39,52,65` |
 | B-06 | Home-lane geometry | `PRODUCT_DEFAULT_ADOPTED` | Private `H_h(0..5)` per house, length 6, index 5 = finish |
-| B-07 | Safe-cell positions/count | `PRODUCT_DEFAULT_ADOPTED` | 12 shared cells `{s_h, s_h+5}` = `{0,5,10,...,55}` |
+| B-07 | Safe-cell positions/count | `PRODUCT_DEFAULT_ADOPTED` | 12 shared cells `{s_h, s_h+8}` = `{0,8,13,21,26,34,39,47,52,60,65,73}` |
 | B-08 | Safe-cell ownership/scope | `PRODUCT_DEFAULT_ADOPTED` | Shared; protect all occupants from every capture incl. FF; leave = lose; lane exempt; opponent-occupied safe blocks landing; same-team stack allowed |
-| B-09 | Gateways per house | `PRODUCT_DEFAULT_ADOPTED` | `g_h = (s_h − 1) mod 60` = `59,9,19,29,39,49`; gateway-stop entry offer |
-| B-10 | Finish representation | `PRODUCT_DEFAULT_ADOPTED` | `H_h(5)`, `FINISHED`, immutable |
-| B-11 | Route positions / steps | `PRODUCT_DEFAULT_ADOPTED` | 66 route positions; 65 steps start→finish |
-| B-12 | Symmetry | `PRODUCT_DEFAULT_ADOPTED` | `h → h+1` adds 10 cells (60°); safe cells rotate identically |
+| B-09 | Home entries per house | `PRODUCT_DEFAULT_ADOPTED` | `e_h = (s_h + 74) mod 78` = `74,9,22,35,48,61`; adjacent to private lane H0 |
+| B-10 | Finish representation | `PRODUCT_DEFAULT_ADOPTED` | `H_h(5)` = progress `q = 80`, `FINISHED`, immutable |
+| B-11 | Route positions / steps | `PRODUCT_DEFAULT_ADOPTED` | 81 route positions; 80 steps start?finish |
+| B-12 | Symmetry | `PRODUCT_DEFAULT_ADOPTED` | `h ? h+1` adds 13 cells (60?); safe cells rotate identically |
 | B-13 | 2–6 active teams / scaling | `PRODUCT_CONFIRMED` | Permanent six-house board; no scaling; inactive houses disabled; main track continuous |
 
-### 4.1 Adopted route progress model (gateway-stop)
+### 4.1 Adopted route progress model (continuous home-entry)
 
 Relative progress `q` for a token of house `h`:
 
-- `q = 0..59` `MAIN_TRACK`: absolute cell `(s_h + q) mod 60`; `q = 0` is the
-  start, `q = 59` is the house gateway; one clockwise step adds 1 (wrap at 60).
-- `q = 60..64` `HOME_LANE`: `H_h(0)..H_h(4)` (private).
-- `q = 65` `FINISHED`: `H_h(5)`.
-- From the gateway (`q = 59`) at the start of a move with die `d`:
-  enter lane to `H_h(d−1)` (`q = 59 + d`; `d = 6` finishes), or decline and
-  continue on the main track to `q' = d − 1`.
-- From lane index `j`, `j + d ≤ 5` required; `j + d = 5` finishes; overshoot
-  illegal.
-- The gateway is offered only when the token starts the move on `q = 59`;
-  arrive/pass on the gateway does not auto-enter or trap.
+- `q = 0..74` `MAIN_TRACK`: absolute cell `(s_h + q) mod 78`; `q = 0` is the
+  start and `q = 74` is the designated home-entry cell beside lane `H_h(0)`.
+- `q = 75..79` `HOME_LANE`: `H_h(0)..H_h(4)` (private).
+- `q = 80` `FINISHED`: `H_h(5)`.
+- A main-track move advancing to `q <= 74` stays on the common outer track.
+  A move whose destination passes `q = 74` continues directly into the lane
+  at `q = 75 + lane_index`; the start cell is never a home-entry destination
+  and no extra outer loop is taken.
+- From lane index `j`, `j + d <= 5` is required; `j + d = 5` finishes;
+  overshoot is illegal.
 
 ### 4.2 Balanced active-house suggestions (H-1, `PRODUCT_DEFAULT_ADOPTED`)
 
@@ -732,7 +732,7 @@ Public matchmaking assigns deterministically balanced houses: 2→`{0,3}`,
 3→`{0,2,4}`, 4→`{0,1,3,4}`, 5→`{0,1,2,3,4}`, 6→all. Private rooms
 preserve explicit house selection and never silently remap. Active teams are
 2–6, each occupying a distinct house; inactive houses have no players,
-tokens, turns, victory, capture, blockers or gaps — all 60 main-track cells
+tokens, turns, victory, capture, blockers or gaps — all 78 main-track cells
 remain present.
 
 ---
@@ -859,9 +859,9 @@ in movement/capture/turn modules.
 |----|---------------|--------|-------------------------|
 | P-01 | House identities/order | `PRODUCT_DEFAULT_ADOPTED` | Valkyrie→Red `VALKYRIE`, Drakonis→Blue `DRAKONIS`, Northwolf→Green `NORTHWOLF`, Eldergrove→Yellow `ELDERGROVE`, Arcanum→Purple `ARCANUM`, Ironclad→Orange `IRONCLAD`; listed order = team/schedule order |
 | P-02 | Roster/config | `PRODUCT_CONFIRMED` | 2–6 active teams; 1–2 players/team; max 12; four shared tokens/team (max 24); solo/duo coexist; inactive-house rules |
-| P-03 | Board geometry | `PRODUCT_DEFAULT_ADOPTED` | G-2 Balanced 60 (B-01..B-12) |
+| P-03 | Board geometry | `PRODUCT_DEFAULT_ADOPTED` | G-2 Balanced 78 (B-01..B-12) |
 | P-04 | Base exit | `PRODUCT_DEFAULT_ADOPTED` | Exit on 1 or 6; free choice release vs existing move on 1 or 6; stacks on own start; opponent on safe start blocks; no base-exit capture |
-| P-05 | Home-lane entry | `PRODUCT_DEFAULT_ADOPTED` | Gateway-stop: from gateway with die d enter `H_h(d−1)` (d=6 finishes) or decline to `q'=d−1`; private lane; exact finish |
+| P-05 | Home-lane entry | `PRODUCT_DEFAULT_ADOPTED` | Continuous home-entry route: pass the designated entry beside lane H0 and continue directly into the private lane; exact finish only |
 | P-06 | Exact finish | `PRODUCT_CONFIRMED` | Exact dice required; overshoot illegal |
 | P-07 | Stacking/occupancy | `PRODUCT_DEFAULT_ADOPTED` | Same-team stack up to 4; per-team single token per lane cell; opponents never share; no blockades; pass-through; base-exit edges |
 | P-08 | Safe cells | `PRODUCT_DEFAULT_ADOPTED` | 12 shared safe cells; protect all occupants incl. FF; opponent-occupied blocks landing; same-team stack allowed; no capture on safe; lane exempt; leaving loses protection |

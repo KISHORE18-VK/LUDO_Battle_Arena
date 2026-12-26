@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { LegalMove, TokenView } from "@/types";
-import { HOUSES } from "@/game/board";
+import { HOUSES, HOME_LANE_LENGTH } from "@/game/board";
 import { BOARD_SIZE } from "./boardGeometry";
 import { laneCellAt } from "./homeLaneLayout";
 import { trackCellAt } from "./boardLayout";
@@ -72,7 +72,12 @@ export default function Board({
         move.to_state === "MAIN_TRACK" && move.to_cell !== null
           ? trackCellAt(move.to_cell).center
           : move.to_state === "HOME_LANE" || move.to_state === "FINISHED"
-            ? laneCellAt(houseIndex, move.to_state === "FINISHED" ? 5 : move.to_lane_index ?? 0).center
+            ? laneCellAt(
+                houseIndex,
+                move.to_state === "FINISHED"
+                  ? HOME_LANE_LENGTH - 1
+                  : move.to_lane_index ?? 0,
+              ).center
             : undefined;
       if (!destination) return [];
       const key = `${Math.round(destination.x)}:${Math.round(destination.y)}:${move.to_state}`;

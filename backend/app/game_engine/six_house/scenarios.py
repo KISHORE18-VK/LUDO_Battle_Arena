@@ -123,7 +123,7 @@ def on_track(progress: int) -> tuple[TokenState, int]:
 
 
 def in_lane(index: int) -> tuple[TokenState, int]:
-    return (TokenState.HOME_LANE, DEFAULT_BOARD.track_length + index)
+    return (TokenState.HOME_LANE, DEFAULT_BOARD.lane_progress_offset + index)
 
 
 def finished() -> tuple[TokenState, int]:

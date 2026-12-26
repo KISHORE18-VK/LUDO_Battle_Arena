@@ -139,6 +139,12 @@ class ArenaEngine:
         self.board: BoardConfiguration = board or DEFAULT_BOARD
         self._dice: DiceSource = dice or EngineDice()
 
+    def is_safe_position(
+        self, position: int, team_id: Optional[Union[str, int]] = None
+    ) -> bool:
+        """Centralized capture-protection check delegated to the board."""
+        return self.board.is_safe_position(position, team_id)
+
     # ------------------------------------------------------------------
     # match creation
     # ------------------------------------------------------------------

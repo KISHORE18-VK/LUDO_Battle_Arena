@@ -42,10 +42,13 @@ def validate_token(board: BoardConfiguration, team: Team, token: Token) -> None:
         if token.progress is not None:
             _fail(f"BASE token {token.id} must not have progress")
     elif token.state == TokenState.MAIN_TRACK:
-        if token.progress is None or not 0 <= token.progress < board.track_length:
+        if token.progress is None or not 0 <= token.progress <= board.home_entry_progress:
             _fail(f"MAIN_TRACK token {token.id} has invalid progress {token.progress}")
     elif token.state == TokenState.HOME_LANE:
-        if token.progress is None or not board.track_length <= token.progress <= board.last_lane_progress:
+        if (
+            token.progress is None
+            or not board.lane_progress_offset <= token.progress <= board.last_lane_progress
+        ):
             _fail(f"HOME_LANE token {token.id} has invalid progress {token.progress}")
     elif token.state == TokenState.FINISHED:
         if token.progress != board.finish_progress:

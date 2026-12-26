@@ -13,5 +13,5 @@ router = APIRouter()
 
 @router.get("/board")
 async def get_board() -> dict[str, Any]:
-    """Return the immutable adopted G-2 Balanced 60 board configuration."""
+    """Return the immutable six-house board configuration (78-cell full U-track)."""
     return {"board": DEFAULT_BOARD.to_dict()}
