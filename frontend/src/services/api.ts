@@ -18,9 +18,23 @@ import type {
   TokenResponse,
 } from "@/types";
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ?? ""
-).replace(/\/+$/, "");
+function normalizeBaseUrl(value: string): string {
+  return value.trim().replace(/\/+$/, "");
+}
+
+export const API_BASE_URL = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL ?? "");
+const configuredWsBase = normalizeBaseUrl(import.meta.env.VITE_WS_BASE_URL ?? "");
+
+if (import.meta.env.PROD && (!API_BASE_URL || !configuredWsBase)) {
+  throw new Error("Production API configuration is missing VITE_API_BASE_URL or VITE_WS_BASE_URL");
+}
+if (import.meta.env.PROD && (!API_BASE_URL.startsWith("https://") || !configuredWsBase.startsWith("wss://"))) {
+  throw new Error("Production API URLs must use HTTPS and WSS");
+}
+
+export const WS_BASE_URL = configuredWsBase
+  ? configuredWsBase.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:")
+  : API_BASE_URL.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
 export const API_PREFIX = "/api/v1";
 
 export class ApiError extends Error {
@@ -238,9 +252,7 @@ export const queueApi = {
 };
 
 export function websocketUrl(matchId: string, token: string, sinceSeq = 0): string {
-  const base = API_BASE_URL
-    ? API_BASE_URL.replace(/^http/i, "ws")
-    : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
+  const base = WS_BASE_URL || `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
   return `${base}${API_PREFIX}/ws/matches/${encodeURIComponent(matchId)}?token=${encodeURIComponent(
     token,
   )}&since_seq=${Math.max(0, Math.floor(sinceSeq))}`;

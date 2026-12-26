@@ -17,11 +17,10 @@ npm install
 
 ### Configure
 
-Create a `.env` file based on Vite conventions:
-
-```bash
-VITE_API_BASE_URL=http://localhost:8000
-```
+Vite loads `.env.development` for local development and `.env.production` for
+production builds. The committed files contain only public API endpoints. Copy
+`.env.example` when configuring another environment, and never put backend
+secrets in a `VITE_` variable.
 
 ### Run the development server
 
@@ -31,6 +30,18 @@ npm run dev
 ```
 
 The app will be available at `http://localhost:5173`.
+
+### Deploy to Cloudflare Pages
+
+- Root directory: `frontend`
+- Build command: `npm ci && npm run build`
+- Build output directory: `dist`
+- Set `VITE_API_BASE_URL=https://ludo-battle-arena.onrender.com`
+- Set `VITE_WS_BASE_URL=wss://ludo-battle-arena.onrender.com`
+
+After Pages assigns the permanent site domain, add that exact origin to
+`CORS_ORIGINS` in Render and redeploy the backend. Use the `.trycloudflare.com`
+origin only while testing a specific temporary tunnel.
 
 ### Run tests
 
