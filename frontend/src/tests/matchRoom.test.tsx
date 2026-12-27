@@ -893,3 +893,251 @@ describe("OnlineMatchRoom errors and terminal closes", () => {
     expect(screen.getByTestId("connection-status")).toHaveAttribute("data-status", "closed");
   });
 });
+
+/* --------------------------- Host arena cancel -------------------------- */
+
+const cancelledLobby: MatchView = {
+  ...views.lobby_host,
+  status: "CANCELLED",
+  state_version: 1,
+  cancelled_by: HOST,
+  cancelled_at: "2026-12-25T12:05:00.000Z",
+  cancellation_reason: "Not enough players",
+};
+
+describe("OnlineMatchRoom host cancellation", () => {
+  it("shows CANCEL ARENA only to the host while the arena is waiting", () => {
+    installFetch(() => undefined);
+    const host = renderRoom({ initialMatch: views.lobby_host });
+    expect(screen.getByTestId("cancel-arena")).toHaveTextContent("CANCEL ARENA");
+    expect(screen.getByTestId("cancel-arena")).toBeEnabled();
+    host.unmount();
+
+    FakeWebSocket.instances.length = 0;
+    const participant = renderRoom({
+      session: { ...SESSION, playerId: "player-2" },
+      initialMatch: views.lobby_host,
+    });
+    expect(screen.queryByTestId("cancel-arena")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("start-match")).not.toBeInTheDocument();
+    expect(screen.getByText("Waiting for the host")).toBeInTheDocument();
+    participant.unmount();
+
+    FakeWebSocket.instances.length = 0;
+    const started = renderRoom({ initialMatch: views.started });
+    expect(screen.getByTestId("game-screen")).toBeInTheDocument();
+    expect(screen.queryByTestId("cancel-arena")).not.toBeInTheDocument();
+    started.unmount();
+
+    FakeWebSocket.instances.length = 0;
+    const cancelled = renderRoom({ initialMatch: cancelledLobby });
+    expect(screen.getByTestId("match-cancelled")).toBeInTheDocument();
+    expect(screen.getByText(/Not enough players/)).toBeInTheDocument();
+    expect(screen.queryByTestId("cancel-arena")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("start-match")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Online Arena lobby" }));
+    expect(cancelled.onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirms in a modal, makes no call before confirming and protects against duplicates", async () => {
+    const { calls } = installFetch((call) => {
+      if (call.method === "POST" && call.path === `/api/v1/matches/${MATCH}/cancel`) {
+        return { body: cancelledLobby };
+      }
+      return undefined;
+    });
+    const onCancelled = vi.fn();
+    renderRoom({ initialMatch: views.lobby_host, onCancelled });
+    const socket = socketAt();
+    await openSocket(socket);
+
+    fireEvent.click(screen.getByTestId("cancel-arena"));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("heading", { level: 2 })).toHaveTextContent(
+      "Cancel Online Arena?",
+    );
+    expect(dialog).toHaveTextContent(/notify all waiting players/i);
+    expect(dialog).toHaveTextContent(/Online Arena lobby/i);
+    expect(screen.getByRole("button", { name: "Keep Waiting" })).toBeInTheDocument();
+    expect(screen.getByTestId("confirm-dialog-confirm")).toHaveTextContent(
+      "Confirm Cancellation",
+    );
+    // Opening the dialog never calls the API by itself.
+    expect(calls).toHaveLength(0);
+    expect(onCancelled).not.toHaveBeenCalled();
+
+    // Keep Waiting (or Escape) closes the modal without any request.
+    fireEvent.click(screen.getByRole("button", { name: "Keep Waiting" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("cancel-arena"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+
+    // Confirm once; a rapid second click in the same tick is ignored.
+    fireEvent.click(screen.getByTestId("cancel-arena"));
+    fireEvent.change(screen.getByTestId("cancel-reason"), {
+      target: { value: "  Not enough players  " },
+    });
+    const confirmButton = screen.getByTestId("confirm-dialog-confirm");
+    await act(async () => {
+      confirmButton.click();
+      confirmButton.click();
+    });
+
+    await waitFor(() => expect(onCancelled).toHaveBeenCalledTimes(1));
+    const cancelCalls = calls.filter(
+      (call) => call.method === "POST" && call.path === `/api/v1/matches/${MATCH}/cancel`,
+    );
+    expect(cancelCalls).toHaveLength(1);
+    expect(cancelCalls[0].headers.Authorization).toBe(`Bearer ${SESSION.token}`);
+    expect(cancelCalls[0].body).toEqual({ reason: "Not enough players" });
+
+    expect(onCancelled).toHaveBeenCalledWith(
+      "Online Arena cancelled by the host: Not enough players. You are back in the Online Arena lobby.",
+    );
+    expect(screen.getByTestId("match-cancelled")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cancel-arena")).not.toBeInTheDocument();
+  });
+
+  it("surfaces an API error, keeps the arena waiting and allows a retry", async () => {
+    let fail = true;
+    const { calls } = installFetch((call) => {
+      if (call.method === "POST" && call.path === `/api/v1/matches/${MATCH}/cancel`) {
+        if (fail) return apiError(409, "MATCH_NOT_CANCELLABLE", "Only a waiting arena can be cancelled");
+        return { body: cancelledLobby };
+      }
+      if (call.method === "GET" && call.path === `/api/v1/matches/${MATCH}`) {
+        return { body: views.lobby_host };
+      }
+      return undefined;
+    });
+    const onCancelled = vi.fn();
+    renderRoom({ initialMatch: views.lobby_host, onCancelled });
+    await openSocket(socketAt());
+
+    fireEvent.click(screen.getByTestId("cancel-arena"));
+    fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("lobby-error")).toHaveTextContent(
+        "Only a waiting arena can be cancelled",
+      ),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("lobby-screen")).toBeInTheDocument();
+    expect(onCancelled).not.toHaveBeenCalled();
+    // A 409 triggers an authoritative refresh.
+    await waitFor(() =>
+      expect(calls.some((call) => call.method === "GET" && call.path === `/api/v1/matches/${MATCH}`)).toBe(true),
+    );
+
+    fail = false;
+    fireEvent.click(screen.getByTestId("cancel-arena"));
+    fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+    await waitFor(() => expect(onCancelled).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("match-cancelled")).toBeInTheDocument();
+  });
+
+  it("returns a waiting participant to the lobby on a realtime cancellation and ignores stale snapshots", async () => {
+    installFetch(() => undefined);
+    const onCancelled = vi.fn();
+    const onLeave = vi.fn();
+    renderRoom({
+      session: { ...SESSION, playerId: "player-2" },
+      initialMatch: views.lobby_host,
+      onCancelled,
+      onLeave,
+    });
+    const socket = socketAt();
+    await openSocket(socket);
+
+    // Broadcast state_sync with cause arena_cancelled (as emitted by the hub).
+    await emit(socket, {
+      type: "state_sync",
+      payload: {
+        match: { ...cancelledLobby, viewer_player_id: "player-2" },
+        events: [],
+        state_version: 1,
+        last_event_seq: 0,
+        cause: "arena_cancelled",
+      },
+    });
+    await waitFor(() => expect(onCancelled).toHaveBeenCalledTimes(1));
+    expect(onCancelled.mock.calls[0][0]).toContain("Not enough players");
+    expect(screen.getByTestId("match-cancelled")).toBeInTheDocument();
+
+    // Duplicate/out-of-date lobby snapshots and events cannot resurrect the arena.
+    await emit(socket, {
+      type: "state_sync",
+      payload: {
+        match: views.lobby_host,
+        events: [],
+        state_version: 0,
+        last_event_seq: 0,
+        cause: "player_joined",
+      },
+    });
+    await emit(socket, {
+      type: "arena_cancelled",
+      payload: {
+        match_id: MATCH,
+        cancelled_by: HOST,
+        cancelled_at: "2026-12-25T12:05:00.000Z",
+        reason: "Not enough players",
+        cancellation_reason: "Not enough players",
+        state_version: 1,
+        last_event_seq: 0,
+        match: { ...cancelledLobby, viewer_player_id: "player-2" },
+      },
+    });
+    await emit(socket, {
+      type: "sync",
+      payload: {
+        match: views.lobby_host,
+        events: [],
+        last_event_seq: 0,
+        state_version: 0,
+        reason: "resync",
+      },
+    });
+    expect(screen.getByTestId("match-cancelled")).toBeInTheDocument();
+    // The room stays cancelled; onCancelled may re-run with the same notice.
+    expect(onCancelled.mock.calls.every(([notice]) => String(notice).includes("Not enough players"))).toBe(
+      true,
+    );
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("handles an explicit arena_cancelled event for a host without a duplicate notice loop", async () => {
+    installFetch(() => undefined);
+    const onCancelled = vi.fn();
+    renderRoom({ initialMatch: views.lobby_host, onCancelled });
+    const socket = socketAt();
+    await openSocket(socket);
+
+    const event = {
+      type: "arena_cancelled",
+      payload: {
+        match_id: MATCH,
+        cancelled_by: HOST,
+        cancelled_at: "2026-12-25T12:05:00.000Z",
+        reason: null,
+        cancellation_reason: null,
+        state_version: 1,
+        last_event_seq: 0,
+        match: { ...cancelledLobby, cancellation_reason: null },
+      },
+    };
+    await emit(socket, event);
+    await waitFor(() => expect(onCancelled).toHaveBeenCalledTimes(1));
+    expect(onCancelled).toHaveBeenCalledWith(
+      "Online Arena cancelled by the host. You are back in the Online Arena lobby.",
+    );
+    await emit(socket, event);
+    expect(onCancelled).toHaveBeenCalledTimes(1);
+  });
+});

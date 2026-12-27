@@ -564,3 +564,106 @@ async def test_active_match_recovery_is_authenticated_and_membership_checked():
             "/api/v1/matches/me/active?match_id=missing", headers=alice
         )
         assert missing_hint.status_code == 404
+
+async def test_cancel_arena_http_contract_and_recovery():
+    app, service, repo = build_app()
+    alice, bob, carol, mallory = (
+        headers(name) for name in ("alice", "bob", "carol", "mallory")
+    )
+    room_body = {
+        "name": "Cancel HTTP Room",
+        "teams": [
+            {"house": "VALKYRIE", "players": [{"player_id": "alice", "display_name": "Alice"}]},
+            {"house": "DRAKONIS", "players": [{}]},
+        ],
+    }
+    async with client_for(app) as client:
+        created = await client.post("/api/v1/matches", json=room_body, headers=alice)
+        assert created.status_code == 201, created.text
+        room = created.json()
+        match_id = room["match_id"]
+        code = room["invite_code"]
+        joined = await client.post(
+            "/api/v1/matches/join",
+            json={"invite_code": code, "display_name": "Bob"},
+            headers=bob,
+        )
+        assert joined.status_code == 200, joined.text
+
+        unauth = await client.post(f"/api/v1/matches/{match_id}/cancel")
+        assert unauth.status_code in (401, 403)
+        non_host = await client.post(f"/api/v1/matches/{match_id}/cancel", headers=bob)
+        assert non_host.status_code == 403
+        assert non_host.json()["detail"]["code"] == "HOST_ONLY"
+        outsider = await client.post(f"/api/v1/matches/{match_id}/cancel", headers=mallory)
+        assert outsider.status_code == 403
+        missing = await client.post("/api/v1/matches/m_missing/cancel", headers=alice)
+        assert missing.status_code == 404
+        assert (await client.get(f"/api/v1/matches/{match_id}", headers=alice)).json()[
+            "status"
+        ] == "LOBBY"
+
+        cancelled = await client.post(
+            f"/api/v1/matches/{match_id}/cancel",
+            json={"reason": "Not enough players"},
+            headers=alice,
+        )
+        assert cancelled.status_code == 200, cancelled.text
+        body = cancelled.json()
+        assert body["status"] == "CANCELLED"
+        assert body["cancelled_by"] == "alice"
+        assert body["cancelled_at"] == T0.isoformat()
+        assert body["cancellation_reason"] == "Not enough players"
+
+        duplicate = await client.post(
+            f"/api/v1/matches/{match_id}/cancel", headers=alice
+        )
+        assert duplicate.status_code == 200
+        assert duplicate.json()["status"] == "CANCELLED"
+        assert duplicate.json()["cancelled_at"] == body["cancelled_at"]
+        assert duplicate.json()["cancellation_reason"] == "Not enough players"
+
+        preview = await client.get(f"/api/v1/matches/invite/{code}")
+        assert preview.status_code == 200
+        assert preview.json()["status"] == "CANCELLED"
+
+        late_join = await client.post(
+            "/api/v1/matches/join", json={"invite_code": code}, headers=carol
+        )
+        assert late_join.status_code == 409
+        assert late_join.json()["detail"]["code"] == "ROOM_NOT_IN_LOBBY"
+        start = await client.post(f"/api/v1/matches/{match_id}/start", headers=alice)
+        assert start.status_code == 409
+        assert start.json()["detail"]["code"] == "ROOM_CLOSED"
+
+        active = await client.get("/api/v1/matches/me/active", headers=alice)
+        assert active.json() == {"status": "none"}
+        listed = await client.get("/api/v1/matches", headers=alice)
+        assert listed.json()["matches"][0]["status"] == "CANCELLED"
+        audit = await client.get(f"/api/v1/matches/{match_id}/audit", headers=bob)
+        assert audit.status_code == 200
+        assert audit.json()["entries"][-1]["action"] == "ARENA_CANCELLED"
+        assert (
+            await client.get(f"/api/v1/matches/{match_id}/audit", headers=mallory)
+        ).status_code == 403
+
+        # A started arena cannot be cancelled; cancellation is only for waiting.
+        second = await client.post(
+            "/api/v1/matches",
+            json={
+                "teams": [
+                    {"house": "VALKYRIE", "players": [{"player_id": "alice"}]},
+                    {"house": "DRAKONIS", "players": [{"player_id": "bob"}]},
+                ]
+            },
+            headers=alice,
+        )
+        second_id = second.json()["match_id"]
+        started = await client.post(f"/api/v1/matches/{second_id}/start", headers=alice)
+        assert started.status_code == 200
+        rejected = await client.post(f"/api/v1/matches/{second_id}/cancel", headers=alice)
+        assert rejected.status_code == 409
+        assert rejected.json()["detail"]["code"] == "MATCH_NOT_CANCELLABLE"
+        assert (await client.get(f"/api/v1/matches/{second_id}", headers=alice)).json()[
+            "status"
+        ] == "IN_PROGRESS"

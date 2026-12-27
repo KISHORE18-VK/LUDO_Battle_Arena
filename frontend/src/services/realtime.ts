@@ -8,6 +8,7 @@ missed events are replayed by the server on reconnect.
 
 import type {
   ActionResponse,
+  ArenaCancelledPayload,
   ClientActionPayload,
   ErrorPayload,
   EventView,
@@ -38,6 +39,7 @@ export type WebSocketFactory = (url: string) => WebSocketLike;
 export interface MatchSocketHandlers {
   onSync?: (payload: SyncPayload) => void;
   onStateSync?: (payload: SyncPayload) => void;
+  onArenaCancelled?: (payload: ArenaCancelledPayload) => void;
   onAck?: (payload: ActionResponse, clientMsgId: string | null) => void;
   onError?: (payload: ErrorPayload, clientMsgId: string | null) => void;
   onPresence?: (payload: PresencePayload) => void;
@@ -91,6 +93,7 @@ export class MatchSocket {
     this.handlers = {
       onSync: options.onSync,
       onStateSync: options.onStateSync,
+      onArenaCancelled: options.onArenaCancelled,
       onAck: options.onAck,
       onError: options.onError,
       onPresence: options.onPresence,
@@ -354,6 +357,15 @@ export class MatchSocket {
         }
         this.lastSeq = Math.max(this.lastSeq, Number(payload?.last_event_seq ?? 0));
         this.handlers.onStateSync?.(payload);
+        break;
+      }
+      case "arena_cancelled": {
+        const payload = message.payload as ArenaCancelledPayload;
+        if (payload && typeof payload === "object") {
+          const seq = Number(payload.last_event_seq);
+          if (Number.isFinite(seq)) this.lastSeq = Math.max(this.lastSeq, seq);
+        }
+        this.handlers.onArenaCancelled?.(payload);
         break;
       }
       case "ack": {

@@ -466,3 +466,53 @@ async def test_mongo_matchmaking_persists_balanced_public_match(mongo_db):
         "ARCANUM",
         "IRONCLAD",
     ]
+
+
+async def test_mongo_cancel_is_conditional_and_excludes_cancelled(mongo_db):
+    repo = MongoMatchRepository(mongo_db)
+    await repo.ensure_indexes()
+    doc = _minimal_match(
+        match_id="m_cancel",
+        invite_code="CANCEL01",
+        player_ids=("alice", "bob"),
+        status="LOBBY",
+    )
+    await repo.insert_match(doc)
+
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    fields = {
+        "status": "CANCELLED",
+        "cancelled_by": "alice",
+        "cancelled_at": now,
+        "cancellation_reason": "Waiting",
+        "updated_at": now,
+    }
+
+    # Wrong host is rejected by the conditional filter and writes nothing.
+    assert await repo.cancel_match("m_cancel", "bob", fields) is False
+    unchanged = await repo.get_match("m_cancel")
+    assert unchanged["status"] == "LOBBY"
+    assert unchanged["revision"] == 0
+
+    assert await repo.cancel_match("m_cancel", "alice", fields) is True
+    stored = await repo.get_match("m_cancel")
+    assert stored["status"] == "CANCELLED"
+    assert stored["cancelled_by"] == "alice"
+    assert stored["cancellation_reason"] == "Waiting"
+    assert stored["cancelled_at"].replace(tzinfo=timezone.utc) == now
+    assert stored["revision"] == 1
+
+    # A second conditional update cannot overwrite metadata or bump revision.
+    assert (
+        await repo.cancel_match(
+            "m_cancel", "alice", {**fields, "cancellation_reason": "Again"}
+        )
+        is False
+    )
+    stored = await repo.get_match("m_cancel")
+    assert stored["revision"] == 1
+    assert stored["cancellation_reason"] == "Waiting"
+
+    # Cancelled arenas disappear from active recovery/index queries.
+    assert await repo.find_active_match_for_player("alice") is None
+    assert await repo.list_active_matches() == []

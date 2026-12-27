@@ -190,31 +190,59 @@ class RealtimeHub:
         if service is None or not conns:
             return
         delivered_at = utcnow_iso()
-        deliveries: list[tuple[Connection, dict[str, Any]]] = []
+        per_viewer: list[tuple[Connection, dict[str, Any], dict[str, Any]]] = []
         for conn in conns:
             try:
                 view = service.view_for(doc, conn.player_id)
             except Exception:  # noqa: BLE001 - never propagate view errors
                 logger.exception("Failed building realtime view for %s", conn.player_id)
                 continue
-            deliveries.append(
-                (
-                    conn,
-                    {
-                        "type": "state_sync",
-                        "payload": {
-                            "match": view,
-                            "events": events,
-                            "state_version": view.get("state_version", 0),
-                            "last_event_seq": view.get("last_event_seq", 0),
-                            "cause": cause,
-                            "server_time": view.get("server_time"),
+            per_viewer.append((conn, view, {
+                "type": "state_sync",
+                "payload": {
+                    "match": view,
+                    "events": events,
+                    "state_version": view.get("state_version", 0),
+                    "last_event_seq": view.get("last_event_seq", 0),
+                    "cause": cause,
+                    "server_time": view.get("server_time"),
+                },
+                "timestamp": delivered_at,
+            }))
+
+        await self._send_many([(conn, message) for conn, _view, message in per_viewer])
+
+        if cause == "arena_cancelled" and per_viewer:
+            # Explicit cancellation notification (in addition to state_sync),
+            # sent only after persistence. Safe to re-send/replay: clients
+            # treat it as an idempotent status update and resync from REST.
+            cancelled_at = doc.get("cancelled_at")
+            if isinstance(cancelled_at, datetime):
+                cancelled_at = cancelled_at.isoformat()
+            cancellation_deliveries: list[tuple[Connection, dict[str, Any]]] = []
+            for conn, view, _message in per_viewer:
+                payload: dict[str, Any] = {
+                    "match_id": match_id,
+                    "cancelled_by": doc.get("cancelled_by"),
+                    "cancelled_at": cancelled_at,
+                    "reason": doc.get("cancellation_reason"),
+                    "cancellation_reason": doc.get("cancellation_reason"),
+                    "state_version": view.get("state_version", 0),
+                    "last_event_seq": view.get("last_event_seq", 0),
+                    "match": view,
+                    "server_time": view.get("server_time"),
+                }
+                cancellation_deliveries.append(
+                    (
+                        conn,
+                        {
+                            "type": "arena_cancelled",
+                            "payload": payload,
+                            "timestamp": delivered_at,
                         },
-                        "timestamp": delivered_at,
-                    },
+                    )
                 )
-            )
-        await self._send_many(deliveries)
+            await self._send_many(cancellation_deliveries)
 
     async def broadcast_presence(
         self,

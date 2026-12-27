@@ -36,16 +36,91 @@ from app.modules.authentication.schemas import (
     PlayerProfileUpdate,
     MessageResponse,
 )
+from app.modules.players.repository import MongoDBPlayerRepository
+from app.modules.players.models import PlayerRecord as MongoPlayerRecord
+
+
+class MongoAuthService:
+    """Async auth operations backed by the application's MongoDB database."""
+
+    def __init__(self, database) -> None:
+        self._players = MongoDBPlayerRepository(database)
+        self._tokens = database["refresh_tokens"]
+
+    async def register(self, data: PlayerRegister) -> TokenResponse:
+        if await self._players.get_by_username(data.username):
+            raise HTTPException(status_code=409, detail=f"Username '{data.username}' is already taken")
+        if await self._players.get_by_email(data.email):
+            raise HTTPException(status_code=409, detail=f"Email '{data.email}' is already registered")
+        record = MongoPlayerRecord(
+            id=str(uuid4()), username=data.username, email=data.email,
+            password_hash=get_password_hash(data.password), display_name=data.display_name,
+            created_at=datetime.now(timezone.utc),
+            match_stats={"games_played": 0, "wins": 0, "losses": 0},
+            win_stats={"total_wins": 0, "win_percentage": 0.0},
+        )
+        try:
+            await self._players.create(record)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return await self._issue_tokens(record.id)
+
+    async def login(self, data: PlayerLogin) -> TokenResponse:
+        player = await self._players.get_by_username(data.username)
+        if player is None or not verify_password(data.password, player.password_hash):
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        if player.account_status != "active":
+            raise HTTPException(status_code=403, detail=f"Account is {player.account_status}")
+        await self._players.mark_active(player.id)
+        return await self._issue_tokens(player.id)
+
+    async def get_profile(self, player_id: str) -> PlayerProfile:
+        player = await self._players.get_by_id(player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail="Player not found")
+        return PlayerProfile(**player.model_dump())
+
+    async def update_profile(self, player_id: str, data: PlayerProfileUpdate) -> PlayerProfile:
+        updates = {k: v for k, v in {"display_name": data.display_name, "avatar_url": data.avatar_url}.items() if v is not None}
+        player = await self._players.update(player_id, updates) if updates else await self._players.get_by_id(player_id)
+        if player is None:
+            raise HTTPException(status_code=404, detail="Player not found")
+        return PlayerProfile(**player.model_dump())
+
+    async def refresh(self, refresh_token: str) -> TokenResponse:
+        payload = decode_refresh_token(refresh_token)
+        stored = await self._tokens.find_one({"token": refresh_token})
+        if payload is None or stored is None or stored.get("player_id") != payload.get("sub"):
+            raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+        player = await self._players.get_by_id(payload["sub"])
+        if player is None or player.account_status != "active":
+            raise HTTPException(status_code=401, detail="Player not found")
+        await self._tokens.delete_one({"token": refresh_token})
+        return await self._issue_tokens(player.id)
+
+    async def logout(self, refresh_token: Optional[str]) -> MessageResponse:
+        if refresh_token:
+            await self._tokens.delete_one({"token": refresh_token})
+        return MessageResponse(message="Logged out successfully")
+
+    async def _issue_tokens(self, player_id: str) -> TokenResponse:
+        access_token = create_access_token(subject=player_id)
+        refresh_token = create_refresh_token(subject=player_id)
+        payload = decode_refresh_token(refresh_token)
+        expires_at = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
+        await self._tokens.insert_one({"token": refresh_token, "player_id": player_id, "expires_at": expires_at})
+        return TokenResponse(access_token=access_token, refresh_token=refresh_token, token_type="bearer", expires_in=get_token_expiry_minutes() * 60)
 
 
 class AuthService:
-    """Authentication business logic.
-
-    All methods are synchronous; route handlers may be async or sync.
-    """
+    """Synchronous in-memory service retained for unit tests and isolated use."""
 
     def __init__(self, repository: PlayerRepository | None = None) -> None:
         self._repo = repository or get_player_repository()
+
+    @classmethod
+    def persistent(cls, database):
+        return MongoAuthService(database)
 
     # ------------------------------------------------------------------
     # registration

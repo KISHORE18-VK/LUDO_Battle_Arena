@@ -30,7 +30,7 @@ def config_from_dict(data: dict[str, Any]) -> MatchConfiguration:
         match_id=str(data["match_id"]),
         seed=int(data["seed"]),
         friendly_fire=bool(data.get("friendly_fire", False)),
-        time_limit_seconds=int(data.get("time_limit_seconds", 5400)),
+        time_limit_seconds=int(data.get("time_limit_seconds", 0)),
         reconnect_window_seconds=int(data.get("reconnect_window_seconds", 60)),
         board_version=str(data.get("board_version", DEFAULT_BOARD.version)),
         dice_rng_version=int(data.get("dice_rng_version", LEGACY_DICE_RNG_VERSION)),

@@ -18,23 +18,9 @@ import type {
   TokenResponse,
 } from "@/types";
 
-function normalizeBaseUrl(value: string): string {
-  return value.trim().replace(/\/+$/, "");
-}
-
-export const API_BASE_URL = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL ?? "");
-const configuredWsBase = normalizeBaseUrl(import.meta.env.VITE_WS_BASE_URL ?? "");
-
-if (import.meta.env.PROD && (!API_BASE_URL || !configuredWsBase)) {
-  throw new Error("Production API configuration is missing VITE_API_BASE_URL or VITE_WS_BASE_URL");
-}
-if (import.meta.env.PROD && (!API_BASE_URL.startsWith("https://") || !configuredWsBase.startsWith("wss://"))) {
-  throw new Error("Production API URLs must use HTTPS and WSS");
-}
-
-export const WS_BASE_URL = configuredWsBase
-  ? configuredWsBase.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:")
-  : API_BASE_URL.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? ""
+).replace(/\/+$/, "");
 export const API_PREFIX = "/api/v1";
 
 export class ApiError extends Error {
@@ -183,20 +169,17 @@ export interface ActionRequestFields {
 }
 
 export const matchApi = {
-  recoverActive(token: string, matchId?: string): Promise<{ status: string; match?: MatchView }> {
-    const hint = matchId ? `?match_id=${encodeURIComponent(matchId)}` : "";
-    return api.get<{ status: string; match?: MatchView }>(`${API_PREFIX}/matches/me/active${hint}`, token);
-  },
   createRoom(input: CreateMatchInput, token: string): Promise<MatchView> {
     return api.post<MatchView>(`${API_PREFIX}/matches`, input, token);
   },
-  join(code: string, token: string, options: { displayName?: string; teamId?: string } = {}): Promise<MatchView> {
+  join(code: string, token: string, options: { displayName?: string; teamId?: string; seat?: number } = {}): Promise<MatchView> {
     return api.post<MatchView>(
       `${API_PREFIX}/matches/join`,
       {
         invite_code: code,
         ...(options.displayName ? { display_name: options.displayName } : {}),
         ...(options.teamId ? { team_id: options.teamId } : {}),
+        ...(options.seat !== undefined ? { seat: options.seat } : {}),
       },
       token,
     );
@@ -207,11 +190,23 @@ export const matchApi = {
   listMine(token: string): Promise<{ matches: MatchView[] }> {
     return api.get<{ matches: MatchView[] }>(`${API_PREFIX}/matches`, token);
   },
+  recoverActive(token: string, matchId?: string): Promise<{ match: MatchView | null }> {
+    const query = matchId ? `?match_id=${encodeURIComponent(matchId)}` : "";
+    return api.get<{ match: MatchView | null }>(`${API_PREFIX}/matches/me/active${query}`, token);
+  },
   get(matchId: string, token: string): Promise<MatchView> {
     return api.get<MatchView>(`${API_PREFIX}/matches/${encodeURIComponent(matchId)}`, token);
   },
   start(matchId: string, token: string): Promise<MatchView> {
     return api.post<MatchView>(`${API_PREFIX}/matches/${encodeURIComponent(matchId)}/start`, undefined, token);
+  },
+  cancel(matchId: string, token: string, reason?: string): Promise<MatchView> {
+    const trimmed = reason?.trim();
+    return api.post<MatchView>(
+      `${API_PREFIX}/matches/${encodeURIComponent(matchId)}/cancel`,
+      trimmed ? { reason: trimmed } : undefined,
+      token,
+    );
   },
   events(matchId: string, token: string, sinceSeq = 0) {
     return api.get<{ match_id: string; events: unknown[]; last_event_seq: number; state_version: number }>(
@@ -256,7 +251,7 @@ export const queueApi = {
 };
 
 export function websocketUrl(matchId: string, token: string, sinceSeq = 0): string {
-  const base = WS_BASE_URL || `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
+  const base = API_BASE_URL.replace(/^http/i, "ws");
   return `${base}${API_PREFIX}/ws/matches/${encodeURIComponent(matchId)}?token=${encodeURIComponent(
     token,
   )}&since_seq=${Math.max(0, Math.floor(sinceSeq))}`;

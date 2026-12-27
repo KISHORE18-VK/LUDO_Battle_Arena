@@ -8,7 +8,7 @@ by the engine, never by client payloads.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -18,6 +18,7 @@ from .dependencies import get_match_service
 from .errors import MatchServiceError
 from .schemas import (
     AbandonRequest,
+    CancelMatchRequest,
     CreateMatchRequest,
     JoinMatchRequest,
     MoveRequest,
@@ -62,6 +63,7 @@ async def join_match(
             player_id,
             request.invite_code,
             team_id=request.team_id,
+            seat_index=request.seat,
             display_name=request.display_name,
         )
     except MatchServiceError as exc:
@@ -149,6 +151,21 @@ async def start_match(
     """Host starts a private room; engine state is created and frozen config begins."""
     try:
         return await service.start_match(player_id, match_id)
+    except MatchServiceError as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/{match_id}/cancel")
+async def cancel_match(
+    match_id: str,
+    request: Optional[CancelMatchRequest] = None,
+    player_id: str = Depends(get_current_player),
+    service: MatchService = Depends(get_match_service),
+) -> dict[str, Any]:
+    """Host cancels a waiting room; repeated cancellations are idempotent."""
+    reason = request.reason if request is not None else None
+    try:
+        return await service.cancel_match(player_id, match_id, reason=reason)
     except MatchServiceError as exc:
         raise _http(exc) from exc
 

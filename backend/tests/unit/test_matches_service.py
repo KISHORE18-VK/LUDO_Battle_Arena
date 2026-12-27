@@ -127,6 +127,66 @@ async def test_create_room_auto_seats_host_and_persists_lobby():
     assert [a["action"] for a in audit] == ["ROOM_CREATED"]
 
 
+async def test_random_room_assigns_distinct_houses_and_persists_random_seats_under_concurrency():
+    service, repo, _ = make_service()
+    request = CreateMatchRequest(
+        assignment_mode="RANDOM",
+        teams=[{"players": [{}, {}]} for _ in range(6)],
+    )
+    created = await service.create_room("host", request)
+    assert len({team["house_id"] for team in created["teams"]}) == 6
+    assert created["assignment_mode"] == "RANDOM"
+
+    joins = await asyncio.gather(*[
+        service.join_by_invite_code(f"player-{index}", created["invite_code"])
+        for index in range(11)
+    ])
+    stored = await repo.get_match(created["match_id"])
+    final = service.view_for(stored, "host")
+    all_seats = [seat for team in final["teams"] for seat in team["seats"]]
+    assert len(all_seats) == 12
+    assert all(seat["filled"] for seat in all_seats)
+    assert len({(team["id"], seat["seat"]) for team in final["teams"] for seat in team["seats"]}) == 12
+    assert len({player["player_id"] for player in final["players"]}) == 12
+
+    # Reconnection returns the persisted assignment and does not claim a new seat.
+    before = await repo.get_match(created["match_id"])
+    reconnected = await service.join_by_invite_code("player-0", created["invite_code"])
+    after = await repo.get_match(created["match_id"])
+    assert reconnected["players"] == final["players"]
+    assert after["revision"] == before["revision"]
+
+
+async def test_random_assignment_supports_mixed_solo_and_duo_teams_and_blocks_selection():
+    service, _, _ = make_service()
+    room = await service.create_room(
+        "host",
+        CreateMatchRequest(
+            assignment_mode="RANDOM",
+            teams=[{"players": [{}]}, {"players": [{}, {}]}, {"players": [{}]}],
+        ),
+    )
+    assert sorted(len(team["seats"]) for team in room["teams"]) == [1, 1, 2]
+    with pytest.raises(MatchValidationError) as exc:
+        await service.join_by_invite_code("guest", room["invite_code"], team_id="team_1")
+    assert exc.value.code == "RANDOM_ASSIGNMENT_LOCKED"
+
+
+async def test_manual_join_can_choose_an_available_team_and_seat():
+    service, _, _ = make_service()
+    room = await service.create_room("alice", two_team_request(
+        teams=[
+            {"house": "VALKYRIE", "players": [{}, {}]},
+            {"house": "DRAKONIS", "players": [{}]},
+        ]
+    ))
+    joined = await service.join_by_invite_code(
+        "bob", room["invite_code"], team_id="team_1", seat_index=1
+    )
+    seat = next(s for s in joined["teams"][0]["seats"] if s["seat"] == 1)
+    assert seat["player_id"] == "bob"
+
+
 async def test_create_room_validation_errors():
     service, _, _ = make_service()
     with pytest.raises(MatchValidationError) as exc:
@@ -702,6 +762,22 @@ async def test_time_limit_termination_uses_application_clock():
     assert (await service.sweep())["time_limit_terminated"] == []
 
 
+async def test_unlimited_match_stays_active_after_120_minutes_and_reconnects():
+    service, repo, clock_box = await make_started(dice=[6])
+    match_id = (await service.list_matches("alice"))[0]["match_id"]
+    assert (await repo.get_match(match_id))["config"]["time_limit_seconds"] == 0
+
+    await service.mark_offline(match_id, "bob", now=T0 + timedelta(minutes=119))
+    clock_box["now"] = T0 + timedelta(minutes=121)
+    assert await service.sweep() == {"time_limit_terminated": [], "disconnect_skipped": []}
+    assert (await repo.get_match(match_id))["status"] == "IN_PROGRESS"
+
+    await service.mark_online(match_id, "bob")
+    clock_box["now"] = T0 + timedelta(hours=3)
+    assert await service.sweep() == {"time_limit_terminated": [], "disconnect_skipped": []}
+    assert (await repo.get_match(match_id))["status"] == "IN_PROGRESS"
+
+
 async def test_disconnect_window_auto_skip_and_reconnect_resets():
     service, repo, clock_box = await make_started(dice=[6, 2, 3, 4, 5, 1], time_limit_seconds=5400)
     match_id = (await service.list_matches("alice"))[0]["match_id"]
@@ -945,3 +1021,138 @@ async def test_reads_enforce_membership_and_audit_access():
     audit = await service.get_audit(match_id, "bob")
     assert [a["action"] for a in audit] == ["ROOM_CREATED", "MATCH_STARTED"]
     assert all(a["match_id"] == match_id for a in audit)
+
+# ---------------------------------------------------------------------------
+# Online Arena cancellation (host-only, atomic WAITING/LOBBY -> CANCELLED)
+# ---------------------------------------------------------------------------
+async def test_cancel_waiting_arena_is_host_only_atomic_and_idempotent():
+    service, repo, clock_box = make_service()
+    room = await service.create_room(
+        "alice",
+        CreateMatchRequest(
+            teams=[
+                {"house": "VALKYRIE", "players": [{"player_id": "alice", "display_name": "Alice"}]},
+                {"house": "DRAKONIS", "players": [{}]},
+            ]
+        ),
+    )
+    match_id = room["match_id"]
+    await service.join_by_invite_code("bob", room["invite_code"], display_name="Bob")
+
+    notifications = []
+
+    async def listener(mid, doc, events, cause):
+        stored = await repo.get_match(mid)
+        notifications.append((mid, doc["status"], stored["status"], cause, events))
+
+    service.add_listener(listener)
+
+    # Non-host participants cannot cancel and the arena stays in the lobby.
+    with pytest.raises(MatchForbiddenError) as exc:
+        await service.cancel_match("bob", match_id)
+    assert exc.value.code == "HOST_ONLY"
+    with pytest.raises(MatchForbiddenError):
+        await service.cancel_match("mallory", match_id)
+    assert (await repo.get_match(match_id))["status"] == "LOBBY"
+    assert notifications == []
+
+    # Host cancels: metadata is persisted, audited and broadcast after commit.
+    clock_box["now"] += timedelta(seconds=30)
+    cancelled = await service.cancel_match(
+        "alice", match_id, reason="  Not enough players  "
+    )
+    assert cancelled["status"] == "CANCELLED"
+    assert cancelled["cancelled_by"] == "alice"
+    assert cancelled["cancelled_at"] == clock_box["now"].isoformat()
+    assert cancelled["cancellation_reason"] == "Not enough players"
+    assert cancelled["updated_at"] == clock_box["now"].isoformat()
+    assert cancelled["viewer_player_id"] == "alice"
+    assert notifications == [
+        (match_id, "CANCELLED", "CANCELLED", "arena_cancelled", [])
+    ]
+    stored = await repo.get_match(match_id)
+    assert stored["status"] == "CANCELLED"
+    assert stored["revision"] == 2  # create -> join -> cancel
+
+    # Duplicate host cancellation is idempotent and preserves original metadata.
+    clock_box["now"] += timedelta(seconds=60)
+    again = await service.cancel_match("alice", match_id, reason="different reason")
+    assert again["status"] == "CANCELLED"
+    assert again["cancelled_at"] == cancelled["cancelled_at"]
+    assert again["cancellation_reason"] == "Not enough players"
+    after_duplicate = await repo.get_match(match_id)
+    assert after_duplicate["revision"] == stored["revision"]
+    assert len(notifications) == 1
+    audit = await service.get_audit(match_id, "bob")
+    assert [a["action"] for a in audit] == [
+        "ROOM_CREATED",
+        "PLAYER_JOINED",
+        "ARENA_CANCELLED",
+    ]
+    assert audit[-1]["actor_id"] == "alice"
+    assert audit[-1]["details"]["reason"] == "Not enough players"
+
+    # A cancelled arena rejects new joins and cannot be started.
+    with pytest.raises(MatchConflictError) as exc:
+        await service.join_by_invite_code("carol", room["invite_code"])
+    assert exc.value.code == "ROOM_NOT_IN_LOBBY"
+    assert (await repo.get_match(match_id))["player_ids"] == ["alice", "bob"]
+    with pytest.raises(MatchConflictError) as exc:
+        await service.start_match("alice", match_id)
+    assert exc.value.code == "ROOM_CLOSED"
+    assert (await repo.get_match(match_id))["status"] == "CANCELLED"
+
+    # Cancelled arenas are excluded from active recovery but kept in history.
+    assert (await service.recover_active_match("alice"))["status"] == "none"
+    assert (await service.recover_active_match("bob"))["status"] == "none"
+    assert (
+        await service.recover_active_match("alice", match_id=match_id)
+    )["status"] == "none"
+    listed = await service.list_matches("alice")
+    assert listed[0]["match_id"] == match_id
+    assert listed[0]["status"] == "CANCELLED"
+    assert listed[0]["cancellation_reason"] == "Not enough players"
+
+
+async def test_cancel_rejects_non_waiting_and_missing_arenas():
+    service, repo, _ = await make_started(dice=[6])
+    match_id = (await service.list_matches("alice"))[0]["match_id"]
+
+    with pytest.raises(MatchForbiddenError):
+        await service.cancel_match("bob", match_id)
+    with pytest.raises(MatchConflictError) as exc:
+        await service.cancel_match("alice", match_id)
+    assert exc.value.code == "MATCH_NOT_CANCELLABLE"
+    assert (await repo.get_match(match_id))["status"] == "IN_PROGRESS"
+    with pytest.raises(MatchNotFoundError):
+        await service.cancel_match("alice", "m_missing")
+
+    repo.matches[match_id]["status"] = "COMPLETED"
+    with pytest.raises(MatchConflictError) as exc:
+        await service.cancel_match("alice", match_id)
+    assert exc.value.code == "MATCH_NOT_CANCELLABLE"
+    assert (await repo.get_match(match_id))["status"] == "COMPLETED"
+
+
+async def test_cancel_is_atomic_under_concurrency_and_repository_guard():
+    service, repo, _ = make_service()
+    room = await service.create_room("alice", two_team_request())
+    match_id = room["match_id"]
+
+    results = await asyncio.gather(
+        *(service.cancel_match("alice", match_id) for _ in range(3))
+    )
+    assert all(result["status"] == "CANCELLED" for result in results)
+    audits = [
+        entry
+        for entry in await repo.list_audit(match_id)
+        if entry["action"] == "ARENA_CANCELLED"
+    ]
+    assert len(audits) == 1
+
+    # The conditional repository update refuses wrong hosts and non-lobby docs.
+    other = await service.create_room("alice", two_team_request())
+    other_id = other["match_id"]
+    assert await repo.cancel_match(other_id, "mallory", {"status": "CANCELLED"}) is False
+    assert (await repo.get_match(other_id))["status"] == "LOBBY"
+    assert await repo.cancel_match(match_id, "alice", {"status": "CANCELLED"}) is False

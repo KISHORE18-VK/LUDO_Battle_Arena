@@ -79,8 +79,8 @@ def validate_state(state: GameState, board: BoardConfiguration = DEFAULT_BOARD) 
         not in (LEGACY_DICE_RNG_VERSION, CURRENT_DICE_RNG_VERSION)
     ):
         _fail(f"unsupported dice RNG version {cfg.dice_rng_version!r}")
-    if not isinstance(cfg.time_limit_seconds, int) or cfg.time_limit_seconds <= 0:
-        _fail("config.time_limit_seconds must be positive")
+    if not isinstance(cfg.time_limit_seconds, int) or cfg.time_limit_seconds < 0:
+        _fail("config.time_limit_seconds must be non-negative")
     if not isinstance(cfg.reconnect_window_seconds, int) or cfg.reconnect_window_seconds <= 0:
         _fail("config.reconnect_window_seconds must be positive")
     if not isinstance(cfg.friendly_fire, bool):

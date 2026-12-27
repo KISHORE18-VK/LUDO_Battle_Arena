@@ -53,7 +53,7 @@ def new_match(
     friendly_fire: bool = False,
     houses: Sequence[int] | None = None,
     match_id: str = "test-match",
-    time_limit_seconds: int = 5400,
+    time_limit_seconds: int = 0,
     reconnect_window_seconds: int = 60,
     dice: Iterable[int] | None = None,
 ) -> tuple[ArenaEngine, GameState, ScriptedDice | None]:

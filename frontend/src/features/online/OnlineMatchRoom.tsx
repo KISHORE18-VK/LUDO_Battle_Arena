@@ -1,5 +1,6 @@
 /* Live match room for private lobbies and in-progress/completed battles. */
 
+import { useEffect } from "react";
 import type { ActionRequestFields } from "@/services/api";
 import type { LegalMove, MatchView, Session } from "@/types";
 import GameScreen from "@/features/game/GameScreen";
@@ -12,6 +13,14 @@ export interface OnlineMatchRoomProps {
   initialMatch?: MatchView | null;
   onLeave: () => void;
   onSessionExpired: () => void;
+  onCancelled?: (notice: string) => void;
+}
+
+export function cancellationNotice(cancellationReason?: string | null): string {
+  const reason = cancellationReason?.trim();
+  return reason
+    ? `Online Arena cancelled by the host: ${reason}. You are back in the Online Arena lobby.`
+    : "Online Arena cancelled by the host. You are back in the Online Arena lobby.";
 }
 
 export default function OnlineMatchRoom({
@@ -20,6 +29,7 @@ export default function OnlineMatchRoom({
   initialMatch = null,
   onLeave,
   onSessionExpired,
+  onCancelled,
 }: OnlineMatchRoomProps) {
   const channel = useMatchChannel({
     matchId,
@@ -27,7 +37,14 @@ export default function OnlineMatchRoom({
     initialMatch,
     onSessionExpired,
   });
-  const { match, events, connection, loading, submitting, error, notice, dismissError, sendAction, startMatch, resync, refresh } = channel;
+  const { match, events, connection, loading, submitting, error, notice, dismissError, sendAction, startMatch, cancelMatch, resync, refresh } = channel;
+
+  const matchStatus = match?.status;
+  const cancellationReason = match?.cancellation_reason ?? null;
+  useEffect(() => {
+    if (matchStatus !== "CANCELLED" || !onCancelled) return;
+    onCancelled(cancellationNotice(cancellationReason));
+  }, [matchStatus, cancellationReason, onCancelled]);
 
   if (!match && loading) {
     return (
@@ -60,6 +77,24 @@ export default function OnlineMatchRoom({
     );
   }
 
+  if (match.status === "CANCELLED") {
+    return (
+      <div className="screen" data-testid="match-cancelled">
+        <div className="panel empty-panel">
+          <h2>Online Arena cancelled</h2>
+          <p className="muted">
+            {match.cancellation_reason
+              ? `Reason: ${match.cancellation_reason}`
+              : "The host cancelled this waiting arena."}
+          </p>
+          <button type="button" className="btn btn--primary" onClick={onLeave}>
+            Back to Online Arena lobby
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (match.status === "LOBBY") {
     return (
       <LobbyView
@@ -71,6 +106,7 @@ export default function OnlineMatchRoom({
         notice={notice}
         onDismissError={dismissError}
         onStart={() => void startMatch()}
+        onCancel={(reason) => cancelMatch(reason)}
         onLeave={onLeave}
       />
     );

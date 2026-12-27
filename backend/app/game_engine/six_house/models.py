@@ -170,7 +170,7 @@ class MatchConfiguration:
     match_id: str
     seed: int
     friendly_fire: bool = False
-    time_limit_seconds: int = 5400
+    time_limit_seconds: int = 0
     reconnect_window_seconds: int = 60
     board_version: str = BOARD_VERSION
     # Missing values in pre-versioned persisted documents are legacy v1.

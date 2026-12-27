@@ -11,7 +11,7 @@ Collections (created additively; existing auth/player collections untouched):
 ``match_events``       append-only domain event stream (one doc per event)
 ``match_actions``      idempotency records keyed by (match_id, client_action_id)
 ``matchmaking_queue``  public matchmaking waiting/matching entries
-``audit_logs``         lifecycle/audit trail (admin termination, time limit, ...)
+``audit_logs``         lifecycle/audit trail (admin termination, optional time limit, ...)
 """
 
 from __future__ import annotations
@@ -65,6 +65,7 @@ class MatchRepository(Protocol):
     async def get_match(self, match_id: str) -> Optional[dict[str, Any]]: ...
     async def get_match_by_invite_code(self, invite_code: str) -> Optional[dict[str, Any]]: ...
     async def update_match(self, match_id: str, expected_revision: int, set_fields: dict[str, Any]) -> bool: ...
+    async def cancel_match(self, match_id: str, host_player_id: str, set_fields: dict[str, Any]) -> bool: ...
     async def list_matches_for_player(self, player_id: str, limit: int = 50) -> list[dict[str, Any]]: ...
     async def find_active_match_for_player(self, player_id: str) -> Optional[dict[str, Any]]: ...
     async def list_active_matches(self) -> list[dict[str, Any]]: ...
@@ -151,6 +152,20 @@ class MongoMatchRepository:
         payload = _mongo_safe(copy.deepcopy(set_fields))
         result = await self._db[MATCHES].update_one(
             {"match_id": match_id, "revision": expected_revision},
+            {"$set": payload, "$inc": {"revision": 1}},
+        )
+        return bool(result.modified_count == 1)
+
+    async def cancel_match(self, match_id: str, host_player_id: str, set_fields: dict[str, Any]) -> bool:
+        """Atomically transition a WAITING (LOBBY) arena to CANCELLED.
+
+        The conditional update only succeeds while the arena is still waiting
+        and the requesting player is its host, so a concurrent join or start
+        can never be overwritten and a cancelled arena can never be revived.
+        """
+        payload = _mongo_safe(copy.deepcopy(set_fields))
+        result = await self._db[MATCHES].update_one(
+            {"match_id": match_id, "status": "LOBBY", "host_player_id": host_player_id},
             {"$set": payload, "$inc": {"revision": 1}},
         )
         return bool(result.modified_count == 1)
@@ -321,6 +336,20 @@ class InMemoryMatchRepository:
         updated = copy.deepcopy(doc)
         updated.update(copy.deepcopy(set_fields))
         updated["revision"] = expected_revision + 1
+        self.matches[match_id] = updated
+        return True
+
+    async def cancel_match(self, match_id: str, host_player_id: str, set_fields: dict[str, Any]) -> bool:
+        doc = self.matches.get(match_id)
+        if (
+            doc is None
+            or doc.get("status") != "LOBBY"
+            or doc.get("host_player_id") != host_player_id
+        ):
+            return False
+        updated = copy.deepcopy(doc)
+        updated.update(copy.deepcopy(set_fields))
+        updated["revision"] = int(doc.get("revision", 0)) + 1
         self.matches[match_id] = updated
         return True
 

@@ -156,7 +156,8 @@ export interface PresenceEntry {
   reconnect_deadline: string | null;
 }
 
-export type MatchStatus = "LOBBY" | "IN_PROGRESS" | "COMPLETED";
+export type MatchStatus = "LOBBY" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+export type CancellationReason = string | null;
 
 export interface MatchView {
   match_id: string;
@@ -167,11 +168,13 @@ export interface MatchView {
   host_player_id: string | null;
   friendly_fire: boolean;
   time_limit_seconds: number;
+  assignment_mode?: "MANUAL" | "RANDOM" | string;
   reconnect_window_seconds: number;
   board_version: string;
   config: {
     friendly_fire?: boolean;
     time_limit_seconds?: number;
+    assignment_mode?: "MANUAL" | "RANDOM" | string;
     reconnect_window_seconds?: number;
     board_version?: string;
   };
@@ -182,6 +185,9 @@ export interface MatchView {
   state_version: number;
   last_event_seq: number;
   termination_reason: string | null;
+  cancelled_by?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: CancellationReason;
   teams: TeamView[];
   players: PlayerSeat[];
   state: PublicState | null;
@@ -251,6 +257,18 @@ export interface PresencePayload {
   reconnect_window_seconds: number;
 }
 
+export interface ArenaCancelledPayload {
+  match_id: string;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  reason: string | null;
+  cancellation_reason?: string | null;
+  state_version: number;
+  last_event_seq: number;
+  match?: MatchView;
+  server_time?: string;
+}
+
 export interface ErrorPayload {
   code: string;
   message: string;
@@ -260,6 +278,7 @@ export interface ErrorPayload {
 export type ServerMessageType =
   | "sync"
   | "state_sync"
+  | "arena_cancelled"
   | "ack"
   | "error"
   | "presence"
@@ -306,7 +325,7 @@ export interface Session {
 
 export interface TeamSpecInput {
   name?: string;
-  house: HouseId | string;
+  house?: HouseId | string;
   players: Array<{ player_id?: string; display_name?: string }>;
 }
 
@@ -314,6 +333,7 @@ export interface CreateMatchInput {
   name?: string;
   friendly_fire: boolean;
   time_limit_seconds: number;
+  assignment_mode?: "MANUAL" | "RANDOM";
   host_display_name?: string;
   teams: TeamSpecInput[];
 }
@@ -325,6 +345,7 @@ export interface InvitePreview {
   status: string;
   friendly_fire: boolean;
   time_limit_seconds: number;
+  assignment_mode?: "MANUAL" | "RANDOM" | string;
   teams: Array<Pick<TeamView, "id" | "house_id" | "house_name" | "house_index" | "colour" | "colour_hex" | "seats">>;
   open_seats: number;
   total_seats: number;

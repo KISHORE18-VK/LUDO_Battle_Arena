@@ -273,6 +273,34 @@ describe("MatchSocket actions and server frames", () => {
     expect(onError).toHaveBeenCalledTimes(2);
   });
 
+  it("dispatches arena_cancelled notifications, advances the cursor and tolerates duplicates", () => {
+    const onArenaCancelled = vi.fn();
+    const { socket } = makeSocket({ onArenaCancelled });
+    socket.connect();
+    const fake = FakeSocket.instances[0];
+    fake.open();
+    const payload = {
+      match_id: "m1",
+      cancelled_by: "p1",
+      cancelled_at: "2026-12-25T12:05:00.000Z",
+      reason: "Not enough players",
+      cancellation_reason: "Not enough players",
+      state_version: 1,
+      last_event_seq: 5,
+    };
+    fake.emit({ type: "arena_cancelled", payload });
+    expect(onArenaCancelled).toHaveBeenCalledWith(payload);
+    expect(socket.getLastSeq()).toBe(5);
+    expect(fake.messages().filter((message) => message.type === "resync")).toHaveLength(0);
+
+    // Replayed/duplicate events are safe and never trigger a resync storm.
+    fake.emit({ type: "arena_cancelled", payload: { ...payload, last_event_seq: 3 } });
+    expect(onArenaCancelled).toHaveBeenCalledTimes(2);
+    expect(onArenaCancelled).toHaveBeenLastCalledWith({ ...payload, last_event_seq: 3 });
+    expect(socket.getLastSeq()).toBe(5);
+    expect(fake.messages().filter((message) => message.type === "resync")).toHaveLength(0);
+  });
+
   it("advances the resume cursor from an ack's authoritative events", () => {
     const onAck = vi.fn();
     const { socket } = makeSocket({ onAck });

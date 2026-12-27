@@ -21,10 +21,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from inspect import isawaitable
 
 from app.core.security import decode_access_token
-from app.modules.authentication.repository import get_player_repository
 from app.modules.authentication.service import AuthService
+from app.infrastructure.database.client import mongodb_client
 from app.modules.authentication.schemas import (
     PlayerRegister,
     PlayerLogin,
@@ -87,8 +88,21 @@ def rate_limit(identifier: str) -> None:
 # ------------------------------------------------------------------
 # dependencies
 # ------------------------------------------------------------------
-def get_auth_service() -> AuthService:
-    return AuthService()
+async def get_auth_service():
+    if mongodb_client.is_connected and mongodb_client.database is not None:
+        service = AuthService.persistent(mongodb_client.database)
+        await service._players.ensure_indexes()
+        await mongodb_client.database["refresh_tokens"].create_index("token", unique=True)
+        return service
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Database not connected; authentication data cannot be saved",
+    )
+
+
+async def _call(service, method: str, *args):
+    result = getattr(service, method)(*args)
+    return await result if isawaitable(result) else result
 
 
 def get_current_player(
@@ -125,59 +139,59 @@ def get_current_player(
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def register(
+async def register(
     data: PlayerRegister,
     request: Request,
     service: AuthService = Depends(get_auth_service),
 ) -> TokenResponse:
     """Register a new player."""
     rate_limit(f"register:{client_identifier(request)}")
-    return service.register(data)
+    return await _call(service, "register", data)
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(
+async def login(
     data: PlayerLogin,
     request: Request,
     service: AuthService = Depends(get_auth_service),
 ) -> TokenResponse:
     """Authenticate a player and return access + refresh tokens."""
     rate_limit(f"login:{client_identifier(request)}")
-    return service.login(data)
+    return await _call(service, "login", data)
 
 
 @router.post("/refresh", response_model=TokenResponse)
-def refresh(
+async def refresh(
     data: TokenRefresh,
     service: AuthService = Depends(get_auth_service),
 ) -> TokenResponse:
     """Refresh an access token using a valid refresh token."""
-    return service.refresh(data.refresh_token)
+    return await _call(service, "refresh", data.refresh_token)
 
 
 @router.post("/logout", response_model=MessageResponse)
-def logout(
+async def logout(
     data: TokenRefresh,
     service: AuthService = Depends(get_auth_service),
 ) -> MessageResponse:
     """Revoke a refresh token (logout)."""
-    return service.logout(data.refresh_token)
+    return await _call(service, "logout", data.refresh_token)
 
 
 @router.get("/me", response_model=PlayerProfile)
-def get_my_profile(
+async def get_my_profile(
     player_id: str = Depends(get_current_player),
     service: AuthService = Depends(get_auth_service),
 ) -> PlayerProfile:
     """Return the current player's profile."""
-    return service.get_profile(player_id)
+    return await _call(service, "get_profile", player_id)
 
 
 @router.put("/me", response_model=PlayerProfile)
-def update_my_profile(
+async def update_my_profile(
     data: PlayerProfileUpdate,
     player_id: str = Depends(get_current_player),
     service: AuthService = Depends(get_auth_service),
 ) -> PlayerProfile:
     """Update the current player's public profile."""
-    return service.update_profile(player_id, data)
+    return await _call(service, "update_profile", player_id, data)

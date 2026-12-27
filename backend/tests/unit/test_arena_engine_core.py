@@ -190,8 +190,10 @@ def test_invalid_team_player_configuration_rejected():
     with pytest.raises(InvalidActionError):
         engine.create_match(match_id="x", seed=1, teams=[base_team("a", 0, ["p1", "p1"]), base_team("b", 1, ["p2"])])
     # Invalid scalar configuration
+    unlimited = engine.create_match(match_id="x", seed=1, teams=ok2)
+    assert unlimited.state.config.time_limit_seconds == 0
     with pytest.raises(InvalidActionError):
-        engine.create_match(match_id="x", seed=1, teams=ok2, time_limit_seconds=0)
+        engine.create_match(match_id="x", seed=1, teams=ok2, time_limit_seconds=-1)
     with pytest.raises(InvalidActionError):
         engine.create_match(match_id="x", seed=1, teams=ok2, reconnect_window_seconds=0)
     with pytest.raises(InvalidActionError):
@@ -360,6 +362,55 @@ def test_base_exit_stacks_on_team_occupied_start():
 # ---------------------------------------------------------------------------
 # main-track movement, gateway, lanes, finish
 # ---------------------------------------------------------------------------
+@pytest.mark.parametrize("house_index", range(6))
+def test_single_route_enters_the_correct_home_lane_for_every_house(house_index):
+    engine, state, _ = new_match(
+        (1, 1), houses=[house_index, (house_index + 1) % 6], dice=[1]
+    )
+    state = place_tokens(
+        state,
+        "t1",
+        [on_track(BOARD.home_entry_progress), base(), base(), base()],
+    )
+    state = set_turn(state, "t1")
+    rolled = engine.roll_dice(state, "p1")
+    options = [move for move in rolled.legal_moves if move.token_index == 0]
+    assert [move.route for move in options] == [MoveRoute.ENTER_LANE]
+    assert options[0].to_lane_index == 0
+    assert options[0].to_progress == BOARD.lane_progress_offset
+    assert BOARD.main_cell(house_index, BOARD.home_entry_progress) == BOARD.house(house_index).home_entry_cell
+
+    moved = engine.move_token(rolled.state, "p1", 0, MoveRoute.ENTER_LANE)
+    token = _token(moved.state, "t1", 0)
+    assert token.state == TokenState.HOME_LANE
+    assert token.progress == BOARD.lane_progress_offset
+
+
+def test_exact_finish_roll_is_legal_but_oversized_home_lane_roll_is_rejected():
+    engine, state, _ = new_match((1, 1), dice=[6])
+    state = place_tokens(
+        state,
+        "t1",
+        [(TokenState.MAIN_TRACK, BOARD.home_entry_progress), base(), base(), base()],
+    )
+    state = set_turn(state, "t1")
+    rolled = engine.roll_dice(state, "p1")
+    entry = next(move for move in rolled.legal_moves if move.token_index == 0)
+    assert entry.route == MoveRoute.ENTER_LANE
+    assert entry.finishes is True
+    assert entry.to_lane_index == BOARD.finish_lane_index
+
+    engine, state, _ = new_match((1, 1), dice=[2])
+    state = place_tokens(
+        state,
+        "t1",
+        [(TokenState.HOME_LANE, BOARD.lane_progress_offset + 4), finished(), finished(), finished()],
+    )
+    state = set_turn(state, "t1")
+    rolled = engine.roll_dice(state, "p1")
+    assert not any(move.token_index == 0 for move in rolled.legal_moves)
+
+
 def test_token_landing_on_gateway_does_not_auto_enter_lane():
     engine, state, _ = new_match((1, 1), dice=[1])
     state = place_tokens(state, "t1", [on_track(58), base(), base(), base()])

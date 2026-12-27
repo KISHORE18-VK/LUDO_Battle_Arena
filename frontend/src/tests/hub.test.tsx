@@ -193,7 +193,7 @@ describe("OnlineHub quick match", () => {
     expect(screen.getByTestId("quick-team-count-3")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.change(screen.getByLabelText("Match time limit"), { target: { value: "60" } });
+    expect(screen.getByText("Unlimited")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("find-match"));
 
     await waitFor(() => expect(screen.getByTestId("queue-waiting")).toBeInTheDocument());
@@ -204,7 +204,7 @@ describe("OnlineHub quick match", () => {
       body: {
         team_count: 3,
         friendly_fire: true,
-        time_limit_seconds: 3600,
+        time_limit_seconds: 0,
         display_name: "Astra",
       },
     });
@@ -474,7 +474,7 @@ describe("OnlineHub create private room", () => {
     expect(within(seats2).getByRole("button", { name: "2" })).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.change(screen.getByLabelText("Match time limit"), { target: { value: "60" } });
+    expect(screen.getAllByText("Unlimited").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByTestId("create-room"));
 
     await waitFor(() => expect(onOpenMatch).toHaveBeenCalledWith(views.lobby_host));
@@ -483,7 +483,8 @@ describe("OnlineHub create private room", () => {
     expect(create.body).toEqual({
       name: "Friday Night Arena",
       friendly_fire: true,
-      time_limit_seconds: 3600,
+      time_limit_seconds: 0,
+      assignment_mode: "MANUAL",
       host_display_name: "Astra",
       teams: [
         { house: "VALKYRIE", players: [{}] },
@@ -592,7 +593,7 @@ describe("OnlineHub join with code", () => {
 
     const preview = screen.getByTestId("invite-preview");
     expect(preview).toHaveTextContent("Friday Night Arena");
-    expect(preview).toHaveTextContent("Gathering heroes · 90 min limit");
+    expect(preview).toHaveTextContent("Gathering heroes · 90 min");
     expect(preview).toHaveTextContent("1 open of 6 seats");
     const teams = preview.querySelectorAll(".preview-teams li");
     expect(teams).toHaveLength(3);
@@ -601,6 +602,12 @@ describe("OnlineHub join with code", () => {
     expect(teams[1]).toHaveTextContent("Drakonis");
     expect(teams[2]).toHaveTextContent("Northwolf");
     expect(teams[2]).toHaveTextContent("1/2 seated");
+    fireEvent.change(within(panel).getByLabelText("Choose a team / house"), {
+      target: { value: "team_3" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Choose an open seat"), {
+      target: { value: "1" },
+    });
 
     fireEvent.change(within(panel).getByLabelText("Display name in this battle"), {
       target: { value: "JoinHero" },
@@ -609,7 +616,12 @@ describe("OnlineHub join with code", () => {
     await waitFor(() => expect(onOpenMatch).toHaveBeenCalledWith(views.lobby_joined));
     const join = calls.find((call) => call.method === "POST" && call.path === "/api/v1/matches/join")!;
     expect(join.headers.Authorization).toBe(`Bearer ${SESSION.token}`);
-    expect(join.body).toEqual({ invite_code: "M3RKQR89", display_name: "JoinHero" });
+    expect(join.body).toEqual({
+      invite_code: "M3RKQR89",
+      team_id: "team_3",
+      seat: 1,
+      display_name: "JoinHero",
+    });
   });
 
   it("requires a code to join and displays lookup and join errors", async () => {
@@ -686,5 +698,31 @@ describe("OnlineHub join with code", () => {
     // The lookup error remains until the next request; only preview is cleared.
     expect(screen.getByTestId("join-error")).toBeInTheDocument();
     expect(screen.queryByTestId("invite-preview")).not.toBeInTheDocument();
+  });
+
+  it("creates a room with server-side random house and seat assignment", async () => {
+    const { calls } = installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches") {
+        return { body: { matches: [] } };
+      }
+      if (call.method === "POST" && call.path === "/api/v1/matches") {
+        return { body: views.lobby_host };
+      }
+      return undefined;
+    });
+    const onOpenMatch = vi.fn();
+    renderHub({ onOpenMatch });
+    fireEvent.click(screen.getByTestId("hub-tab-create"));
+    fireEvent.click(screen.getByRole("button", { name: "Random assignment" }));
+    fireEvent.click(screen.getByTestId("create-room"));
+
+    await waitFor(() => expect(onOpenMatch).toHaveBeenCalledWith(views.lobby_host));
+    const create = calls.find((call) => call.method === "POST" && call.path === "/api/v1/matches")!;
+    expect(create.body).toMatchObject({
+      assignment_mode: "RANDOM",
+      time_limit_seconds: 0,
+      teams: [{ players: [{}] }, { players: [{}] }],
+    });
+    expect(create.body).not.toHaveProperty("teams.0.house");
   });
 });

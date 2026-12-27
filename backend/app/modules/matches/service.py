@@ -3,7 +3,7 @@
 Orchestrates the pure domain engine (:mod:`app.game_engine.six_house`) with
 persistence, authentication identity, idempotent/versioned actions, private
 invite rooms, public matchmaking (H-1 balanced houses), auditing and the
-application-clock sweeper (time limit + 60 s reconnect window).
+application-clock sweeper (optional time limit + 60 s reconnect window).
 
 The engine contains no timers or I/O; this service owns all time and storage.
 """
@@ -34,10 +34,10 @@ from app.game_engine.six_house import (
     TeamSpec,
     TurnPhase,
     UnauthorizedActionError,
-    balanced_house_ids,
     state_from_dict,
     state_to_dict,
     state_to_public_dict,
+    balanced_house_ids,
 )
 from app.game_engine.six_house.events import DomainEvent
 
@@ -101,6 +101,7 @@ class MatchService:
         self.engine = engine or ArenaEngine(board=board, dice=ProductionDiceSource())
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._seed_factory = seed_factory or (lambda: secrets.randbits(63))
+        self._assignment_rng = secrets.SystemRandom()
         self._locks: dict[str, asyncio.Lock] = {}
         self._lobby_locks: dict[str, asyncio.Lock] = {}
         self._queue_lock = asyncio.Lock()
@@ -356,12 +357,14 @@ class MatchService:
             "invite_code": doc.get("invite_code"),
             "host_player_id": doc.get("host_player_id"),
             "friendly_fire": bool(config.get("friendly_fire", False)),
-            "time_limit_seconds": int(config.get("time_limit_seconds", 5400)),
+            "time_limit_seconds": int(config.get("time_limit_seconds", 0)),
+            "assignment_mode": config.get("assignment_mode", "MANUAL" if doc.get("mode") == "private" else None),
             "reconnect_window_seconds": int(config.get("reconnect_window_seconds", 60)),
             "board_version": config.get("board_version", self.board.version),
             "config": {
                 "friendly_fire": bool(config.get("friendly_fire", False)),
-                "time_limit_seconds": int(config.get("time_limit_seconds", 5400)),
+                "time_limit_seconds": int(config.get("time_limit_seconds", 0)),
+                "assignment_mode": config.get("assignment_mode", "MANUAL" if doc.get("mode") == "private" else None),
                 "reconnect_window_seconds": int(config.get("reconnect_window_seconds", 60)),
                 "board_version": config.get("board_version", self.board.version),
             },
@@ -372,6 +375,9 @@ class MatchService:
             "state_version": int(doc.get("state_version", 0)),
             "last_event_seq": int(doc.get("last_event_seq", 0)),
             "termination_reason": doc.get("termination_reason"),
+            "cancelled_by": doc.get("cancelled_by"),
+            "cancelled_at": _iso(doc.get("cancelled_at")),
+            "cancellation_reason": doc.get("cancellation_reason"),
             "teams": teams,
             "players": players,
             "state": public_state,
@@ -392,7 +398,8 @@ class MatchService:
             "mode": doc.get("mode", "private"),
             "status": doc.get("status"),
             "friendly_fire": bool(config.get("friendly_fire", False)),
-            "time_limit_seconds": int(config.get("time_limit_seconds", 5400)),
+            "time_limit_seconds": int(config.get("time_limit_seconds", 0)),
+            "assignment_mode": config.get("assignment_mode", "MANUAL"),
             "teams": [
                 {
                     key: team[key]
@@ -423,12 +430,20 @@ class MatchService:
         teams_docs: list[dict[str, Any]] = []
         used_houses: set[int] = set()
         seen_players: set[str] = set()
+        random_houses = (
+            self._assignment_rng.sample(range(self.board.house_count), len(request.teams))
+            if request.assignment_mode == "RANDOM"
+            else []
+        )
 
         for idx, team_in in enumerate(request.teams, start=1):
-            try:
-                house_index = self.board.house_index(team_in.house)
-            except BoardConfigurationError as exc:
-                raise MatchValidationError(str(exc), code="UNKNOWN_HOUSE") from exc
+            if request.assignment_mode == "RANDOM":
+                house_index = random_houses[idx - 1]
+            else:
+                try:
+                    house_index = self.board.house_index(team_in.house)
+                except BoardConfigurationError as exc:
+                    raise MatchValidationError(str(exc), code="UNKNOWN_HOUSE") from exc
             if house_index in used_houses:
                 raise MatchValidationError(
                     "Active teams must occupy distinct houses", code="DUPLICATE_HOUSE"
@@ -437,7 +452,10 @@ class MatchService:
             if not 1 <= len(team_in.players) <= 2:
                 raise MatchValidationError("Each team must have 1 or 2 seats", code="INVALID_SEATS")
             seats: list[dict[str, Any]] = []
-            for seat_idx, seat in enumerate(team_in.players):
+            seat_specs = list(team_in.players)
+            if request.assignment_mode == "RANDOM":
+                self._assignment_rng.shuffle(seat_specs)
+            for seat_idx, seat in enumerate(seat_specs):
                 pid = seat.player_id.strip() if isinstance(seat.player_id, str) else None
                 pid = pid or None
                 if pid is not None:
@@ -462,16 +480,29 @@ class MatchService:
 
         # Auto-seat the host in the first open seat when not explicitly listed.
         if host_player_id not in seen_players:
-            seated = False
-            for team in teams_docs:
-                for seat in team["seats"]:
-                    if seat["player_id"] is None:
-                        seat["player_id"] = host_player_id
-                        seat["display_name"] = (request.host_display_name or "").strip() or None
-                        seated = True
+            open_seats = [
+                (team, seat)
+                for team in teams_docs
+                for seat in team["seats"]
+                if seat["player_id"] is None
+            ]
+            if request.assignment_mode == "RANDOM" and open_seats:
+                _, host_seat = self._assignment_rng.choice(open_seats)
+                host_seat["player_id"] = host_player_id
+                host_seat["display_name"] = (request.host_display_name or "").strip() or None
+                seated = True
+            else:
+                seated = False
+                # Manual mode keeps the established first-open-seat behavior.
+                for team in teams_docs:
+                    for seat in team["seats"]:
+                        if seat["player_id"] is None:
+                            seat["player_id"] = host_player_id
+                            seat["display_name"] = (request.host_display_name or "").strip() or None
+                            seated = True
+                            break
+                    if seated:
                         break
-                if seated:
-                    break
             if not seated:
                 raise MatchValidationError(
                     "Host must occupy a seat or leave one open", code="HOST_NOT_SEATED"
@@ -508,6 +539,7 @@ class MatchService:
                 "seed": self._seed_factory(),
                 "friendly_fire": bool(request.friendly_fire),
                 "time_limit_seconds": int(request.time_limit_seconds),
+                "assignment_mode": request.assignment_mode,
                 "reconnect_window_seconds": 60,
                 "board_version": self.board.version,
             },
@@ -548,6 +580,7 @@ class MatchService:
         invite_code: str,
         *,
         team_id: Optional[str] = None,
+        seat_index: Optional[int] = None,
         display_name: Optional[str] = None,
     ) -> dict[str, Any]:
         found = await self.repo.get_match_by_invite_code(invite_code.strip().upper())
@@ -585,12 +618,34 @@ class MatchService:
                 )
             teams = copy.deepcopy(doc["teams"])
             target: Optional[dict[str, Any]] = None
-            if team_id:
+            if doc.get("config", {}).get("assignment_mode", "MANUAL") == "RANDOM":
+                if team_id is not None or seat_index is not None:
+                    raise MatchValidationError(
+                        "Team selection is disabled for random assignment",
+                        code="RANDOM_ASSIGNMENT_LOCKED",
+                    )
+                open_seats = [
+                    (team, seat)
+                    for team in teams
+                    for seat in team["seats"]
+                    if seat.get("player_id") is None
+                ]
+                if not open_seats:
+                    raise MatchConflictError("Room is full", code="ROOM_FULL")
+                target, seat = self._assignment_rng.choice(open_seats)
+            elif team_id:
                 target = next((t for t in teams if t["id"] == team_id), None)
                 if target is None:
                     raise MatchValidationError(f"Unknown team: {team_id}", code="UNKNOWN_TEAM")
                 if all(seat.get("player_id") for seat in target["seats"]):
                     raise MatchConflictError("Team is full", code="TEAM_FULL")
+                if seat_index is not None and not any(
+                    seat["seat"] == seat_index and seat.get("player_id") is None
+                    for seat in target["seats"]
+                ):
+                    raise MatchConflictError("Selected seat is unavailable", code="SEAT_UNAVAILABLE")
+            elif seat_index is not None:
+                raise MatchValidationError("Choose a team before choosing a seat", code="TEAM_REQUIRED")
             else:
                 target = next(
                     (t for t in teams if any(seat.get("player_id") is None for seat in t["seats"])),
@@ -598,7 +653,12 @@ class MatchService:
                 )
                 if target is None:
                     raise MatchConflictError("Room is full", code="ROOM_FULL")
-            seat = next(s for s in target["seats"] if s.get("player_id") is None)
+            if doc.get("config", {}).get("assignment_mode", "MANUAL") != "RANDOM":
+                seat = next(
+                    s for s in target["seats"]
+                    if s.get("player_id") is None
+                    and (seat_index is None or s["seat"] == seat_index)
+                )
             seat["player_id"] = player_id
             seat["display_name"] = (display_name or "").strip() or None
             player_ids = [
@@ -694,7 +754,7 @@ class MatchService:
                     seed=int(config["seed"]),
                     teams=team_specs,
                     friendly_fire=bool(config.get("friendly_fire", False)),
-                    time_limit_seconds=int(config.get("time_limit_seconds", 5400)),
+                    time_limit_seconds=int(config.get("time_limit_seconds", 0)),
                     reconnect_window_seconds=int(config.get("reconnect_window_seconds", 60)),
                 )
             except ArenaEngineError as exc:
@@ -733,6 +793,85 @@ class MatchService:
                 [event.to_dict() for event in result.events],
                 "match_started",
             )
+            return self._view(new_doc, actor_player_id)
+
+    async def cancel_match(
+        self,
+        actor_player_id: str,
+        match_id: str,
+        *,
+        reason: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Cancel a waiting (LOBBY) arena. Host-only and atomic.
+
+        Only the host may cancel, and only while the arena is still waiting.
+        A repeat cancellation by the host is idempotent and returns the
+        originally stored cancellation metadata without overwriting it.
+        """
+        async with self._lock_for(match_id):
+            doc = await self.repo.get_match(match_id)
+            if doc is None:
+                raise MatchNotFoundError("Match not found")
+            if actor_player_id != doc.get("host_player_id"):
+                raise MatchForbiddenError(
+                    "Only the arena host may cancel it", code="HOST_ONLY"
+                )
+            status = doc.get("status")
+            if status == "CANCELLED":
+                return self._view(doc, actor_player_id)
+            if status != "LOBBY":
+                raise MatchConflictError(
+                    "Only a waiting arena can be cancelled", code="MATCH_NOT_CANCELLABLE"
+                )
+
+            now = self.now()
+            clean_reason = (reason or "").strip() or None
+            if clean_reason is not None and len(clean_reason) > 200:
+                raise MatchValidationError(
+                    "Cancellation reason must be at most 200 characters",
+                    code="REASON_TOO_LONG",
+                )
+            set_fields: dict[str, Any] = {
+                "status": "CANCELLED",
+                "cancelled_by": actor_player_id,
+                "cancelled_at": now,
+                "cancellation_reason": clean_reason,
+                "updated_at": now,
+                "last_activity_at": now,
+                # Monotonic snapshot version so late lobby broadcasts can
+                # never overwrite the terminal CANCELLED view on clients.
+                "state_version": int(doc.get("state_version", 0)) + 1,
+            }
+            updated = await self.repo.cancel_match(match_id, actor_player_id, set_fields)
+            if not updated:
+                # A concurrent transition won the race (start/join/cancel).
+                latest = await self.repo.get_match(match_id)
+                if latest is None:
+                    raise MatchNotFoundError("Match not found")
+                if actor_player_id != latest.get("host_player_id"):
+                    raise MatchForbiddenError(
+                        "Only the arena host may cancel it", code="HOST_ONLY"
+                    )
+                if latest.get("status") == "CANCELLED":
+                    return self._view(latest, actor_player_id)
+                raise MatchConflictError(
+                    "Only a waiting arena can be cancelled", code="MATCH_NOT_CANCELLABLE"
+                )
+
+            new_doc = {
+                **doc,
+                **set_fields,
+                "revision": int(doc.get("revision", 0)) + 1,
+            }
+            await self._audit(
+                match_id,
+                actor_player_id,
+                "ARENA_CANCELLED",
+                now,
+                {"reason": clean_reason},
+            )
+            # Broadcast only after the durable conditional update commits.
+            await self._notify(match_id, new_doc, [], "arena_cancelled")
             return self._view(new_doc, actor_player_id)
 
     # ------------------------------------------------------------------
@@ -887,6 +1026,7 @@ class MatchService:
         now: datetime,
     ) -> tuple[dict[str, Any], CreationResult]:
         team_count = int(anchor["team_count"])
+        # Public matchmaking keeps the established H-1 balanced house order.
         house_ids = balanced_house_ids(team_count, self.board)
         team_specs: list[TeamSpec] = []
         teams_docs: list[dict[str, Any]] = []
@@ -1391,10 +1531,11 @@ class MatchService:
         for doc in active:
             match_id = doc["match_id"]
             config = doc.get("config", {})
-            # --- 90-minute (configurable) time cap --------------------
+            # A zero limit is unlimited. Existing matches with a stored
+            # positive limit retain their explicit time cap.
             started = doc.get("started_at")
-            limit = int(config.get("time_limit_seconds", 5400))
-            if started is not None and (current - _as_utc(started)).total_seconds() >= limit:
+            limit = int(config.get("time_limit_seconds", 0))
+            if limit > 0 and started is not None and (current - _as_utc(started)).total_seconds() >= limit:
                 try:
                     await self._action(
                         match_id=match_id,

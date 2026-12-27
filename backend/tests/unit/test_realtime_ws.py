@@ -1082,3 +1082,93 @@ def test_rest_lobby_join_start_and_actions_broadcast_to_ws_clients():
                 )
                 assert events["last_event_seq"] == persisted[-1]["seq"]
         assert env.hub.connection_count() == 0
+
+
+def test_ws_arena_cancel_broadcasts_after_persist_and_resync_reports_cancelled():
+    with realtime_env(dice=[6]) as env:
+        alice_h = _auth_headers("alice")
+        bob_h = _auth_headers("bob")
+
+        created = env.client.post(
+            "/api/v1/matches",
+            json={
+                "name": "Cancel Realtime",
+                "teams": [
+                    {"house": "VALKYRIE", "players": [{"player_id": "alice", "display_name": "Alice"}]},
+                    {"house": "DRAKONIS", "players": [{}]},
+                ],
+            },
+            headers=alice_h,
+        )
+        assert created.status_code == 201, created.text
+        room = created.json()
+        match_id = room["match_id"]
+        invite_code = room["invite_code"]
+
+        with env.client.websocket_connect(_ws_url(match_id, "alice")) as alice:
+            assert alice.receive_json()["type"] == "sync"
+
+            joined = env.client.post(
+                "/api/v1/matches/join",
+                json={"invite_code": invite_code, "display_name": "Bob"},
+                headers=bob_h,
+            )
+            assert joined.status_code == 200, joined.text
+            joined_sync = alice.receive_json()
+            assert joined_sync["type"] == "state_sync"
+            assert joined_sync["payload"]["cause"] == "player_joined"
+
+            with env.client.websocket_connect(_ws_url(match_id, "bob")) as bob:
+                bob_sync = bob.receive_json()
+                assert bob_sync["type"] == "sync"
+                assert bob_sync["payload"]["match"]["status"] == "LOBBY"
+
+                cancelled = env.client.post(
+                    f"/api/v1/matches/{match_id}/cancel",
+                    json={"reason": "Insufficient players"},
+                    headers=alice_h,
+                )
+                assert cancelled.status_code == 200, cancelled.text
+                assert (
+                    env.run(env.repo.get_match, match_id)["status"] == "CANCELLED"
+                )
+
+                for sock, viewer in ((alice, "alice"), (bob, "bob")):
+                    state_sync = sock.receive_json()
+                    assert state_sync["type"] == "state_sync"
+                    assert state_sync["payload"]["cause"] == "arena_cancelled"
+                    assert state_sync["payload"]["match"]["status"] == "CANCELLED"
+                    assert state_sync["payload"]["state_version"] == 1
+                    assert state_sync["payload"]["match"]["viewer_player_id"] == viewer
+                    assert state_sync["payload"]["match"]["cancelled_by"] == "alice"
+                    assert (
+                        state_sync["payload"]["match"]["cancellation_reason"]
+                        == "Insufficient players"
+                    )
+                    assert state_sync["payload"]["events"] == []
+
+                    event = sock.receive_json()
+                    assert event["type"] == "arena_cancelled"
+                    assert event["payload"]["match_id"] == match_id
+                    assert event["payload"]["cancelled_by"] == "alice"
+                    assert event["payload"]["reason"] == "Insufficient players"
+                    assert event["payload"]["cancelled_at"] is not None
+                    assert event["payload"]["match"]["status"] == "CANCELLED"
+                    assert event["payload"]["match"]["viewer_player_id"] == viewer
+
+                # Resync after cancellation replays authoritative CANCELLED state.
+                bob.send_json(
+                    {"type": "resync", "clientMsgId": "after-cancel", "payload": {"since_seq": 0}}
+                )
+                resync = bob.receive_json()
+                assert resync["type"] == "sync"
+                assert resync["payload"]["reason"] == "resync"
+                assert resync["payload"]["match"]["status"] == "CANCELLED"
+                assert resync["payload"]["match"]["cancellation_reason"] == "Insufficient players"
+
+            # A refreshed/reconnected client gets CANCELLED from the initial sync.
+            with env.client.websocket_connect(_ws_url(match_id, "bob")) as refreshed:
+                initial = refreshed.receive_json()
+                assert initial["type"] == "sync"
+                assert initial["payload"]["match"]["status"] == "CANCELLED"
+                assert initial["payload"]["match"]["cancellation_reason"] == "Insufficient players"

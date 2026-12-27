@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { MatchView } from "@/types";
 import type { ConnectionStatus } from "@/services/realtime";
 import { houseById, formatMinutes, statusLabel } from "@/game/format";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 export interface LobbyViewProps {
   match: MatchView;
@@ -14,6 +15,7 @@ export interface LobbyViewProps {
   notice?: string | null;
   onStart: () => void;
   onLeave: () => void;
+  onCancel?: (reason?: string) => Promise<boolean> | boolean | void;
   onDismissError?: () => void;
 }
 
@@ -34,9 +36,13 @@ export default function LobbyView({
   notice,
   onStart,
   onLeave,
+  onCancel,
   onDismissError,
 }: LobbyViewProps) {
   const [copied, setCopied] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const isHost = match.host_player_id === viewerPlayerId;
   const populatedTeams = match.teams.filter((team) =>
     (team.seats ?? []).some((seat) => seat.filled),
@@ -47,6 +53,32 @@ export default function LobbyView({
   );
   const totalSeats = match.teams.reduce((total, team) => total + (team.seats ?? []).length, 0);
   const canStart = isHost && populatedTeams.length >= 2 && !submitting;
+  const canCancel = isHost && match.status === "LOBBY" && Boolean(onCancel);
+
+  const openCancelDialog = () => {
+    if (submitting || confirmBusy) return;
+    setCancelReason("");
+    setCancelOpen(true);
+  };
+
+  const closeCancelDialog = () => {
+    if (confirmBusy || submitting) return;
+    setCancelOpen(false);
+  };
+
+  const confirmCancel = async () => {
+    if (!onCancel || confirmBusy || submitting) return;
+    setConfirmBusy(true);
+    try {
+      const trimmed = cancelReason.trim();
+      const result = await onCancel(trimmed || undefined);
+      if (result === false) setCancelOpen(false);
+    } catch {
+      setCancelOpen(false);
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
 
   const copyCode = async () => {
     if (!match.invite_code) return;
@@ -71,7 +103,7 @@ export default function LobbyView({
           <div className="chip-row">
             <span className="chip">Private room</span>
             {match.friendly_fire && <span className="chip chip--danger">Friendly Fire</span>}
-            <span className="chip chip--muted">{formatMinutes(match.time_limit_seconds)} limit</span>
+            <span className="chip chip--muted">{formatMinutes(match.time_limit_seconds)}</span>
             <span className="chip chip--muted">
               {filledSeats}/{totalSeats} seats filled
             </span>
@@ -193,15 +225,28 @@ export default function LobbyView({
                   : "Houses without seated players are dropped when the battle starts. Each player controls their house's four shared tokens."}
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn--primary btn--lg"
-              onClick={onStart}
-              disabled={!canStart}
-              data-testid="start-match"
-            >
-              {submitting ? "Starting…" : "Start battle"}
-            </button>
+            <div className="lobby-actions__buttons">
+              {canCancel && (
+                <button
+                  type="button"
+                  className="btn btn--danger"
+                  onClick={openCancelDialog}
+                  disabled={submitting || confirmBusy}
+                  data-testid="cancel-arena"
+                >
+                  CANCEL ARENA
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--primary btn--lg"
+                onClick={onStart}
+                disabled={!canStart}
+                data-testid="start-match"
+              >
+                {submitting && !confirmBusy ? "Starting…" : "Start battle"}
+              </button>
+            </div>
           </>
         ) : (
           <div>
@@ -213,6 +258,32 @@ export default function LobbyView({
           </div>
         )}
       </section>
+
+      {cancelOpen && canCancel && (
+        <ConfirmDialog
+          title="Cancel Online Arena?"
+          message="This will notify all waiting players, close this arena, and return everyone to the Online Arena lobby. This cannot be undone."
+          confirmLabel="Confirm Cancellation"
+          cancelLabel="Keep Waiting"
+          busyLabel="Cancelling…"
+          busy={confirmBusy || submitting}
+          onConfirm={() => void confirmCancel()}
+          onCancel={closeCancelDialog}
+        >
+          <label className="field confirm-dialog__field">
+            <span>Reason (optional)</span>
+            <input
+              type="text"
+              value={cancelReason}
+              onChange={(event) => setCancelReason(event.target.value)}
+              placeholder="Let waiting players know why"
+              maxLength={200}
+              disabled={confirmBusy || submitting}
+              data-testid="cancel-reason"
+            />
+          </label>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

@@ -23,16 +23,23 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
   const [recovering, setRecovering] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+  const [hubNotice, setHubNotice] = useState<string | null>(null);
   const sessionToken = session?.token ?? null;
   const handleExpired = useCallback(() => {
     clearSession();
     onSessionChange(null);
   }, [onSessionChange]);
+  const handleCancelled = useCallback((notice: string) => {
+    clearActiveMatchId();
+    setActive(null);
+    setHubNotice(notice);
+  }, []);
 
   useEffect(() => {
     // Signing out or switching accounts always drops any open room.
     setActive(null);
     setRecoveryError(null);
+    setHubNotice(null);
     if (!session) {
       setRecovering(false);
       return;
@@ -93,6 +100,7 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
         matchId={active.matchId}
         initialMatch={active.initialMatch}
         onLeave={() => { clearActiveMatchId(); setActive(null); }}
+        onCancelled={handleCancelled}
         onSessionExpired={handleExpired}
       />
     );
@@ -109,7 +117,13 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
   return (
     <OnlineHub
       session={session}
-      onOpenMatch={(match) => { saveActiveMatchId(match.match_id); setActive({ matchId: match.match_id, initialMatch: match }); }}
+      notice={hubNotice}
+      onDismissNotice={() => setHubNotice(null)}
+      onOpenMatch={(match) => {
+        setHubNotice(null);
+        saveActiveMatchId(match.match_id);
+        setActive({ matchId: match.match_id, initialMatch: match });
+      }}
       onSessionExpired={handleExpired}
     />
   );

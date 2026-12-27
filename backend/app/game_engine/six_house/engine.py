@@ -155,7 +155,7 @@ class ArenaEngine:
         seed: int,
         teams: Iterable[TeamSpec],
         friendly_fire: bool = False,
-        time_limit_seconds: int = 5400,
+        time_limit_seconds: int = 0,
         reconnect_window_seconds: int = 60,
         dice_rng_version: int = CURRENT_DICE_RNG_VERSION,
     ) -> CreationResult:
@@ -166,8 +166,8 @@ class ArenaEngine:
             raise InvalidActionError("seed must be an integer")
         if not isinstance(friendly_fire, bool):
             raise InvalidActionError("friendly_fire must be a boolean")
-        if not isinstance(time_limit_seconds, int) or isinstance(time_limit_seconds, bool) or time_limit_seconds <= 0:
-            raise InvalidActionError("time_limit_seconds must be a positive integer")
+        if not isinstance(time_limit_seconds, int) or isinstance(time_limit_seconds, bool) or time_limit_seconds < 0:
+            raise InvalidActionError("time_limit_seconds must be a non-negative integer")
         if (
             not isinstance(reconnect_window_seconds, int)
             or isinstance(reconnect_window_seconds, bool)

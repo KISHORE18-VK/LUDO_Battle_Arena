@@ -19,6 +19,8 @@ export interface OnlineHubProps {
   session: Session;
   onOpenMatch: (match: MatchView) => void;
   onSessionExpired: () => void;
+  notice?: string | null;
+  onDismissNotice?: () => void;
 }
 
 type HubTab = "quick" | "create" | "join";
@@ -35,8 +37,6 @@ interface RoomDraft {
   players: 1 | 2;
 }
 
-const TIME_LIMIT_OPTIONS = [15, 30, 60, 90, 120];
-
 function makeRoomDrafts(count: number, previous: RoomDraft[] = []): RoomDraft[] {
   const balanced = BALANCED_HOUSES[count] ?? BALANCED_HOUSES[2];
   return balanced.map((house, index) => ({
@@ -49,7 +49,13 @@ function teamHasPlayer(team: MatchView["teams"][number]): boolean {
   return (team.seats ?? []).some((seat) => seat.filled) || team.players.length > 0;
 }
 
-export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: OnlineHubProps) {
+export default function OnlineHub({
+  session,
+  onOpenMatch,
+  onSessionExpired,
+  notice,
+  onDismissNotice,
+}: OnlineHubProps) {
   const [tab, setTab] = useState<HubTab>("quick");
   const [recent, setRecent] = useState<MatchView[]>([]);
   const [recentLoading, setRecentLoading] = useState(true);
@@ -91,7 +97,6 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
   /* ------------------------------ quick match ----------------------------- */
   const [quickTeamCount, setQuickTeamCount] = useState(2);
   const [quickFriendly, setQuickFriendly] = useState(false);
-  const [quickMinutes, setQuickMinutes] = useState(90);
   const [queue, setQueue] = useState<QueueUiState>({ status: "idle" });
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueBusy, setQueueBusy] = useState(false);
@@ -128,7 +133,7 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
         {
           team_count: quickTeamCount,
           friendly_fire: quickFriendly,
-          time_limit_seconds: quickMinutes * 60,
+          time_limit_seconds: 0,
           display_name: session.displayName,
         },
         session.token,
@@ -202,7 +207,7 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
   const [roomCount, setRoomCount] = useState(2);
   const [roomDrafts, setRoomDrafts] = useState<RoomDraft[]>(() => makeRoomDrafts(2));
   const [roomFriendly, setRoomFriendly] = useState(false);
-  const [roomMinutes, setRoomMinutes] = useState(90);
+  const [roomAssignmentMode, setRoomAssignmentMode] = useState<"MANUAL" | "RANDOM">("MANUAL");
   const [roomBusy, setRoomBusy] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(null);
 
@@ -221,7 +226,7 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
     event.preventDefault();
     if (roomBusy) return;
     const houses = roomDrafts.map((draft) => draft.house);
-    if (new Set(houses).size !== houses.length) {
+    if (roomAssignmentMode === "MANUAL" && new Set(houses).size !== houses.length) {
       setRoomError("Each team must use a different house.");
       return;
     }
@@ -230,10 +235,11 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
     const payload: CreateMatchInput = {
       ...(roomName.trim() ? { name: roomName.trim() } : {}),
       friendly_fire: roomFriendly,
-      time_limit_seconds: roomMinutes * 60,
+      time_limit_seconds: 0,
+      assignment_mode: roomAssignmentMode,
       host_display_name: session.displayName,
       teams: roomDrafts.map((draft) => ({
-        house: draft.house,
+        ...(roomAssignmentMode === "MANUAL" ? { house: draft.house } : {}),
         // The host is auto-seated into the first open seat on the server.
         players: Array.from({ length: draft.players }, () => ({})),
       })),
@@ -252,6 +258,8 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
   const [joinCode, setJoinCode] = useState("");
   const [joinName, setJoinName] = useState(session.displayName);
   const [preview, setPreview] = useState<InvitePreview | null>(null);
+  const [selectedJoinTeam, setSelectedJoinTeam] = useState("");
+  const [selectedJoinSeat, setSelectedJoinSeat] = useState<number | "">("");
   const [previewBusy, setPreviewBusy] = useState(false);
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -267,6 +275,8 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
     try {
       const found = await matchApi.previewInvite(code);
       setPreview(found);
+      setSelectedJoinTeam("");
+      setSelectedJoinSeat("");
     } catch (cause) {
       setPreview(null);
       setJoinError(handleApiError(cause, "Unable to look up that invite code."));
@@ -288,6 +298,9 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
     try {
       const joined = await matchApi.join(code, session.token, {
         displayName: joinName.trim() || undefined,
+        ...(preview?.assignment_mode !== "RANDOM" && selectedJoinTeam
+          ? { teamId: selectedJoinTeam, ...(selectedJoinSeat !== "" ? { seat: selectedJoinSeat } : {}) }
+          : {}),
       });
       onOpenMatchRef.current(joined);
     } catch (cause) {
@@ -317,6 +330,17 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
           </p>
         </div>
       </header>
+
+      {notice && (
+        <div className="banner banner--info" role="status" data-testid="hub-notice">
+          <span>{notice}</span>
+          {onDismissNotice && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onDismissNotice}>
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
 
       {queueActive && tab !== "quick" && (
         <div className="banner banner--info" role="status" data-testid="queue-banner">
@@ -401,18 +425,8 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
               </div>
               <div className="field-row">
                 <label className="field">
-                  <span>Match time limit</span>
-                  <select
-                    value={quickMinutes}
-                    onChange={(event) => setQuickMinutes(Number(event.target.value))}
-                    disabled={queueActive}
-                  >
-                    {TIME_LIMIT_OPTIONS.map((minutes) => (
-                      <option key={minutes} value={minutes}>
-                        {formatMinutes(minutes * 60)}
-                      </option>
-                    ))}
-                  </select>
+                  <span>Match duration</span>
+                  <span className="field-value">Unlimited</span>
                 </label>
                 <label className="toggle toggle--inline">
                   <input
@@ -506,6 +520,27 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
                   ))}
                 </div>
               </div>
+              <div className="setup-section">
+                <span className="field-label">House and seat assignment</span>
+                <div className="segmented" role="group" aria-label="House and seat assignment">
+                  {(["MANUAL", "RANDOM"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`segmented__item ${roomAssignmentMode === mode ? "segmented__item--active" : ""}`}
+                      aria-pressed={roomAssignmentMode === mode}
+                      onClick={() => setRoomAssignmentMode(mode)}
+                    >
+                      {mode === "MANUAL" ? "Choose houses" : "Random assignment"}
+                    </button>
+                  ))}
+                </div>
+                <p className="muted small">
+                  {roomAssignmentMode === "RANDOM"
+                    ? "The server assigns distinct houses and open player seats when the room is created and players join."
+                    : "Choose each team’s house. Players joining by invite can choose an available team and seat."}
+                </p>
+              </div>
               <div className="setup-teams">
                 {roomDrafts.map((draft, index) => {
                   const house = HOUSES.find((candidate) => candidate.id === draft.house) ?? HOUSES[0];
@@ -527,6 +562,7 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
                           <select
                             aria-label={`Room house for team ${index + 1}`}
                             value={draft.house}
+                            disabled={roomAssignmentMode === "RANDOM"}
                             onChange={(event) =>
                               updateRoomDraft(index, { house: event.target.value as HouseId })
                             }
@@ -570,17 +606,8 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
               </div>
               <div className="field-row">
                 <label className="field">
-                  <span>Match time limit</span>
-                  <select
-                    value={roomMinutes}
-                    onChange={(event) => setRoomMinutes(Number(event.target.value))}
-                  >
-                    {TIME_LIMIT_OPTIONS.map((minutes) => (
-                      <option key={minutes} value={minutes}>
-                        {formatMinutes(minutes * 60)}
-                      </option>
-                    ))}
-                  </select>
+                  <span>Match duration</span>
+                  <span className="field-value">Unlimited</span>
                 </label>
                 <label className="toggle toggle--inline">
                   <input
@@ -657,7 +684,7 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
                     <div>
                       <strong>{preview.name}</strong>
                       <p className="muted small">
-                        {statusLabel(preview.status)} · {formatMinutes(preview.time_limit_seconds)} limit
+                        {statusLabel(preview.status)} · {formatMinutes(preview.time_limit_seconds)}
                         {preview.friendly_fire ? " · Friendly Fire" : ""}
                       </p>
                     </div>
@@ -677,6 +704,39 @@ export default function OnlineHub({ session, onOpenMatch, onSessionExpired }: On
                       </li>
                     ))}
                   </ul>
+                  {preview.status === "LOBBY" && preview.assignment_mode !== "RANDOM" && (
+                    <div className="field-row">
+                      <label className="field">
+                        <span>Choose a team / house</span>
+                        <select
+                          value={selectedJoinTeam}
+                          onChange={(event) => {
+                            setSelectedJoinTeam(event.target.value);
+                            setSelectedJoinSeat("");
+                          }}
+                        >
+                          <option value="">Choose an available house</option>
+                          {preview.teams.filter((team) => (team.seats ?? []).some((seat) => !seat.filled)).map((team) => (
+                            <option key={team.id} value={team.id}>{team.house_name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {selectedJoinTeam && (
+                        <label className="field">
+                          <span>Choose an open seat</span>
+                          <select
+                            value={selectedJoinSeat}
+                            onChange={(event) => setSelectedJoinSeat(event.target.value === "" ? "" : Number(event.target.value))}
+                          >
+                            <option value="">First open seat</option>
+                            {(preview.teams.find((team) => team.id === selectedJoinTeam)?.seats ?? []).filter((seat) => !seat.filled).map((seat) => (
+                              <option key={seat.seat} value={seat.seat}>Seat {seat.seat + 1}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               <div className="button-row">

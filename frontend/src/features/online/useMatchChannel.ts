@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ActionResponse,
+  ArenaCancelledPayload,
   ErrorPayload,
   EventView,
   MatchView,
@@ -44,6 +45,7 @@ export interface MatchChannel {
   dismissError: () => void;
   sendAction: (action: ActionName, fields?: ActionRequestFields) => Promise<boolean>;
   startMatch: () => Promise<boolean>;
+  cancelMatch: (reason?: string) => Promise<boolean>;
   resync: () => void;
   refresh: () => Promise<void>;
 }
@@ -105,6 +107,7 @@ export function useMatchChannel({
 
   const socketRef = useRef<MatchSocket | null>(null);
   const pendingRef = useRef<PendingAction | null>(null);
+  const cancellingRef = useRef(false);
   const hadOpenRef = useRef(false);
   const hadDisconnectRef = useRef(false);
   const optionsRef = useRef({ matchId, token, onSessionExpired });
@@ -112,6 +115,9 @@ export function useMatchChannel({
 
   const applyMatch = useCallback((next: MatchView) => {
     const current = matchRef.current;
+    if (current?.status === "CANCELLED" && next.status !== "CANCELLED") {
+      return;
+    }
     if (
       current &&
       (next.state_version < current.state_version ||
@@ -269,6 +275,17 @@ export function useMatchChannel({
         if (cancelled) return;
         if (payload.match) applyMatch(payload.match);
         applyEvents(payload.events);
+        if (payload.match?.status === "CANCELLED") clearPending();
+      },
+      onArenaCancelled: (payload: ArenaCancelledPayload) => {
+        if (cancelled) return;
+        if (payload?.match) {
+          applyMatch(payload.match);
+        } else if (matchRef.current && payload?.match_id === matchRef.current.match_id) {
+          // Older payload without an embedded view: confirm with REST.
+          void refresh();
+        }
+        clearPending();
       },
       onAck: (payload: ActionResponse, clientMsgId: string | null) => {
         if (cancelled) return;
@@ -403,6 +420,36 @@ export function useMatchChannel({
     }
   }, [applyMatch, refresh]);
 
+  const cancelMatch = useCallback(async (reason?: string): Promise<boolean> => {
+    const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+    if (pendingRef.current || cancellingRef.current) return false;
+    cancellingRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const cancelled = await matchApi.cancel(id, authToken, reason);
+      applyMatch(cancelled);
+      clearPending();
+      return cancelled.status === "CANCELLED";
+    } catch (cause) {
+      if (cause instanceof ApiError) {
+        if (cause.status === 401) {
+          expire?.();
+          return false;
+        }
+        setError(cause.message);
+        if (cause.status === 409) void refresh();
+      } else {
+        setError("Unable to cancel the arena.");
+      }
+      return false;
+    } finally {
+      cancellingRef.current = false;
+      setSubmitting(false);
+    }
+  }, [applyMatch, clearPending, refresh]);
+
   const resync = useCallback(() => {
     const socket = socketRef.current;
     if (socket && socket.getStatus() === "open") {
@@ -425,6 +472,7 @@ export function useMatchChannel({
     dismissError,
     sendAction,
     startMatch,
+    cancelMatch,
     resync,
     refresh,
   };

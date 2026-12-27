@@ -179,3 +179,150 @@ describe("App online flow", () => {
     expect(screen.getByTestId("local-setup")).toBeInTheDocument();
   });
 });
+
+describe("OnlineArena host cancellation flow", () => {
+  const cancelledView: MatchView = {
+    ...views.lobby_host,
+    status: "CANCELLED",
+    state_version: 1,
+    cancelled_by: "player-host",
+    cancelled_at: "2026-12-25T12:05:00.000Z",
+    cancellation_reason: "Waiting for players",
+  };
+
+  it("host cancels a waiting arena from the lobby and returns to the hub with a notice", async () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
+    const { calls } = installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") return { body: { status: "none" } };
+      if (call.method === "GET" && call.path === "/api/v1/matches") {
+        return { body: { matches: [views.lobby_host] } };
+      }
+      if (call.method === "POST" && call.path === `/api/v1/matches/${views.matchId}/cancel`) {
+        return { body: cancelledView };
+      }
+      return undefined;
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("recent-match")).toBeInTheDocument(), {
+      timeout: 4000,
+    });
+    fireEvent.click(screen.getByTestId("recent-match"));
+    expect(screen.getByTestId("lobby-screen")).toBeInTheDocument();
+    expect(localStorage.getItem("ludo-battle-arena.active-match.v1")).toBe(views.matchId);
+    await act(async () => {
+      ws.sockets[0].open();
+    });
+
+    // The modal opens locally; nothing is sent until the host confirms.
+    fireEvent.click(screen.getByTestId("cancel-arena"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Cancel Online Arena?");
+    expect(dialog).toHaveTextContent(/notify all waiting players/i);
+    expect(calls.some((call) => call.path.endsWith("/cancel"))).toBe(false);
+    expect(localStorage.getItem("ludo-battle-arena.active-match.v1")).toBe(views.matchId);
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep Waiting" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("lobby-screen")).toBeInTheDocument();
+    expect(calls.some((call) => call.path.endsWith("/cancel"))).toBe(false);
+
+    fireEvent.click(screen.getByTestId("cancel-arena"));
+    fireEvent.change(screen.getByTestId("cancel-reason"), {
+      target: { value: "Waiting for players" },
+    });
+    fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument(), {
+      timeout: 4000,
+    });
+    expect(screen.queryByTestId("lobby-screen")).not.toBeInTheDocument();
+    expect(screen.getByTestId("hub-notice")).toHaveTextContent(
+      "Online Arena cancelled by the host: Waiting for players. You are back in the Online Arena lobby.",
+    );
+    expect(localStorage.getItem("ludo-battle-arena.active-match.v1")).toBeNull();
+    const cancelCalls = calls.filter(
+      (call) => call.method === "POST" && call.path === `/api/v1/matches/${views.matchId}/cancel`,
+    );
+    expect(cancelCalls).toHaveLength(1);
+    expect(cancelCalls[0].body).toEqual({ reason: "Waiting for players" });
+    expect(cancelCalls[0].headers.Authorization).toBe(`Bearer ${SESSION.token}`);
+    expect(ws.sockets[0].closeCalls.length).toBeGreaterThan(0);
+
+    // The cancellation notice can be dismissed without losing the hub.
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByTestId("hub-notice")).not.toBeInTheDocument();
+  });
+
+  it("returns a waiting participant to the hub with a notice when the host cancels over the socket", async () => {
+    const participant: Session = {
+      ...SESSION,
+      playerId: "player-2",
+      username: "boreas",
+      displayName: "Boreas",
+    };
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(participant));
+    const { calls } = installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") return { body: { status: "none" } };
+      if (call.method === "GET" && call.path === "/api/v1/matches") {
+        return { body: { matches: [views.lobby_host] } };
+      }
+      return undefined;
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("recent-match")).toBeInTheDocument(), {
+      timeout: 4000,
+    });
+    fireEvent.click(screen.getByTestId("recent-match"));
+    expect(screen.getByTestId("lobby-screen")).toBeInTheDocument();
+    expect(screen.queryByTestId("cancel-arena")).not.toBeInTheDocument();
+    await act(async () => {
+      ws.sockets[0].open();
+    });
+
+    await act(async () => {
+      ws.sockets[0].emit({
+        type: "state_sync",
+        payload: {
+          match: { ...cancelledView, viewer_player_id: "player-2" },
+          events: [],
+          state_version: 1,
+          last_event_seq: 0,
+          cause: "arena_cancelled",
+        },
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument(), {
+      timeout: 4000,
+    });
+    expect(screen.queryByTestId("lobby-screen")).not.toBeInTheDocument();
+    expect(screen.getByTestId("hub-notice")).toHaveTextContent(
+      "Online Arena cancelled by the host: Waiting for players.",
+    );
+    expect(localStorage.getItem("ludo-battle-arena.active-match.v1")).toBeNull();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  it("clears a stale active-match hint on refresh when the server has no active arena", async () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
+    localStorage.setItem("ludo-battle-arena.active-match.v1", views.matchId);
+    const { calls } = installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") {
+        return { body: { status: "none" } };
+      }
+      if (call.method === "GET" && call.path === "/api/v1/matches") {
+        return { body: { matches: [{ ...cancelledView }] } };
+      }
+      return undefined;
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument());
+    expect(screen.queryByTestId("lobby-screen")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("game-screen")).not.toBeInTheDocument();
+    expect(localStorage.getItem("ludo-battle-arena.active-match.v1")).toBeNull();
+    const recovery = calls.find((call) => call.path === "/api/v1/matches/me/active")!;
+    expect(recovery.url).toContain(`match_id=${views.matchId}`);
+  });
+});

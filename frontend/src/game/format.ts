@@ -218,6 +218,7 @@ export function formatClock(totalSeconds: number): string {
 }
 
 export function formatMinutes(seconds: number): string {
+  if (seconds <= 0) return "Unlimited";
   const mins = Math.round(seconds / 60);
   return `${mins} min`;
 }
@@ -264,6 +265,8 @@ export function statusLabel(status: string | null | undefined): string {
       return "Battle in progress";
     case "COMPLETED":
       return "Battle complete";
+    case "CANCELLED":
+      return "Arena cancelled";
     default:
       return status ?? "";
   }

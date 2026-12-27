@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     max_players_per_game: int = Field(default=4, env="MAX_PLAYERS_PER_GAME")
     min_players_per_game: int = Field(default=2, env="MIN_PLAYERS_PER_GAME")
     dice_sides: int = Field(default=6, env="DICE_SIDES")
-    default_time_limit_seconds: int = Field(default=5400, env="DEFAULT_TIME_LIMIT_SECONDS")
+    default_time_limit_seconds: int = Field(default=0, env="DEFAULT_TIME_LIMIT_SECONDS")
     reconnect_window_seconds: int = Field(default=60, env="RECONNECT_WINDOW_SECONDS")
     sweeper_interval_seconds: float = Field(default=1.0, env="SWEEPER_INTERVAL_SECONDS")
 
