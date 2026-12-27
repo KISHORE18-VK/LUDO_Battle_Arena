@@ -1,6 +1,143 @@
-/* 3D dice presentation layer. Layout sizing and the legacy wobble keyframes
- * remain in src/styles/index.css so the dice contract is unchanged. */
+/* On-board 3D dice overlay presentation layer.
+ *
+ * The dice lives inside the board's own square coordinate space:
+ * `.board-surface` wraps the SVG board and keeps the exact 1:1 aspect ratio
+ * of the 600x600 viewBox, while `.board-dice-layer` paints the WebGL canvas
+ * or (when WebGL is unavailable) the 2D fallback on top of the artwork.
+ * The overlay is temporary: IDLE/HIDDEN are visually removed, and FADING_OUT
+ * fades out smoothly (with the 3D scene scaling the die down in WebGL) before
+ * Dice3D unmounts the canvas entirely. Layout sizing for the legacy 2D die
+ * and the wobble keyframes remain in src/styles/index.css so the dice DOM
+ * contract is unchanged. */
 
+.board-surface {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.board-surface > .arena-board {
+  width: 100%;
+  height: 100%;
+}
+
+.board-dice-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* WebGL canvas wrapper fills the board overlay without affecting layout. */
+.board-dice-layer .dice--3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+  pointer-events: none;
+}
+
+.board-dice-layer .dice--3d > div {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.board-dice-layer .dice--3d canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  outline: none;
+  touch-action: none;
+  pointer-events: none;
+}
+
+/* No overlay while waiting or after the fade-out has completed. Dice3D also
+ * unmounts the WebGL scene in these phases so no frames/resources remain. */
+.board-dice-layer .dice--3d[data-phase="IDLE"],
+.board-dice-layer .dice--3d[data-phase="HIDDEN"] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Smooth fade-out synchronized with the hook's FADING_OUT timer. */
+.board-dice-layer .dice--3d[data-phase="FADING_OUT"] {
+  animation: diceOverlayFadeOut var(--dice-fade-ms, 280ms) ease-out forwards;
+}
+
+.board-dice-layer .dice--3d.dice--error {
+  box-shadow: none;
+}
+
+.board-dice-layer .dice__error-badge {
+  right: 14px;
+  bottom: 14px;
+}
+
+/* Fallback 2D die (no WebGL / jsdom) stays centred on the board and follows
+ * the same visible/fading/hidden lifecycle through its wrapper. */
+.board-dice-layer > .dice-fallback-layer {
+  position: relative;
+  z-index: 1;
+  width: clamp(54px, 15%, 106px);
+  height: clamp(54px, 15%, 106px);
+  pointer-events: none;
+}
+
+.board-dice-layer > .dice-fallback-layer > .dice {
+  width: 100%;
+  height: 100%;
+}
+
+.board-dice-layer > .dice-fallback-layer[data-phase="IDLE"],
+.board-dice-layer > .dice-fallback-layer[data-phase="HIDDEN"] {
+  display: none;
+}
+
+.board-dice-layer > .dice-fallback-layer[data-phase="FADING_OUT"] {
+  animation: diceFallbackFadeOut var(--dice-fade-ms, 280ms) ease-out forwards;
+}
+
+@keyframes diceOverlayFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes diceFallbackFadeOut {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-dice-layer .dice--3d[data-phase="FADING_OUT"],
+  .board-dice-layer > .dice-fallback-layer[data-phase="FADING_OUT"] {
+    animation: none;
+    opacity: 0;
+  }
+
+  .board-dice-layer > .dice-fallback-layer .dice--rolling {
+    animation: none;
+  }
+}
+
+/* Standalone Dice3D (outside the board overlay) keeps a compact card box. */
 .dice--3d {
   position: relative;
   isolation: isolate;
@@ -54,11 +191,4 @@
   background: #ff8a8a;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   pointer-events: none;
-}
-
-@media (max-width: 420px) {
-  .turn-card__dice .dice {
-    width: 70px;
-    height: 70px;
-  }
 }

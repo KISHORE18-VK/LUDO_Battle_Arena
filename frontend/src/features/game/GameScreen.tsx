@@ -224,6 +224,12 @@ export default function GameScreen({
     state.current_player_id === viewerPlayerId;
   const diceAnimating = dice.isAnimating;
   const diceDisplayValue = dice.displayValue;
+  const diceBoardValue =
+    diceDisplayValue ??
+    ((dice.phase === "RESULT_DISPLAYED" || dice.phase === "FADING_OUT") &&
+    dice.sequence
+      ? dice.sequence.value
+      : null);
   const usableMoves: LegalMove[] = myTurn ? match.legal_moves : [];
   const selectedMoves = selectedTokenId
     ? usableMoves.filter((move) => move.token_id === selectedTokenId)
@@ -381,16 +387,27 @@ export default function GameScreen({
 
       <div className="game-layout">
         <section className="board-stage" aria-label="Game board">
-          <Board
-            teams={teams}
-            activeHouseIndices={state.active_house_indices}
-            currentTeamId={state.current_team_id}
-            legalMoves={usableMoves}
-            selectedTokenId={selectedTokenId}
-            onTokenClick={myTurn && !diceAnimating ? handleTokenClick : undefined}
-            highlightedTokenIds={flashTokenIds}
-            lastMovedTokenId={lastMovedTokenId}
-          />
+          <div className="board-surface">
+            <Board
+              teams={teams}
+              activeHouseIndices={state.active_house_indices}
+              currentTeamId={state.current_team_id}
+              legalMoves={usableMoves}
+              selectedTokenId={selectedTokenId}
+              onTokenClick={myTurn && !diceAnimating ? handleTokenClick : undefined}
+              highlightedTokenIds={flashTokenIds}
+              lastMovedTokenId={lastMovedTokenId}
+            />
+            <div className="board-dice-layer">
+              <Dice3D
+                value={diceDisplayValue}
+                phase={dice.phase}
+                sequence={dice.sequence}
+                rolling={submitting || diceAnimating}
+                label={diceBoardValue ? `Die showing ${diceBoardValue}` : "Die awaiting roll"}
+              />
+            </div>
+          </div>
           <div className="board-legend" aria-hidden="true">
             <span><i className="legend-dot legend-dot--safe" /> Safe cell</span>
             <span><i className="legend-dot legend-dot--gateway" /> Gateway</span>
@@ -467,13 +484,6 @@ export default function GameScreen({
                 </div>
 
                 <div className="turn-card__dice">
-                  <Dice3D
-                    value={diceDisplayValue}
-                    phase={dice.phase}
-                    sequence={dice.sequence}
-                    rolling={submitting || diceAnimating}
-                    label={diceDisplayValue ? `Die showing ${diceDisplayValue}` : "Die awaiting roll"}
-                  />
                   <div className="turn-card__dice-info">
                     {state.phase === "AWAITING_ROLL" && (
                       <p>
@@ -488,7 +498,12 @@ export default function GameScreen({
                     )}
                     {state.phase === "AWAITING_MOVE" && (
                       <p>
-                        Rolled <strong>{state.dice_value}</strong>.{" "}
+                        Rolled{" "}
+                        <strong
+                          data-testid="dice-result"
+                          data-value={state.dice_value ?? ""}
+                          aria-label={`Dice result: ${state.dice_value}`}
+                        >{state.dice_value}</strong>.{" "}
                         {myTurn
                           ? usableMoves.length > 0
                             ? "Choose a highlighted token or a move below."

@@ -28,6 +28,14 @@ Index of working memory files:
   `npm run build` fails TS6306/TS6310 (tsconfig.node.json lacks composite).
 - **Next:** Phase 6 backend -> Phase 7 realtime WS -> Phase 8 frontend ->
   Phase 9 hardening/E2E/docs.
+- **3D dice (2026-12-27):** on-board WebGL overlay in
+  `frontend/src/animations/dice/` (board-space seeded throw plan, calibrated
+  camera homography, tumble/settle, yawed authoritative face, 2D fallback,
+  lifecycle/authoritative hooks). Temporary lifecycle now holds the settled
+  face 450 ms, fades/scales out over 280 ms, then HIDDEN unmounts the WebGL
+  scene; result remains in the right-hand panel. 29 dice tests; `tsc` + build
+  pass; full suite 205 passed / 37 pre-existing unrelated failures. See
+  `.claude/knowledge/frontend-3d-dice.md` and Checkpoint 8.
 - **Canonical docs:** `docs/architecture/LUDO_GAME_RULES.md`,
   `docs/architecture/PHASE_2_GEOMETRY_AND_DECISION_PACKAGE.md`,
   `docs/game-design/PHASE_3_PRODUCT_DECISION_REGISTER.md`,

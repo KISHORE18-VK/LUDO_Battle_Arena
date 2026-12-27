@@ -83,6 +83,18 @@ export function getTopFaceForOrientation(orientation: Quaternion): DiceValue {
   return topFace;
 }
 
+/**
+ * Exact resting orientation: the requested face points straight up and the
+ * whole die is yawed around the world vertical axis. A yaw keeps the face
+ * normal on +Y (so the top face is unchanged) while giving every roll a
+ * slightly rotated, non-screen-aligned resting pose.
+ */
+export function getRestingOrientation(value: DiceValue, yaw = 0): Quaternion {
+  const base = getOrientationForFace(value);
+  if (!yaw) return base;
+  return new Quaternion().setFromAxisAngle(DICE_UP_AXIS, yaw).multiply(base);
+}
+
 /** Smooth shortest-arc interpolation from a current orientation to a target. */
 export function slerpOrientation(
   from: Quaternion,

@@ -4,22 +4,32 @@
  * (`data-testid="dice"`, `data-value`, `aria-label`, `dice dice--lg
  * dice--rolling`) while rendering a WebGL die when available. Environments
  * without WebGL (jsdom, very old browsers, failed context creation) fall back
- * to the original 2D SVG die with identical attributes and classes. */
+ * to the original 2D SVG die with identical attributes and classes.
+ *
+ * The die is a temporary on-board effect: its WebGL canvas is only mounted
+ * during the visible lifecycle phases (ROLLING .. FADING_OUT). Once the fade
+ * finishes (HIDDEN) the Three.js scene is unmounted and the wrapper stays in
+ * the DOM with `data-testid="dice"` for the existing contract. */
 
 import {
   Component,
   useCallback,
   useMemo,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import Dice from "@/components/Dice";
 import {
   ACTIVE_ANIMATION_PHASES,
+  VISIBLE_ANIMATION_PHASES,
   type AnimationPhase,
 } from "../../shared/animationConstants";
 import { getAdaptiveDpr, isWebGLAvailable } from "../../shared/animationUtils";
-import type { DiceRollSequence } from "../constants/diceConfig";
+import {
+  DICE_TIMING,
+  type DiceRollSequence,
+} from "../constants/diceConfig";
 import { isValidDiceValue } from "../utils/diceOrientation";
 import DiceCanvas from "./DiceCanvas";
 import "../styles/dice.css";
@@ -81,8 +91,16 @@ export default function Dice3D({
   const [rendererFailed, setRendererFailed] = useState(false);
 
   const active = ACTIVE_ANIMATION_PHASES.includes(phase);
-  const ariaLabel = label ?? (value ? `Die showing ${value}` : "Die not rolled");
+  const visible = VISIBLE_ANIMATION_PHASES.includes(phase);
+  const visibleFace =
+    value ?? (visible && sequence ? sequence.value : null);
+  const ariaLabel =
+    label ?? (visibleFace ? `Die showing ${visibleFace}` : "Die not rolled");
   const fallback = !webglAvailable || rendererFailed;
+  const fadeStyle =
+    phase === "FADING_OUT"
+      ? ({ "--dice-fade-ms": `${DICE_TIMING.fadeOutMs}ms` } as CSSProperties)
+      : undefined;
 
   const handleRendererFailure = useCallback(() => {
     setRendererFailed(true);
@@ -91,12 +109,19 @@ export default function Dice3D({
 
   if (fallback) {
     return (
-      <Dice
-        value={value}
-        rolling={rolling || active}
-        size={size}
-        label={ariaLabel}
-      />
+      <div
+        className="dice-fallback-layer"
+        data-phase={phase}
+        data-renderer={rendererFailed ? "fallback-error" : "fallback"}
+        style={fadeStyle}
+      >
+        <Dice
+          value={visibleFace}
+          rolling={rolling || active}
+          size={size}
+          label={ariaLabel}
+        />
+      </div>
     );
   }
 
@@ -105,10 +130,18 @@ export default function Dice3D({
     `dice--${size}`,
     "dice--3d",
     rolling || active ? "dice--rolling" : "",
+    phase === "FADING_OUT" ? "dice--fading-out" : "",
+    !visible ? "dice--hidden" : "",
     phase === "ERROR" ? "dice--error" : "",
   ]
     .filter(Boolean)
     .join(" ");
+
+  // Unmount the WebGL scene completely while hidden/idle/error. This stops
+  // all GPU work and disposes Three.js resources; the next roll mounts a
+  // fresh scene and reuses the same deterministic trajectory pipeline.
+  const renderCanvas =
+    visible && sequence !== null && isValidDiceValue(sequence.value);
 
   return (
     <div
@@ -119,19 +152,22 @@ export default function Dice3D({
       data-renderer="webgl"
       aria-label={ariaLabel}
       role="img"
+      style={fadeStyle}
     >
-      <DiceRenderBoundary
-        fallback={<span className="dice__fallback" aria-hidden="true">?</span>}
-        onError={handleRendererFailure}
-      >
-        <DiceCanvas
-          phase={phase}
-          sequence={sequence}
-          value={isValidDiceValue(value) ? value : null}
-          maxDpr={maxDpr}
-          onContextLost={handleRendererFailure}
-        />
-      </DiceRenderBoundary>
+      {renderCanvas && (
+        <DiceRenderBoundary
+          fallback={<span className="dice__fallback" aria-hidden="true">?</span>}
+          onError={handleRendererFailure}
+        >
+          <DiceCanvas
+            phase={phase}
+            sequence={sequence}
+            value={isValidDiceValue(visibleFace) ? visibleFace : null}
+            maxDpr={maxDpr}
+            onContextLost={handleRendererFailure}
+          />
+        </DiceRenderBoundary>
+      )}
       {phase === "ERROR" && (
         <span className="dice__error-badge" aria-hidden="true">
           !

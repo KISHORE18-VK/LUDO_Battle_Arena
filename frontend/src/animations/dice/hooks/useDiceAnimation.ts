@@ -1,14 +1,23 @@
 /* Dice animation lifecycle controller.
  *
- * States: IDLE -> ROLLING -> BOUNCING -> SETTLING -> COMPLETED
- *                  \-> ERROR (invalid result or render failure)
+ * States:
+ *   IDLE -> ROLLING -> BOUNCING -> SETTLING -> RESULT_DISPLAYED
+ *        -> FADING_OUT -> HIDDEN
+ *   ERROR is entered for invalid results or render failures and clears back
+ *   to IDLE once the caller clears the error.
  *
  * The hook never generates a dice value. Callers pass the authoritative result
  * returned by the backend (or local engine) and the hook animates towards it.
- * React state only changes at phase boundaries, never per frame. */
+ * React state only changes at phase boundaries, never per frame. Every timer
+ * is generation-guarded so stale callbacks cannot update a newer roll or a
+ * newer turn, and all timers are cleared on unmount. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AnimationPhase } from "../../shared/animationConstants";
+import {
+  ACTIVE_ANIMATION_PHASES,
+  VISIBLE_ANIMATION_PHASES,
+  type AnimationPhase,
+} from "../../shared/animationConstants";
 import { prefersReducedMotion } from "../../shared/animationUtils";
 import {
   DICE_TIMING,
@@ -31,7 +40,10 @@ export interface DiceAnimationController {
   sequence: DiceRollSequence | null;
   /** Authoritative value the 3D die should show (result of the current/last roll). */
   displayValue: DiceValue | null;
+  /** True only while the die is physically rolling (ROLLING/BOUNCING/SETTLING). */
   isAnimating: boolean;
+  /** True while the temporary on-board overlay should be visible. */
+  isVisible: boolean;
   /** Start tumbling towards an authoritative value. Returns false if ignored. */
   startRoll: (value: number, rollKey?: string) => boolean;
   /** Abort without completing (turn change, match end, unmount). */
@@ -44,11 +56,12 @@ export interface DiceAnimationController {
   fail: () => void;
 }
 
-const ACTIVE_PHASES: ReadonlySet<DiceAnimationPhase> = new Set([
-  "ROLLING",
-  "BOUNCING",
-  "SETTLING",
-]);
+const ACTIVE_PHASES: ReadonlySet<DiceAnimationPhase> = new Set(
+  ACTIVE_ANIMATION_PHASES,
+);
+const VISIBLE_PHASES: ReadonlySet<DiceAnimationPhase> = new Set(
+  VISIBLE_ANIMATION_PHASES,
+);
 
 function nowMs(): number {
   return typeof performance !== "undefined" && typeof performance.now === "function"
@@ -81,11 +94,32 @@ export function useDiceAnimation(
     for (const timer of timers) clearTimeout(timer);
   }, []);
 
+  /** Capture the current generation so a stale callback becomes a no-op. */
+  const schedule = useCallback((delay: number, callback: () => void) => {
+    const generation = generationRef.current;
+    const timer = setTimeout(() => {
+      if (!mountedRef.current || generationRef.current !== generation) return;
+      callback();
+    }, delay);
+    timersRef.current.push(timer);
+  }, []);
+
   const setPhase = useCallback((next: DiceAnimationPhase) => {
     if (phaseRef.current === next) return;
     phaseRef.current = next;
     if (mountedRef.current) setPhaseState(next);
     optionsRef.current.onPhaseChange?.(next);
+  }, []);
+
+  const clearSequence = useCallback(() => {
+    if (sequenceRef.current !== null) {
+      sequenceRef.current = null;
+      if (mountedRef.current) setSequenceState(null);
+    }
+    if (displayRef.current !== null) {
+      displayRef.current = null;
+      if (mountedRef.current) setDisplayState(null);
+    }
   }, []);
 
   const notifyComplete = useCallback((sequence: DiceRollSequence) => {
@@ -94,43 +128,51 @@ export function useDiceAnimation(
     optionsRef.current.onComplete?.(sequence.value);
   }, []);
 
+  /**
+   * Show the settled face briefly, then fade the temporary overlay out and
+   * enter HIDDEN. Timers are generation-guarded, so starting a new roll during
+   * RESULT_DISPLAYED or FADING_OUT cancels the pending hide cleanly.
+   */
+  const showResultThenHide = useCallback(
+    (sequence: DiceRollSequence) => {
+      setPhase("RESULT_DISPLAYED");
+      notifyComplete(sequence);
+      schedule(DICE_TIMING.resultHoldMs, () => {
+        setPhase("FADING_OUT");
+        schedule(DICE_TIMING.fadeOutMs, () => {
+          // Clean up the temporary animation state once the overlay is gone.
+          timersRef.current = [];
+          if (sequenceRef.current?.id === sequence.id) clearSequence();
+          setPhase("HIDDEN");
+        });
+      });
+    },
+    [clearSequence, notifyComplete, schedule, setPhase],
+  );
+
   const returnToIdle = useCallback(() => {
     clearTimers();
     generationRef.current += 1;
     activeKeyRef.current = null;
-    if (sequenceRef.current !== null) {
-      sequenceRef.current = null;
-      if (mountedRef.current) setSequenceState(null);
-    }
-    if (displayRef.current !== null) {
-      displayRef.current = null;
-      if (mountedRef.current) setDisplayState(null);
-    }
+    clearSequence();
     if (phaseRef.current !== "IDLE") {
       phaseRef.current = "IDLE";
       if (mountedRef.current) setPhaseState("IDLE");
       optionsRef.current.onPhaseChange?.("IDLE");
     }
-  }, [clearTimers]);
+  }, [clearSequence, clearTimers]);
 
   const fail = useCallback(() => {
     clearTimers();
     generationRef.current += 1;
     activeKeyRef.current = null;
-    if (sequenceRef.current !== null) {
-      sequenceRef.current = null;
-      if (mountedRef.current) setSequenceState(null);
-    }
-    if (displayRef.current !== null) {
-      displayRef.current = null;
-      if (mountedRef.current) setDisplayState(null);
-    }
+    clearSequence();
     if (phaseRef.current !== "ERROR") {
       phaseRef.current = "ERROR";
       if (mountedRef.current) setPhaseState("ERROR");
       optionsRef.current.onPhaseChange?.("ERROR");
     }
-  }, [clearTimers]);
+  }, [clearSequence, clearTimers]);
 
   const startRoll = useCallback(
     (rawValue: number, rollKey?: string): boolean => {
@@ -142,6 +184,16 @@ export function useDiceAnimation(
         return false;
       }
       const value: DiceValue = rawValue;
+
+      // Reject a duplicate trigger for the same authoritative roll even while
+      // its result is being displayed/faded or after it has been hidden.
+      if (
+        typeof rollKey === "string" &&
+        activeKeyRef.current === rollKey &&
+        phaseRef.current !== "IDLE"
+      ) {
+        return false;
+      }
 
       if (ACTIVE_PHASES.has(phaseRef.current)) {
         const canSupersede =
@@ -175,47 +227,32 @@ export function useDiceAnimation(
       setDisplayState(value);
 
       if (!shouldAnimate) {
-        phaseRef.current = "COMPLETED";
-        setPhaseState("COMPLETED");
-        optionsRef.current.onPhaseChange?.("COMPLETED");
-        notifyComplete(sequence);
+        // Reduced motion / no WebGL: skip the tumble but still show the
+        // settled face briefly, fade out and clean up the overlay.
+        showResultThenHide(sequence);
         return true;
       }
 
       setPhase("ROLLING");
-
-      const schedule = (delay: number, callback: () => void) => {
-        const timer = setTimeout(() => {
-          if (!mountedRef.current || generationRef.current !== id) return;
-          callback();
-        }, delay);
-        timersRef.current.push(timer);
-      };
-
       schedule(DICE_TIMING.rollMs, () => setPhase("BOUNCING"));
       schedule(DICE_TIMING.rollMs + DICE_TIMING.bounceMs, () => setPhase("SETTLING"));
-      schedule(DICE_TIMING.totalMs, () => {
-        setPhase("COMPLETED");
-        notifyComplete(sequence);
-      });
+      schedule(DICE_TIMING.totalMs, () => showResultThenHide(sequence));
 
       return true;
     },
-    [clearTimers, fail, notifyComplete, setPhase],
+    [clearTimers, fail, schedule, setPhase, showResultThenHide],
   );
 
   const finishNow = useCallback(() => {
     const sequence = sequenceRef.current;
     if (!sequence || !ACTIVE_PHASES.has(phaseRef.current)) return;
     // Keep the same sequence id so Dice3D continues showing the same roll but
-    // settle on the exact deterministic target orientation.
+    // settle on the exact deterministic target orientation. The normal
+    // result-hold and fade-out still run so the overlay cleans itself up.
     clearTimers();
     generationRef.current += 1;
-    phaseRef.current = "COMPLETED";
-    if (mountedRef.current) setPhaseState("COMPLETED");
-    optionsRef.current.onPhaseChange?.("COMPLETED");
-    notifyComplete(sequence);
-  }, [clearTimers, notifyComplete]);
+    showResultThenHide(sequence);
+  }, [clearTimers, showResultThenHide]);
 
   const cancel = useCallback(() => {
     returnToIdle();
@@ -235,7 +272,8 @@ export function useDiceAnimation(
   }, [clearTimers]);
 
   // Browser tab visibility: settle on the known authoritative result when the
-  // tab is hidden so a throttled animation cannot linger or go stale.
+  // tab is hidden so a throttled animation cannot linger or go stale. The
+  // result hold/fade timers still remove the overlay afterwards.
   useEffect(() => {
     if (typeof document === "undefined" || typeof window === "undefined") {
       return undefined;
@@ -260,6 +298,7 @@ export function useDiceAnimation(
       sequence: sequenceState,
       displayValue: displayState,
       isAnimating: ACTIVE_PHASES.has(phaseState),
+      isVisible: VISIBLE_PHASES.has(phaseState),
       startRoll,
       cancel,
       finishNow,

@@ -34,6 +34,29 @@ ENGINEERING_CONFIRMED.
   test_arena_serialization_and_simulation.py (22).
 - Full backend regression: **181 passed** (64 legacy untouched + 117 new).
 
+### Frontend 3D dice (2026-12-27)
+- Implemented `frontend/src/animations/` dice module: on-board overlay inside
+  `.board-surface`/`.board-dice-layer`, seeded board-space throw/bounce/settle
+  trajectory, calibrated perspective camera + inverse homography, multi-axis
+  tumble + yawed resting face, authoritative lifecycle/roll-transition hooks,
+  DOM contract + 2D fallback, adaptive demand rendering, disposal and error
+  handling.
+- Verified: 27 dice tests pass (`diceAnimation` 17, `diceIntegration` 10),
+  `npx.cmd tsc --noEmit` and `npm.cmd run build` pass; full frontend suite has
+  the same 36 pre-existing unrelated board/env failures plus one timing-
+  sensitive `onlineArea` flake that passes in isolation.
+- Knowledge: `.claude/knowledge/frontend-3d-dice.md`; memory: Checkpoint 7.
+- Temporary overlay lifecycle: added RESULT_DISPLAYED (450 ms hold),
+  FADING_OUT (280 ms fade + 0.84 3D scale) and HIDDEN; HIDDEN unmounts the
+  WebGL canvas and clears temporary sequence/display state while the existing
+  right-panel result text (`Rolled N.`) stays visible. `Dice3D` wrapper keeps
+  the single `data-testid="dice"` contract; fallback follows same phases.
+- Verified after fade-out work: 29 dice tests pass (`diceAnimation` 20,
+  `diceIntegration` 9), `tsc --noEmit` + `npm run build` pass (380 modules, JS
+  1,101.22 kB / gzip 309.02 kB), full suite 205 passed / 37 failed with only
+  pre-existing unrelated board/geometry/hub/localEngine/matchRoom failures.
+  Memory: Checkpoint 8; knowledge doc updated.
+
 ### Next
 - Phase 6 backend (persistence, service, API, matchmaking) - NOT STARTED
 - Phase 7 realtime WS/presence/auto-skip - NOT STARTED

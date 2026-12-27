@@ -1,9 +1,14 @@
-/* Three.js scene for the 3D die.
+/* Three.js scene for the 3D die, rendered as a transparent overlay on top of
+ * the Ludo board's own square coordinate space.
  *
  * Rendering, geometry, lighting and frame-driven motion live here. The scene
  * only reads the authoritative roll sequence supplied by useDiceAnimation; it
- * never picks a dice value. When idle/completed the canvas uses demand-driven
- * rendering so no GPU work happens until the next state change. */
+ * never picks a dice value. Board coordinates come from the board SVG space:
+ * the die's contact point is mapped to the exact board pixel through the
+ * inverse camera homography, while the cube keeps real 3D perspective, depth
+ * and shadows. Rendering is demand-driven while the settled result is held and
+ * the whole scene is unmounted by Dice3D once the fade-out reaches HIDDEN, so
+ * no GPU work happens while the board is clean. */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree, type RootState } from "@react-three/fiber";
@@ -21,29 +26,34 @@ import {
   type Mesh,
 } from "three";
 import type { AnimationPhase } from "../../shared/animationConstants";
+import { clamp, easeOutCubic } from "../../shared/animationUtils";
 import {
-  clamp,
-  easeInOutCubic,
-  easeOutCubic,
-  easeOutQuart,
-  seededFraction,
-} from "../../shared/animationUtils";
-import {
-  DICE_BOUNCE_SEGMENTS,
+  DICE_BOARD,
   DICE_CAMERA,
   DICE_GEOMETRY,
-  DICE_GROUND_Y,
+  DICE_MAX_LIFT,
   DICE_PIPS,
-  DICE_REST_FACE,
   DICE_TIMING,
-  getDiceRestOffset,
+  getDiceStaticAnchor,
+  getDiceStaticYaw,
   type DiceRollSequence,
   type DiceValue,
 } from "../constants/diceConfig";
+import { createBoardProjection } from "../utils/boardProjection";
+import {
+  computeTumbleQuaternion,
+  createTumbleScratch,
+  getCubeSupportHeight,
+} from "../utils/diceMotion";
 import {
   DICE_FACE_NORMALS,
-  getOrientationForFace,
+  getRestingOrientation,
 } from "../utils/diceOrientation";
+import {
+  createRollPlan,
+  evaluateRollPose,
+  type DiceRollPlan,
+} from "../utils/diceTrajectory";
 
 const FACE_VALUES: readonly DiceValue[] = [1, 2, 3, 4, 5, 6];
 const CUBE_ARGS: [number, number, number] = [
@@ -51,14 +61,19 @@ const CUBE_ARGS: [number, number, number] = [
   DICE_GEOMETRY.size,
   DICE_GEOMETRY.size,
 ];
-const X_AXIS = new Vector3(1, 0, 0);
-const Y_AXIS = new Vector3(0, 1, 0);
-const Z_AXIS = new Vector3(0, 0, 1);
-const ACTIVE_PHASES: ReadonlySet<AnimationPhase> = new Set([
+const ANIMATING_PHASES: ReadonlySet<AnimationPhase> = new Set([
   "ROLLING",
   "BOUNCING",
   "SETTLING",
 ]);
+const VISIBLE_PHASES: ReadonlySet<AnimationPhase> = new Set([
+  "ROLLING",
+  "BOUNCING",
+  "SETTLING",
+  "RESULT_DISPLAYED",
+  "FADING_OUT",
+]);
+const FADE_END_SCALE = 0.84;
 
 export interface DiceCanvasProps {
   phase: AnimationPhase;
@@ -75,70 +90,24 @@ function wallNow(): number {
     : Date.now();
 }
 
-function bounceHeightAt(elapsedMs: number): number {
-  for (const segment of DICE_BOUNCE_SEGMENTS) {
-    if (elapsedMs >= segment.startMs && elapsedMs < segment.endMs) {
-      const progress = (elapsedMs - segment.startMs) / (segment.endMs - segment.startMs);
-      return segment.height * 4 * progress * (1 - progress);
-    }
-  }
-  return 0;
+function fadeProgressSince(startedAt: number | null): number {
+  if (startedAt === null) return 0;
+  return clamp((wallNow() - startedAt) / DICE_TIMING.fadeOutMs, 0, 1);
 }
 
-interface TumbleScratch {
-  q: Quaternion;
-  spin: Quaternion;
-  tmp: Quaternion;
-  settleStart: Quaternion;
+interface StaticPose {
+  x: number;
+  y: number;
+  z: number;
+  quaternion: Quaternion;
 }
 
-/**
- * Deterministic tumbling: variable angular velocity around X/Y/Z that
- * decelerates, followed by a quaternion slerp onto the exact target face.
- */
-function computePoseQuaternion(
-  elapsedMs: number,
-  from: Quaternion,
-  sequence: DiceRollSequence,
-  target: Quaternion,
-  out: Quaternion,
-  scratch: TumbleScratch,
-): void {
-  const tumbleProgress = clamp(elapsedMs / DICE_TIMING.tumbleMs, 0, 1);
-  const eased = easeOutQuart(tumbleProgress);
-
-  const seed = sequence.id;
-  const turnsX = 1.7 + seededFraction(seed, 11 + sequence.value * 7) * 1.3;
-  const turnsY = 2.1 + seededFraction(seed, 29 + sequence.value * 11) * 1.5;
-  const turnsZ = 1.25 + seededFraction(seed, 47 + sequence.value * 13) * 1.1;
-  const signX = seededFraction(seed, 61) > 0.5 ? 1 : -1;
-  const signY = seededFraction(seed, 71) > 0.5 ? 1 : -1;
-  const signZ = seededFraction(seed, 83) > 0.5 ? 1 : -1;
-
-  scratch.tmp.setFromAxisAngle(X_AXIS, signX * turnsX * Math.PI * 2 * eased);
-  scratch.spin.copy(scratch.tmp);
-  scratch.tmp.setFromAxisAngle(Y_AXIS, signY * turnsY * Math.PI * 2 * eased);
-  scratch.spin.multiply(scratch.tmp);
-  scratch.tmp.setFromAxisAngle(Z_AXIS, signZ * turnsZ * Math.PI * 2 * eased);
-  scratch.spin.multiply(scratch.tmp);
-  scratch.q.copy(scratch.spin).multiply(from);
-
-  if (elapsedMs <= DICE_TIMING.tumbleMs) {
-    out.copy(scratch.q);
-    return;
-  }
-
-  const settleProgress = clamp(
-    (elapsedMs - DICE_TIMING.tumbleMs) / DICE_TIMING.settleMs,
-    0,
-    1,
-  );
-  if (settleProgress >= 1) {
-    out.copy(target);
-    return;
-  }
-  scratch.settleStart.copy(scratch.q);
-  out.copy(scratch.settleStart).slerp(target, easeInOutCubic(settleProgress));
+interface ActorState {
+  fromQuaternion: Quaternion;
+  targetQuaternion: Quaternion;
+  plan: DiceRollPlan | null;
+  planSequenceId: number | null;
+  scratch: ReturnType<typeof createTumbleScratch>;
 }
 
 function CameraRig() {
@@ -162,20 +131,20 @@ function KeyLight() {
     const light = lightRef.current;
     if (!light) return;
     light.shadow.mapSize.set(512, 512);
-    light.shadow.camera.left = -2.4;
-    light.shadow.camera.right = 2.4;
-    light.shadow.camera.top = 2.4;
-    light.shadow.camera.bottom = -2.4;
+    light.shadow.camera.left = -1.9;
+    light.shadow.camera.right = 1.9;
+    light.shadow.camera.top = 1.9;
+    light.shadow.camera.bottom = -1.9;
     light.shadow.camera.near = 0.5;
-    light.shadow.camera.far = 16;
-    light.shadow.bias = -0.0004;
+    light.shadow.camera.far = 18;
+    light.shadow.bias = -0.0005;
     light.shadow.radius = 3;
     light.shadow.camera.updateProjectionMatrix();
   }, []);
   return (
     <directionalLight
       ref={lightRef}
-      position={[3.4, 5.6, 4.2]}
+      position={[2.6, 5.2, 2.8]}
       intensity={2.15}
       color="#fff6e4"
       castShadow
@@ -188,13 +157,16 @@ function DiceActor({
   sequence,
   value,
   active,
+  visible,
 }: {
   phase: AnimationPhase;
   sequence: DiceRollSequence | null;
   value: DiceValue | null;
   active: boolean;
+  visible: boolean;
 }) {
   const groupRef = useRef<Group>(null);
+  const projection = useMemo(() => createBoardProjection(), []);
 
   // Resources created once per mount and explicitly disposed on unmount.
   const pipGeometry = useMemo(
@@ -237,49 +209,86 @@ function DiceActor({
     return map;
   }, []);
 
-  const restOrientations = useMemo(() => {
-    const map = {} as Record<DiceValue, Quaternion>;
-    for (const face of FACE_VALUES) map[face] = getOrientationForFace(face);
+  // Settled poses for values that arrive from state (reconnect/resync/initial
+  // snapshot) without a roll sequence: deterministic face + seeded yaw/anchor.
+  const staticPoses = useMemo(() => {
+    const map = {} as Record<DiceValue, StaticPose>;
+    for (const face of FACE_VALUES) {
+      const anchor = getDiceStaticAnchor(face);
+      const ground = projection.boardToGround(
+        DICE_BOARD.centerX + anchor.x,
+        DICE_BOARD.centerY + anchor.y,
+      );
+      map[face] = {
+        x: ground.x,
+        y: DICE_GEOMETRY.size / 2,
+        z: ground.z,
+        quaternion: getRestingOrientation(face, getDiceStaticYaw(face)),
+      };
+    }
     return map;
-  }, []);
+  }, [projection]);
 
-  const animationRef = useRef({
+  const stateRef = useRef<ActorState>({
     fromQuaternion: new Quaternion(),
-    startPosition: new Vector3(),
     targetQuaternion: new Quaternion(),
-    lastSequenceId: null as number | null,
-    scratch: {
-      q: new Quaternion(),
-      spin: new Quaternion(),
-      tmp: new Quaternion(),
-      settleStart: new Quaternion(),
-    },
+    plan: null,
+    planSequenceId: null,
+    scratch: createTumbleScratch(),
   });
 
   const animating = active && Boolean(sequence?.animate);
+  const sequenceId = sequence?.id ?? null;
+  const fadeStartRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const group = groupRef.current;
-    const state = animationRef.current;
-    if (!group || !animating || !sequence) return;
-    if (state.lastSequenceId === sequence.id) return;
-    // Start the new tumble from wherever the die is currently resting.
-    state.lastSequenceId = sequence.id;
-    state.fromQuaternion.copy(group.quaternion);
-    state.startPosition.set(group.position.x, 0, group.position.z);
-    state.targetQuaternion.copy(getOrientationForFace(sequence.value));
-  }, [animating, sequence]);
+    const state = stateRef.current;
+    if (!group) return;
+    if (!sequence) {
+      state.plan = null;
+      state.planSequenceId = null;
+      return;
+    }
+    if (state.planSequenceId === sequence.id) return;
+    const plan = createRollPlan(sequence);
+    state.planSequenceId = sequence.id;
+    state.plan = plan;
+    state.targetQuaternion.copy(getRestingOrientation(sequence.value, plan.yaw));
+    if (active && sequence.animate) {
+      // Start the new tumble from wherever the die currently rests.
+      state.fromQuaternion.copy(group.quaternion);
+    }
+  }, [active, sequence]);
+
+  // Track the wall-clock start of the fade so the slight scale-down stays
+  // synchronized with the CSS opacity fade even after an interrupted roll.
+  useLayoutEffect(() => {
+    if (phase === "FADING_OUT") {
+      if (fadeStartRef.current === null) fadeStartRef.current = wallNow();
+    } else {
+      fadeStartRef.current = null;
+    }
+  }, [phase]);
+
+  // If the sequence disappears (ERROR/reset) drop the cached plan.
+  useEffect(() => {
+    if (sequenceId === null) {
+      stateRef.current.plan = null;
+      stateRef.current.planSequenceId = null;
+    }
+  }, [sequenceId]);
 
   useFrame(() => {
     const group = groupRef.current;
     if (!group) return;
-    const state = animationRef.current;
-    const restFace: DiceValue =
-      value ?? (phase === "COMPLETED" && sequence ? sequence.value : DICE_REST_FACE);
+    const state = stateRef.current;
+    const plan =
+      state.plan && state.planSequenceId === sequenceId ? state.plan : null;
 
-    if (animating && sequence) {
+    if (animating && sequence && plan) {
       const elapsed = wallNow() - sequence.startedAt;
-      computePoseQuaternion(
+      computeTumbleQuaternion(
         elapsed,
         state.fromQuaternion,
         sequence,
@@ -287,29 +296,51 @@ function DiceActor({
         group.quaternion,
         state.scratch,
       );
-
-      const travel = easeOutCubic(clamp(elapsed / DICE_TIMING.tumbleMs, 0, 1));
-      const restingOffset = getDiceRestOffset(sequence);
-      const x = state.startPosition.x + (restingOffset.x - state.startPosition.x) * travel;
-      const z = state.startPosition.z + (restingOffset.z - state.startPosition.z) * travel;
-      const y = elapsed >= DICE_TIMING.totalMs ? 0 : bounceHeightAt(elapsed);
-      group.position.set(x, y, z);
+      const support = getCubeSupportHeight(group.quaternion, DICE_GEOMETRY.size);
+      const pose = evaluateRollPose(plan, elapsed);
+      const ground = projection.boardToGround(
+        DICE_BOARD.centerX + pose.x,
+        DICE_BOARD.centerY + pose.y,
+      );
+      group.scale.setScalar(1);
+      group.position.set(ground.x, pose.lift + support, ground.z);
       return;
     }
 
-    // Static / settled pose (IDLE, COMPLETED, ERROR). Exact deterministic face.
-    state.lastSequenceId = null;
-    group.quaternion.copy(restOrientations[restFace]);
-    if (phase === "COMPLETED" && sequence) {
-      const restingOffset = getDiceRestOffset(sequence);
-      group.position.set(restingOffset.x, 0, restingOffset.z);
-    } else {
-      group.position.set(0, 0, 0);
+    // Settled result held on the board, then fading out with a slight
+    // scale reduction around its own centre.
+    if (
+      sequence &&
+      plan &&
+      (phase === "RESULT_DISPLAYED" || phase === "FADING_OUT")
+    ) {
+      const ground = projection.boardToGround(
+        DICE_BOARD.centerX + plan.rest.x,
+        DICE_BOARD.centerY + plan.rest.y,
+      );
+      const fade = easeOutCubic(fadeProgressSince(fadeStartRef.current));
+      const scale = 1 - (1 - FADE_END_SCALE) * fade;
+      group.position.set(
+        ground.x,
+        (DICE_GEOMETRY.size / 2) * scale,
+        ground.z,
+      );
+      group.quaternion.copy(state.targetQuaternion);
+      group.scale.setScalar(scale);
+      return;
     }
+
+    // Defensive static pose (the canvas is unmounted outside visible phases).
+    const restFace: DiceValue | null = value;
+    if (restFace === null) return;
+    const staticPose = staticPoses[restFace];
+    group.scale.setScalar(1);
+    group.position.set(staticPose.x, staticPose.y, staticPose.z);
+    group.quaternion.copy(staticPose.quaternion);
   });
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} visible={visible}>
       <RoundedBox
         args={CUBE_ARGS}
         radius={DICE_GEOMETRY.radius}
@@ -319,7 +350,7 @@ function DiceActor({
         castShadow
         receiveShadow
       >
-        <meshStandardMaterial color="#f8f1df" roughness={0.4} metalness={0.04} />
+        <meshStandardMaterial color="#fbf4e2" roughness={0.38} metalness={0.03} />
       </RoundedBox>
 
       {FACE_VALUES.map((face) => {
@@ -351,14 +382,22 @@ function DiceActor({
 function ContactShadow({
   phase,
   sequence,
+  value,
   active,
+  visible,
 }: {
   phase: AnimationPhase;
   sequence: DiceRollSequence | null;
+  value: DiceValue | null;
   active: boolean;
+  visible: boolean;
 }) {
   const meshRef = useRef<Mesh>(null);
-  const startRef = useRef({ x: 0, z: 0 });
+  const projection = useMemo(() => createBoardProjection(), []);
+  const planRef = useRef<{ id: number | null; plan: DiceRollPlan | null }>({
+    id: null,
+    plan: null,
+  });
 
   const texture = useMemo(() => {
     if (typeof document === "undefined") return null;
@@ -368,8 +407,8 @@ function ContactShadow({
     const context = canvas.getContext("2d");
     if (!context) return null;
     const gradient = context.createRadialGradient(64, 64, 4, 64, 64, 62);
-    gradient.addColorStop(0, "rgba(0, 0, 0, 0.55)");
-    gradient.addColorStop(0.55, "rgba(0, 0, 0, 0.26)");
+    gradient.addColorStop(0, "rgba(0, 0, 0, 0.58)");
+    gradient.addColorStop(0.55, "rgba(0, 0, 0, 0.28)");
     gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
     context.fillStyle = gradient;
     context.fillRect(0, 0, 128, 128);
@@ -382,58 +421,96 @@ function ContactShadow({
     [texture],
   );
 
-  const sequenceId = sequence?.id ?? null;
-  useLayoutEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    if (sequenceId !== null) startRef.current = { x: mesh.position.x, z: mesh.position.z };
-  }, [sequenceId]);
-
   const animating = active && Boolean(sequence?.animate);
+  const fadeStartRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (phase === "FADING_OUT") {
+      if (fadeStartRef.current === null) fadeStartRef.current = wallNow();
+    } else {
+      fadeStartRef.current = null;
+    }
+  }, [phase]);
+
   useFrame(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
     const material = mesh.material as MeshBasicMaterial;
+    const cache = planRef.current;
 
-    if (animating && sequence) {
+    if (sequence && cache.id !== sequence.id) {
+      cache.id = sequence.id;
+      cache.plan = createRollPlan(sequence);
+    } else if (!sequence && cache.id !== null) {
+      cache.id = null;
+      cache.plan = null;
+    }
+
+    if (animating && sequence && cache.plan) {
       const elapsed = wallNow() - sequence.startedAt;
-      const travel = easeOutCubic(clamp(elapsed / DICE_TIMING.tumbleMs, 0, 1));
-      const restingOffset = getDiceRestOffset(sequence);
-      const x = startRef.current.x + (restingOffset.x - startRef.current.x) * travel;
-      const z = startRef.current.z + (restingOffset.z - startRef.current.z) * travel;
-      const height = bounceHeightAt(elapsed);
-      const scale = 1 + height * 0.55;
-      mesh.position.set(x, DICE_GROUND_Y + 0.004, z);
+      const pose = evaluateRollPose(cache.plan, elapsed);
+      const ground = projection.boardToGround(
+        DICE_BOARD.centerX + pose.x,
+        DICE_BOARD.centerY + pose.y,
+      );
+      const lift = clamp(pose.lift, 0, DICE_MAX_LIFT);
+      const scale = 1 + lift * 1.9;
+      mesh.position.set(ground.x, 0.004, ground.z);
       mesh.scale.set(scale, scale, 1);
-      material.opacity = clamp(0.52 - height * 0.24, 0.14, 0.52);
+      material.opacity = clamp(0.5 - lift * 0.95, 0.1, 0.5);
       return;
     }
 
-    let x = 0;
-    let z = 0;
-    if (phase === "COMPLETED" && sequence) {
-      const restingOffset = getDiceRestOffset(sequence);
-      x = restingOffset.x;
-      z = restingOffset.z;
+    if (
+      sequence &&
+      cache.plan &&
+      (phase === "RESULT_DISPLAYED" || phase === "FADING_OUT")
+    ) {
+      const ground = projection.boardToGround(
+        DICE_BOARD.centerX + cache.plan.rest.x,
+        DICE_BOARD.centerY + cache.plan.rest.y,
+      );
+      const fade = easeOutCubic(fadeProgressSince(fadeStartRef.current));
+      const scale = 1 - (1 - FADE_END_SCALE) * fade;
+      mesh.position.set(ground.x, 0.004, ground.z);
+      mesh.scale.set(scale, scale, 1);
+      material.opacity = clamp(0.42 * (1 - fade), 0, 0.42);
+      return;
     }
-    mesh.position.set(x, DICE_GROUND_Y + 0.004, z);
+
+    let anchor: { x: number; y: number } | null = null;
+    if (value !== null) {
+      anchor = getDiceStaticAnchor(value);
+    }
+    if (!anchor) {
+      mesh.position.set(0, 0.004, 0);
+      mesh.scale.set(1, 1, 1);
+      material.opacity = 0.4;
+      return;
+    }
+    const ground = projection.boardToGround(
+      DICE_BOARD.centerX + anchor.x,
+      DICE_BOARD.centerY + anchor.y,
+    );
+    mesh.position.set(ground.x, 0.004, ground.z);
     mesh.scale.set(1, 1, 1);
-    material.opacity = 0.52;
+    material.opacity = 0.42;
   });
 
   if (!texture) return null;
   return (
     <mesh
       ref={meshRef}
+      visible={visible}
       rotation={[-Math.PI / 2, 0, 0]}
-      position={[0, DICE_GROUND_Y + 0.004, 0]}
+      position={[0, 0.004, 0]}
     >
-      <planeGeometry args={[1.6, 1.6]} />
+      <planeGeometry args={[0.5, 0.5]} />
       <meshBasicMaterial
         map={texture}
         transparent
         depthWrite={false}
-        opacity={0.52}
+        opacity={0.42}
         toneMapped={false}
       />
     </mesh>
@@ -452,6 +529,8 @@ function DiceScene({
   active: boolean;
 }) {
   const invalidate = useThree((state) => state.invalidate);
+  const visible =
+    VISIBLE_PHASES.has(phase) && (value !== null || sequence !== null);
 
   // Demand mode needs an explicit invalidation whenever the pose changes.
   useEffect(() => {
@@ -466,16 +545,24 @@ function DiceScene({
       <KeyLight />
       <directionalLight position={[-3.2, 2.4, -2.6]} intensity={0.55} color="#c3b3ff" />
 
-      <DiceActor phase={phase} sequence={sequence} value={value} active={active} />
-      <ContactShadow phase={phase} sequence={sequence} active={active} />
+      <DiceActor
+        phase={phase}
+        sequence={sequence}
+        value={value}
+        active={active}
+        visible={visible}
+      />
+      <ContactShadow
+        phase={phase}
+        sequence={sequence}
+        value={value}
+        active={active}
+        visible={visible}
+      />
 
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, DICE_GROUND_Y - 0.002, 0]}
-        receiveShadow
-      >
-        <planeGeometry args={[5.5, 5.5]} />
-        <shadowMaterial transparent opacity={0.28} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} receiveShadow>
+        <planeGeometry args={[4, 4]} />
+        <shadowMaterial transparent opacity={0.32} />
       </mesh>
     </>
   );
@@ -488,7 +575,9 @@ export default function DiceCanvas({
   maxDpr,
   onContextLost,
 }: DiceCanvasProps) {
-  const active = ACTIVE_PHASES.has(phase) && Boolean(sequence?.animate);
+  const active = ANIMATING_PHASES.has(phase) && Boolean(sequence?.animate);
+  const fading = phase === "FADING_OUT" && Boolean(sequence?.animate);
+  const continuous = active || fading;
   const optionsRef = useRef({ onContextLost });
   optionsRef.current = { onContextLost };
   const detachRef = useRef<(() => void) | null>(null);
@@ -518,7 +607,7 @@ export default function DiceCanvas({
       className="dice-canvas"
       shadows
       dpr={[1, maxDpr]}
-      frameloop={active ? "always" : "demand"}
+      frameloop={continuous ? "always" : "demand"}
       camera={{
         fov: DICE_CAMERA.fov,
         position: [
@@ -526,8 +615,8 @@ export default function DiceCanvas({
           DICE_CAMERA.position[1],
           DICE_CAMERA.position[2],
         ],
-        near: 0.1,
-        far: 30,
+        near: DICE_CAMERA.near,
+        far: DICE_CAMERA.far,
       }}
       gl={{
         antialias: true,

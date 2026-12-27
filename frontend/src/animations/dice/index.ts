@@ -12,16 +12,18 @@ export {
   type UseAuthoritativeDiceOptions,
 } from "./hooks/useAuthoritativeDiceAnimation";
 export {
-  DICE_BOUNCE_SEGMENTS,
+  DICE_BOARD,
   DICE_CAMERA,
   DICE_GEOMETRY,
-  DICE_GROUND_Y,
+  DICE_MAX_LIFT,
   DICE_MAX_VALUE,
   DICE_MIN_VALUE,
   DICE_PIPS,
   DICE_REST_FACE,
+  DICE_SAFE_APOTHEM,
   DICE_TIMING,
-  getDiceRestOffset,
+  getDiceStaticAnchor,
+  getDiceStaticYaw,
   type DiceRollSequence,
   type DiceValue,
   type PipPosition,
@@ -33,7 +35,33 @@ export {
   getFaceNormal,
   getFinalOrientation,
   getOrientationForFace,
+  getRestingOrientation,
   getTopFaceForOrientation,
   isValidDiceValue,
   slerpOrientation,
 } from "./utils/diceOrientation";
+export {
+  createRollPlan,
+  evaluateRollPose,
+  isInsideSafeHex,
+  clampToSafeHex,
+  type DiceBounceArc,
+  type DiceRollPlan,
+  type RollPose,
+  type Vec2,
+} from "./utils/diceTrajectory";
+export {
+  createBoardProjection,
+  createDiceCamera,
+  distanceInsideBoardHex,
+  projectPointToBoard,
+  type BoardGroundPoint,
+  type BoardPoint,
+  type BoardProjection,
+} from "./utils/boardProjection";
+export {
+  computeTumbleQuaternion,
+  createTumbleScratch,
+  getCubeSupportHeight,
+  type TumbleScratch,
+} from "./utils/diceMotion";

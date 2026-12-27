@@ -75,3 +75,60 @@ Next checkpoint: product-owner approval recorded, then Phase 3 implementation
   @react-three/fiber@8.17.10, @react-three/drei@9.114.3, @types/three@0.169.0.
 - Note: the worktree also contained unrelated edits in `backend/app/main.py`,
   `OnlineArea.tsx` and `onlineArea.test.tsx` that were left untouched.
+
+## Checkpoint 7 - On-board 3D dice throw redesign (2026-12-27)
+- Superseded the fixed sidebar die with a single on-board 3D die rendered in a
+  `.board-dice-layer` overlay inside a new `.board-surface` (1:1 square wrapper)
+  around `<Board />`; removed `<Dice3D>` from `.turn-card__dice` (info text kept).
+- Added board-space modules under `frontend/src/animations/dice/`:
+  `utils/boardProjection.ts` (calibrated perspective camera + inverse
+  homography board-pixel ↔ ground mapping, hex distance), `utils/diceTrajectory.ts`
+  (seeded throw plan: start/direction/distance/curve/launch/bounces/friction/yaw,
+  safe-hex clamping), `utils/diceMotion.ts` (multi-axis tumble + target slerp +
+  support height), and `getRestingOrientation` (yaw-preserving top face) in
+  `diceOrientation.ts`. `diceConfig.ts` now imports boardGeometry constants.
+- Rewrote `DiceCanvas` for board overlay: perspective camera, world-ground
+  mapping, lifted tumbling, final yawed face, contact shadow + shadow plane,
+  hidden when no value/sequence, demand frameloop when idle, disposal preserved.
+- Kept single `data-testid="dice"` DOM contract (wrapper always in board
+  overlay; 2D `<Dice>` fallback without WebGL/jsdom) and all authoritative
+  lifecycle logic unchanged.
+- Tests: 27 dice tests pass (17 `diceAnimation`, 10 `diceIntegration`),
+  including trajectory variation/determinism, hex containment of projected
+  tumbling silhouettes, camera round-trip, yaw orientations, overlay placement.
+- `npx.cmd tsc --noEmit` and `npm.cmd run build` pass (chunk-size warning only).
+  Full suite: 203 passed / 37 failed in one parallel run; 36 failures are the
+  pre-existing board/env baseline and the 37th (`onlineArea` host cancellation)
+  passes in isolation (timing-sensitive flake). All existing dice/GameScreen/WS
+  action tests pass. No backend edits. Knowledge doc added:
+  `.claude/knowledge/frontend-3d-dice.md`.
+
+## Checkpoint 8 - Temporary dice overlay fade-out/hide lifecycle (2026-12-27)
+- Extended shared phases to `IDLE / ROLLING / BOUNCING / SETTLING /
+  RESULT_DISPLAYED / FADING_OUT / HIDDEN / ERROR` (`VISIBLE_ANIMATION_PHASES`
+  covers ROLLING..FADING_OUT; `ACTIVE_ANIMATION_PHASES` remains rolling only).
+- `DICE_TIMING` adds `resultHoldMs: 450` and `fadeOutMs: 280`; `useDiceAnimation`
+  now holds the settled authoritative face, fades out, enters HIDDEN and clears
+  temporary sequence/display state. Same roll key rejected through result/fade/
+  hidden; newer roll supersedes and cancels pending hide timers via generation
+  guards; `finishNow` settles then holds/fades; reduced-motion/no-WebGL shows
+  the result briefly then fades/hides; unmount/visibility cleanup preserved.
+- `Dice3D` mounts the WebGL `DiceCanvas` only during visible phases and unmounts
+  it at HIDDEN/IDLE/ERROR (R3F disposes renderer/scene; actor disposes pip
+  geometry/material/shadow texture), keeps the single `data-testid="dice"`
+  wrapper contract, and renders the 2D fallback through the same CSS lifecycle.
+  `FADING_OUT` fades overlay opacity and eases the 3D die scale to 0.84 over
+  280 ms; `DiceCanvas` uses `always` frameloop only while active/fading and
+  `demand` during the result hold.
+- `GameScreen` keeps the existing turn-card result display and adds
+  `data-testid="dice-result"` / `data-value` / `aria-label="Dice result: N"` on
+  the existing `Rolled <strong>` node (exact text assertion preserved). Board
+  face fallback covers no-legal-move rolls where `state.dice_value` is null.
+- Tests: 29 dice tests pass (20 `diceAnimation`, 9 `diceIntegration`) including
+  hold/fade timing, hidden canvas removal, board/coin interaction after hide,
+  result retention, duplicate/supersede/stale-callback and unmount cleanup.
+  `npx.cmd tsc --noEmit` and `npm.cmd run build` pass (380 modules, JS
+  1,101.22 kB / gzip 309.02 kB, chunk-size warning only). Full suite 205 passed
+  / 37 failed, all failures in pre-existing unrelated board/geometry/hub/
+  localEngine/matchRoom tests. No backend/game-rule/WS changes. Knowledge doc
+  updated: `.claude/knowledge/frontend-3d-dice.md`.

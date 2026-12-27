@@ -1,5 +1,31 @@
 # Current Task
 
+## Latest task (2026-12-27): temporary dice overlay fade-out/hide lifecycle — DONE
+- Dice lifecycle is now `IDLE -> ROLLING -> BOUNCING -> SETTLING ->
+  RESULT_DISPLAYED (450 ms hold) -> FADING_OUT (280 ms fade + 0.84 scale) ->
+  HIDDEN`. HIDDEN unmounts the WebGL scene; temporary sequence/display state
+  is cleared; duplicate/stale timer guards and next-roll reuse verified.
+- Board overlay is hidden in IDLE/HIDDEN; existing right-panel
+  `Rolled <strong data-testid="dice-result" ...>` result remains visible with
+  unchanged text; coin selection works once hidden.
+- Verified: 29 dice tests pass; `tsc --noEmit` + build pass; full suite 205
+  passed / 37 failed (all pre-existing unrelated board/env tests). Details in
+  Checkpoint 8 and `.claude/knowledge/frontend-3d-dice.md`.
+
+## Previous task (2026-12-27): on-board 3D dice roll redesign — DONE
+- Replaced the fixed sidebar 3D die with a board-space overlay inside
+  `.board-surface` (`.board-dice-layer`), keeping the single `data-testid="dice"`
+  contract and 2D fallback.
+- Added seeded board-space trajectory (`diceTrajectory.ts`), calibrated camera
+  homography (`boardProjection.ts`), tumble/support helpers (`diceMotion.ts`)
+  and yawed resting orientations. Authoritative value always determines final
+  face; no backend/game-rule changes.
+- Verified: 27 dice tests pass; `tsc --noEmit` + `npm run build` pass; existing
+  36 unrelated board/env failures unchanged (one extra `onlineArea` flake in
+  parallel full run passes in isolation). Details in
+  `.claude/memory/CHECKPOINTS.md` Checkpoint 7 and
+  `.claude/knowledge/frontend-3d-dice.md`.
+
 ## Task
 Ludo Battle Arena master autonomous build (Phases 3-9) under the adopted
 baseline: G-2 Balanced 60, H-1 house suggestions, P-01 IDs/pairing, Parts B-E.

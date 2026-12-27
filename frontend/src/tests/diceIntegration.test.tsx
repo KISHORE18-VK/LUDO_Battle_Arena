@@ -5,6 +5,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiceCanvasProps } from "@/animations/dice/components/DiceCanvas";
+import { DICE_TIMING } from "@/animations/dice/constants/diceConfig";
 import GameScreen, { type GameScreenProps } from "@/features/game/GameScreen";
 import fixture from "./fixtures/backendViews.json";
 import type {
@@ -88,7 +89,7 @@ afterEach(() => {
 });
 
 describe("GameScreen 3D dice lifecycle", () => {
-  it("does not animate a roll that already existed on mount", () => {
+  it("does not animate a roll that already existed on mount and leaves the board clean", () => {
     renderScreen({
       match: views.rolled.match,
       events: eventsUpTo(views.rolled.match.last_event_seq),
@@ -97,16 +98,25 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(die).toHaveAttribute("data-value", "6");
     expect(die).toHaveAttribute("data-phase", "IDLE");
     expect(die).toHaveAttribute("data-renderer", "webgl");
+    expect(die).toHaveClass("dice--hidden");
+    // No permanent 3D scene on the board for an already-settled snapshot.
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+    // The result lives in the existing player panel instead.
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
+    expect(screen.getByText(/Rolled/)).toHaveTextContent(
+      "Rolled 6. Choose a highlighted token or a move below.",
+    );
     // Settled snapshot: move buttons are immediately usable.
     const options = screen.getAllByTestId("move-option");
     expect(options).toHaveLength(4);
     expect(options.every((option) => !(option as HTMLButtonElement).disabled)).toBe(true);
   });
 
-  it("animates only on a new authoritative roll and gates moves until settled", () => {
+  it("animates only on a new authoritative roll, holds the result, fades out and leaves the board clean", () => {
     vi.useFakeTimers();
     const { rerenderWith, onMove } = renderScreen();
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "IDLE");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
 
     rerenderWith({
       match: views.rolled.match,
@@ -128,27 +138,80 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(skip).toBeDisabled();
 
     act(() => {
-      vi.advanceTimersByTime(850);
+      vi.advanceTimersByTime(DICE_TIMING.rollMs);
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "BOUNCING");
     act(() => {
-      vi.advanceTimersByTime(330);
+      vi.advanceTimersByTime(DICE_TIMING.bounceMs);
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "SETTLING");
     act(() => {
-      vi.advanceTimersByTime(270);
+      vi.advanceTimersByTime(DICE_TIMING.settleMs);
     });
-    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "COMPLETED");
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
     expect(screen.getByTestId("dice")).not.toHaveClass("dice--rolling");
+    expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "6");
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
 
+    // Settled result stays visible briefly; moves unlock immediately.
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.resultHoldMs - 1);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
+    expect(screen.getByTestId("mock-dice-canvas")).toBeInTheDocument();
     const unlocked = screen.getAllByTestId("move-option");
     expect(unlocked.every((option) => !(option as HTMLButtonElement).disabled)).toBe(true);
     expect(screen.getByTestId("skip-button")).toBeEnabled();
     fireEvent.click(unlocked[0]);
     expect(onMove).toHaveBeenCalledTimes(1);
+
+    // Fade-out keeps the die on the board for the fade duration.
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "FADING_OUT");
+    expect(screen.getByTestId("dice")).toHaveClass("dice--fading-out");
+    expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "6");
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
+
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.fadeOutMs - 1);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "FADING_OUT");
+    expect(screen.getByTestId("mock-dice-canvas")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    // Hidden: the WebGL scene is unmounted, the board is unobstructed, and
+    // the authoritative result remains in the player panel.
+    const hidden = screen.getByTestId("dice");
+    expect(hidden).toHaveAttribute("data-phase", "HIDDEN");
+    expect(hidden).toHaveAttribute("data-value", "6");
+    expect(hidden).toHaveClass("dice--hidden");
+    expect(hidden).not.toHaveClass("dice--fading-out");
+    expect(hidden).not.toHaveClass("dice--rolling");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("dice")).toHaveLength(1);
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
+    expect(screen.getByText(/Rolled/)).toHaveTextContent(
+      "Rolled 6. Choose a highlighted token or a move below.",
+    );
+
+    // Coin selection keeps working after the die has disappeared.
+    const afterHide = screen.getAllByTestId("move-option");
+    const enabled = afterHide.find((option) => !(option as HTMLButtonElement).disabled)!;
+    fireEvent.click(enabled);
+    expect(onMove).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "HIDDEN");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
   });
 
-  it("animates a no-legal-move roll from its event and blocks the next roll until settled", () => {
+  it("animates a no-legal-move roll from its event, blocks the next roll until settled, then hides", () => {
     vi.useFakeTimers();
     const { rerenderWith, onRoll } = renderScreen();
     const passed = cloneMatch(views.started);
@@ -183,14 +246,28 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(onRoll).not.toHaveBeenCalled();
 
     act(() => {
-      vi.advanceTimersByTime(1450);
+      vi.advanceTimersByTime(DICE_TIMING.totalMs);
     });
-    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "COMPLETED");
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
     expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "");
+    expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "2");
     const enabledRoll = screen.getByTestId("roll-button");
     expect(enabledRoll).toBeEnabled();
     fireEvent.click(enabledRoll);
     expect(onRoll).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.resultHoldMs);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "FADING_OUT");
+    expect(screen.getByTestId("mock-dice-canvas")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.fadeOutMs);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "HIDDEN");
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+    expect(screen.getByTestId("roll-button")).toBeEnabled();
   });
 
   it("ignores historical event backfill for a roll already reflected in state", () => {
@@ -201,6 +278,7 @@ describe("GameScreen 3D dice lifecycle", () => {
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "IDLE");
     expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "6");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
 
     // Full history arrives later (socket sync); the roll is not replayed.
     rerenderWith({
@@ -210,9 +288,11 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(die).toHaveAttribute("data-phase", "IDLE");
     expect(die).toHaveAttribute("data-value", "6");
     expect(die).not.toHaveClass("dice--rolling");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
   });
 
-  it("settles immediately on turn change and clears the die on match completion", () => {
+  it("settles on turn change and hides on match completion", () => {
     vi.useFakeTimers();
     const first = renderScreen();
     first.rerenderWith({
@@ -227,7 +307,13 @@ describe("GameScreen 3D dice lifecycle", () => {
     turnState.current_team_id = "team_2";
     turnState.version = 3;
     first.rerenderWith({ match: turnChanged });
-    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "COMPLETED");
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
+    expect(screen.getByTestId("dice")).not.toHaveClass("dice--rolling");
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.resultHoldMs + DICE_TIMING.fadeOutMs);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "HIDDEN");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
     first.unmount();
 
     const second = renderScreen();
@@ -245,13 +331,16 @@ describe("GameScreen 3D dice lifecycle", () => {
     finishedState.phase = "COMPLETED";
     finishedState.version = views.rolled.match.state_version + 2;
     second.rerenderWith({ match: finished });
-    expect(screen.queryByTestId("dice")).not.toBeInTheDocument();
+    const settledDie = screen.getByTestId("dice");
+    expect(settledDie).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
+    expect(settledDie).not.toHaveClass("dice--rolling");
+    expect(screen.getAllByTestId("dice")).toHaveLength(1);
     expect(screen.getByText("The arena is sealed. Start a new battle or return to the hub.")).toBeInTheDocument();
-    expect(() => {
-      act(() => {
-        vi.advanceTimersByTime(5000);
-      });
-    }).not.toThrow();
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "HIDDEN");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
   });
 
   it("snaps to the authoritative result on reconnect/resync instead of replaying", () => {
@@ -266,7 +355,9 @@ describe("GameScreen 3D dice lifecycle", () => {
     const die = screen.getByTestId("dice");
     expect(die).toHaveAttribute("data-phase", "IDLE");
     expect(die).toHaveAttribute("data-value", "6");
-    expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "6");
+    expect(die).toHaveClass("dice--hidden");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
     const options = screen.getAllByTestId("move-option");
     expect(options.every((option) => !(option as HTMLButtonElement).disabled)).toBe(true);
   });
@@ -277,14 +368,17 @@ describe("GameScreen 3D dice lifecycle", () => {
     const failed = screen.getByTestId("dice");
     expect(failed).toHaveAttribute("data-phase", "ERROR");
     expect(failed).toHaveAttribute("data-value", "");
-    expect(failed).toHaveClass("dice--error");
-    expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "");
+    expect(failed).toHaveClass("dice", "dice--3d", "dice--error");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+    expect(screen.getByText("!")).toBeInTheDocument();
 
     rerenderWith({ error: null });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "IDLE");
+    expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
   });
 
-  it("honours prefers-reduced-motion by settling instantly without locking moves", () => {
+  it("honours prefers-reduced-motion by skipping the tumble without locking moves, then hides", () => {
+    vi.useFakeTimers();
     const originalMatchMedia = window.matchMedia;
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
@@ -307,11 +401,23 @@ describe("GameScreen 3D dice lifecycle", () => {
         events: eventsUpTo(views.rolled.match.last_event_seq),
       });
       const die = screen.getByTestId("dice");
-      expect(die).toHaveAttribute("data-phase", "COMPLETED");
+      expect(die).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
       expect(die).toHaveAttribute("data-value", "6");
       expect(die).not.toHaveClass("dice--rolling");
+      expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "6");
+      expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
       const options = screen.getAllByTestId("move-option");
       expect(options.every((option) => !(option as HTMLButtonElement).disabled)).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(DICE_TIMING.resultHoldMs);
+      });
+      expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "FADING_OUT");
+      act(() => {
+        vi.advanceTimersByTime(DICE_TIMING.fadeOutMs);
+      });
+      expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "HIDDEN");
+      expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+      expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
     } finally {
       Object.defineProperty(window, "matchMedia", {
         configurable: true,
@@ -319,6 +425,19 @@ describe("GameScreen 3D dice lifecycle", () => {
         value: originalMatchMedia,
       });
     }
+  });
+
+  it("renders exactly one dice overlay inside the board surface, not the sidebar", () => {
+    renderScreen();
+    const dice = screen.getAllByTestId("dice");
+    expect(dice).toHaveLength(1);
+    const surface = document.querySelector(".board-surface");
+    expect(surface).not.toBeNull();
+    expect(surface?.querySelector('[data-testid="arena-board"]')).not.toBeNull();
+    expect(surface?.querySelector(".board-dice-layer")).not.toBeNull();
+    expect(surface?.querySelector('[data-testid="dice"]')).toBe(dice[0]);
+    expect(document.querySelector(".turn-card [data-testid='dice']")).toBeNull();
+    expect(document.querySelector(".turn-card__dice-info")).not.toBeNull();
   });
 
   it("cleans up safely when unmounted mid-roll", () => {

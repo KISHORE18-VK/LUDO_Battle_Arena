@@ -6,16 +6,28 @@ export const ANIMATION_PHASES = [
   "ROLLING",
   "BOUNCING",
   "SETTLING",
-  "COMPLETED",
+  "RESULT_DISPLAYED",
+  "FADING_OUT",
+  "HIDDEN",
   "ERROR",
 ] as const;
 
 export type AnimationPhase = (typeof ANIMATION_PHASES)[number];
 
+/** Phases where the animation is still moving and gameplay actions are locked. */
 export const ACTIVE_ANIMATION_PHASES: readonly AnimationPhase[] = [
   "ROLLING",
   "BOUNCING",
   "SETTLING",
+];
+
+/** Phases where the temporary on-board animation overlay is visible. */
+export const VISIBLE_ANIMATION_PHASES: readonly AnimationPhase[] = [
+  "ROLLING",
+  "BOUNCING",
+  "SETTLING",
+  "RESULT_DISPLAYED",
+  "FADING_OUT",
 ];
 
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
