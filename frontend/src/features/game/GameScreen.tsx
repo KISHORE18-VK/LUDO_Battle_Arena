@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Board from "@/features/game/board/Board";
 import Dice3D from "@/animations/dice/components/Dice3D";
 import { useAuthoritativeDiceAnimation } from "@/animations/dice/hooks/useAuthoritativeDiceAnimation";
+import { useAuthoritativeCoinMovement } from "@/animations/coins";
 import type {
   EventView,
   LegalMove,
@@ -149,6 +150,18 @@ export default function GameScreen({
     error,
   });
 
+  // Authoritative character miniature movement. Only a new movement event
+  // carrying engine `steps` animates the 3D piece; reconnects/resyncs settle
+  // immediately and stale/duplicate events are ignored by the controller.
+  const coinMovement = useAuthoritativeCoinMovement({
+    state,
+    events,
+    matchId: match.match_id ?? null,
+    completed,
+    connection,
+  });
+  const coinsAnimating = coinMovement.isAnimating;
+
   const stateVersion = state?.version ?? 0;
   useEffect(() => {
     setSelectedTokenId(null);
@@ -230,7 +243,9 @@ export default function GameScreen({
     dice.sequence
       ? dice.sequence.value
       : null);
-  const usableMoves: LegalMove[] = myTurn ? match.legal_moves : [];
+  // Keep server-provided moves off the board and turn card until the die has
+  // finished revealing the roll that made those moves legal.
+  const usableMoves: LegalMove[] = myTurn && !diceAnimating ? match.legal_moves : [];
   const selectedMoves = selectedTokenId
     ? usableMoves.filter((move) => move.token_id === selectedTokenId)
     : [];
@@ -278,7 +293,7 @@ export default function GameScreen({
   const canTerminate = inProgress && Boolean(onTerminate) && isHost;
 
   const handleTokenClick = (teamId: string, tokenIndex: number) => {
-    if (!myTurn || diceAnimating) return;
+    if (!myTurn || diceAnimating || coinsAnimating) return;
     const tokenId = `${teamId}:token:${tokenIndex}`;
     const moves = usableMoves.filter((move) => move.token_id === tokenId);
     if (moves.length === 0) return;
@@ -291,8 +306,12 @@ export default function GameScreen({
   };
 
   const canRoll =
-    myTurn && state.phase === "AWAITING_ROLL" && !submitting && !diceAnimating;
-  const movesLocked = submitting || diceAnimating;
+    myTurn &&
+    state.phase === "AWAITING_ROLL" &&
+    !submitting &&
+    !diceAnimating &&
+    !coinsAnimating;
+  const movesLocked = submitting || diceAnimating || coinsAnimating;
 
   return (
     <div className="game-screen" data-testid="game-screen">
@@ -394,9 +413,17 @@ export default function GameScreen({
               currentTeamId={state.current_team_id}
               legalMoves={usableMoves}
               selectedTokenId={selectedTokenId}
-              onTokenClick={myTurn && !diceAnimating ? handleTokenClick : undefined}
+              onTokenClick={
+                myTurn && !diceAnimating && !coinsAnimating
+                  ? handleTokenClick
+                  : undefined
+              }
               highlightedTokenIds={flashTokenIds}
               lastMovedTokenId={lastMovedTokenId}
+              coinMovement={{
+                sequence: coinMovement.sequence,
+                phase: coinMovement.phase,
+              }}
             />
             <div className="board-dice-layer">
               <Dice3D
@@ -497,7 +524,9 @@ export default function GameScreen({
                       </p>
                     )}
                     {state.phase === "AWAITING_MOVE" && (
-                      <p>
+                      diceAnimating ? (
+                        <p role="status">Rolling the dice…</p>
+                      ) : <p>
                         Rolled{" "}
                         <strong
                           data-testid="dice-result"
@@ -569,7 +598,7 @@ export default function GameScreen({
                   </div>
                 )}
 
-                {(canRoll || (myTurn && state.phase === "AWAITING_MOVE")) && (
+                {(canRoll || (myTurn && state.phase === "AWAITING_MOVE" && !diceAnimating)) && (
                   <button
                     type="button"
                     className="btn btn--ghost btn--sm"

@@ -373,6 +373,59 @@ def evaluate_move(
     return MoveEvaluation(False, "Unsupported route")  # pragma: no cover
 
 
+def move_steps(
+    board: BoardConfiguration,
+    house_index: int,
+    option: MoveOption,
+) -> list[dict]:
+    """Authoritative ordered cells/progress positions visited by a resolved move.
+
+    The visual layer animates exactly this sequence (one transition per entry);
+    it never recalculates movement from the dice value.  A base exit is one
+    release transition onto the start cell, matching the engine rule that the
+    exit consumes the roll.  Every other route advances ``progress`` by one per
+    cell, switching from main track to the private lane after the home entry.
+    """
+    if option.exits_base:
+        return [
+            {
+                "state": TokenState.MAIN_TRACK.value,
+                "progress": 0,
+                "cell": board.main_cell(house_index, 0),
+                "lane_index": None,
+            }
+        ]
+    if option.from_progress is None or option.to_progress is None:
+        return []
+    steps: list[dict] = []
+    for progress in range(option.from_progress + 1, option.to_progress + 1):
+        if progress <= board.home_entry_progress:
+            steps.append(
+                {
+                    "state": TokenState.MAIN_TRACK.value,
+                    "progress": progress,
+                    "cell": board.main_cell(house_index, progress),
+                    "lane_index": None,
+                }
+            )
+        else:
+            lane_index = progress - board.lane_progress_offset
+            state = (
+                TokenState.FINISHED
+                if progress == board.finish_progress
+                else TokenState.HOME_LANE
+            )
+            steps.append(
+                {
+                    "state": state.value,
+                    "progress": progress,
+                    "cell": None,
+                    "lane_index": lane_index,
+                }
+            )
+    return steps
+
+
 def legal_move_options(
     board: BoardConfiguration = DEFAULT_BOARD,
     state: Optional[GameState] = None,

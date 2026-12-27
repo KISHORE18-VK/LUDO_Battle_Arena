@@ -1,6 +1,32 @@
 # Current Task
 
-## Latest task (2026-12-27): temporary dice overlay fade-out/hide lifecycle — DONE
+## Latest task (2026-12-27): character-based coin visual upgrade — DONE
+- Visual-only character upgrade: 24 unique fantasy characters (6 houses x 4
+  fixed roles: token index 0 fighter, 1 wise, 2 ruler, 3 healer). House IDs,
+  names, colours, token IDs, movement/capture rules, geometry, API/DB sync
+  untouched.
+- Added `frontend/src/animations/coins/` (`characterRegistry.ts`,
+  `HouseCharacterCoin.tsx`, `characterCoin.css`, `index.ts`) and exported from
+  `animations/index.ts`; `Board.tsx` token loop now renders
+  `HouseCharacterCoin`, resolving every token through the registry.
+- Added 24 transparent 768x768 WebP assets under
+  `frontend/public/assets/characters/{valkyrie,drakonis,northwolf,eldergrove,arcanum,ironclad}/`
+  plus original SVG art pipeline in `frontend/scripts/character-art/`.
+- Honest limits: image-generation tool unavailable (`Invalid credential`), so
+  assets are original vector-shaded 2.5D illustrations, not true 3D renders
+  and not AI-generated; they are non-placeholder and replaceable file-for-file.
+- Pending product confirmation: theme-derived gender defaults for DRAKONIS
+  (male dragonborn), ELDERGROVE (female dryads), ARCANUM (female high elves),
+  IRONCLAD (male dwarves), recorded as
+  `genderBasis: "theme-default-pending-confirmation"`.
+- Verified: 12 new tests pass (`characterCoins.test.tsx`); `tsc` + build pass
+  (dist copies 24 WebP); full suite 217 passed / 37 failed (baseline 205/37,
+  same pre-existing unrelated failures); dev preview screenshot checked base
+  slots + movable/selected/stacked/lane/finished states.
+- Docs: `docs/game-design/CHARACTER_DESIGN_SPEC.md` (§1-9) and
+  `.claude/knowledge/frontend-character-coins.md`.
+
+## Previous task (2026-12-27): temporary dice overlay fade-out/hide lifecycle — DONE
 - Dice lifecycle is now `IDLE -> ROLLING -> BOUNCING -> SETTLING ->
   RESULT_DISPLAYED (450 ms hold) -> FADING_OUT (280 ms fade + 0.84 scale) ->
   HIDDEN`. HIDDEN unmounts the WebGL scene; temporary sequence/display state

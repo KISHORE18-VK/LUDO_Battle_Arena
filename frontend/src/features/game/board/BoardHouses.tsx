@@ -1,8 +1,6 @@
 import { HOUSES } from "@/game/board";
 import {
   HOUSE_GEOMETRIES,
-  HOUSE_PLATE_CORNER_RADIUS,
-  HOUSE_PLATE_SIZE,
   HOUSE_SLOT_RADIUS,
   OUTER_HEX_VERTICES,
   toSvgPoints,
@@ -43,31 +41,14 @@ export default function BoardHouses({
               points={toSvgPoints(geometry.polygon)}
               fill={houseColour}
               fillOpacity={active ? 1 : 0.35}
-              stroke={BOARD_PALETTE.ink}
-              strokeWidth={1.6}
+              stroke={current ? "#e8c67a" : BOARD_PALETTE.ink}
+              strokeWidth={current ? 2.8 : 1.6}
               strokeLinejoin="round"
               data-testid="house-sector"
-            />
-            <g
-              transform={`translate(${geometry.plateCenter.x} ${geometry.plateCenter.y}) rotate(${geometry.angle})`}
-              data-testid="house-plate"
               data-house={house.id}
               data-active={active ? "true" : "false"}
-              opacity={active ? 1 : 0.5}
-            >
-              <rect
-                x={-HOUSE_PLATE_SIZE / 2}
-                y={-HOUSE_PLATE_SIZE / 2}
-                width={HOUSE_PLATE_SIZE}
-                height={HOUSE_PLATE_SIZE}
-                rx={HOUSE_PLATE_CORNER_RADIUS}
-                fill={BOARD_PALETTE.cell}
-                fillOpacity={1}
-                stroke={current ? "#e8c67a" : BOARD_PALETTE.ink}
-                strokeWidth={current ? 3 : 2}
-                className={current ? "house-plate house-plate--active" : "house-plate"}
-              />
-            </g>
+              className={current ? "house-sector house-sector--active" : "house-sector"}
+            />
             {geometry.slots.map((slot, index) => (
               <g
                 key={`base-slot-${index}`}

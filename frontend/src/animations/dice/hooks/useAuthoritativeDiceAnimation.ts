@@ -4,7 +4,7 @@
  * 3D dice never spins for historical rolls, reconnects, resync backfill or
  * unrelated state changes. It never generates a dice value. */
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ConnectionStatus } from "@/services/realtime";
 import type { EventView, PublicState } from "@/types";
 import { isWebGLAvailable } from "../../shared/animationUtils";
@@ -86,7 +86,10 @@ export function useAuthoritativeDiceAnimation({
     lastPlayerId: null,
   });
 
-  useEffect(() => {
+  // Start the animation during the commit that receives the authoritative
+  // result, before the browser paints the new state. Otherwise the result
+  // panel can reveal the number for one frame before the die begins rolling.
+  useLayoutEffect(() => {
     const tracker = trackerRef.current;
     const currentState = state;
     const version = currentState?.version ?? 0;

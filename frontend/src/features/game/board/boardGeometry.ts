@@ -6,6 +6,7 @@ import {
   SAFE_CELLS,
   TRACK_CELL_COUNT,
 } from "@/game/board";
+import { calculateHouseMiniaturePlacement } from "@/animations/coins/utils/houseMiniaturePlacement";
 
 export {
   BALANCED_HOUSES,
@@ -181,9 +182,6 @@ export const CORRIDOR_TRACK_SLOTS: readonly CorridorTrackSlot[] = [
   { offset: -1, row: 0, column: 2 },
   { offset: 0, row: 1, column: 2 },
   { offset: 1, row: 2, column: 2 },
-  { offset: 2, row: 3, column: 2 },
-  { offset: 3, row: 4, column: 2 },
-  { offset: 4, row: 5, column: 2 },
 ];
 
 export type CorridorCellKind = "buffer" | "track" | "lane";
@@ -336,7 +334,7 @@ function buildTrackCellPlacements(): ReadonlyMap<number, {
     }
   });
   if (placements.size !== TRACK_CELL_COUNT) {
-    throw new Error("Corridor geometry did not place all 78 main-track cells");
+    throw new Error(`Corridor geometry did not place all ${TRACK_CELL_COUNT} main-track cells`);
   }
   return placements;
 }
@@ -370,10 +368,23 @@ export const CORRIDOR_GRIDS: readonly (readonly (readonly CorridorGridCell[])[])
         const slot = CORRIDOR_TRACK_SLOTS.find(
           (candidate) => candidate.row === row && candidate.column === column,
         );
-        if (!slot) {
-          throw new Error(`Missing track slot for corridor cell row ${row} column ${column}`);
+        if (slot) {
+          const logicalCell = ((house.startCell + slot.offset) % TRACK_CELL_COUNT + TRACK_CELL_COUNT) % TRACK_CELL_COUNT;
+          return {
+            houseIndex,
+            houseId: house.id,
+            sectorIndex,
+            row,
+            column,
+            center,
+            rotationDegrees,
+            kind: "track" as const,
+            logicalCell,
+            laneIndex: null,
+            progress: null,
+          };
         }
-        const logicalCell = ((house.startCell + slot.offset) % TRACK_CELL_COUNT + TRACK_CELL_COUNT) % TRACK_CELL_COUNT;
+        // Cells without a track slot are buffer cells (between side lane and outer wall).
         return {
           houseIndex,
           houseId: house.id,
@@ -382,8 +393,8 @@ export const CORRIDOR_GRIDS: readonly (readonly (readonly CorridorGridCell[])[])
           column,
           center,
           rotationDegrees,
-          kind: "track" as const,
-          logicalCell,
+          kind: "buffer" as const,
+          logicalCell: null,
           laneIndex: null,
           progress: null,
         };
@@ -392,12 +403,12 @@ export const CORRIDOR_GRIDS: readonly (readonly (readonly CorridorGridCell[])[])
   },
 );
 
-/** Retained compatibility export: full 78-cell corridors have no buffer row. */
+/** Retained compatibility export: full 60-cell corridors have no buffer row. */
 export const CORRIDOR_BUFFER_CELLS: readonly CorridorGridCell[] = CORRIDOR_GRIDS.flatMap(
   (grid) => grid.flat().filter((cell) => cell.kind === "buffer"),
 );
 
-/** Shared 78-position main-track coordinate array indexed by logical cell. */
+/** Shared 60-position main-track coordinate array indexed by logical cell. */
 export const MAIN_TRACK_COORDINATES: readonly Point[] = Array.from(
   { length: TRACK_CELL_COUNT },
   (_, cell) => {
@@ -653,7 +664,7 @@ export const SECTOR_GEOMETRIES: readonly {
 
 /* --------------------------- Neighbour topology -------------------------- */
 
-/** Logical circular route neighbours (previous/next cell mod 78). */
+/** Logical circular route neighbours (previous/next cell mod 60). */
 export const TRACK_ROUTE_NEIGHBOURS: ReadonlyMap<number, readonly [number, number]> = new Map(
   Array.from({ length: TRACK_CELL_COUNT }, (_, cell) => [
     cell,
@@ -695,12 +706,6 @@ const HOUSE_PLATE_RADIUS = 212.5;
 export const HOUSE_PLATE_SIZE = 79.5;
 export const HOUSE_PLATE_CORNER_RADIUS = 9;
 export const HOUSE_SLOT_RADIUS = 14.7;
-const HOUSE_SLOT_OFFSETS: readonly Point[] = [
-  { x: -18.7, y: -18.7 },
-  { x: 18.7, y: -18.7 },
-  { x: -18.7, y: 18.7 },
-  { x: 18.7, y: 18.7 },
-];
 
 function plateRotation(vertexAngle: number): number {
   const reduced = ((vertexAngle % 90) + 90) % 90;
@@ -725,7 +730,6 @@ export const HOUSE_GEOMETRIES: readonly {
   const vertexAngle = HOUSE_VERTEX_ANGLES[houseIndex];
   const corridorAngle = HOUSE_CORRIDOR_ANGLES[houseIndex];
   const angle = plateRotation(vertexAngle);
-  const slotRadians = (angle * Math.PI) / 180;
   const plateCenter = pointOnRay(BOARD_CENTER, HOUSE_PLATE_RADIUS, vertexAngle);
 
   const sharedInnerPoint = pointOnRay(BOARD_CENTER, 3 * CELL_SIZE, vertexAngle);
@@ -759,12 +763,11 @@ export const HOUSE_GEOMETRIES: readonly {
     outerCornerCounterClockwise,
   ];
 
-  const slots: readonly Point[] = HOUSE_SLOT_OFFSETS.map((offset) =>
-    roundPoint({
-      x: plateCenter.x + offset.x * Math.cos(slotRadians) - offset.y * Math.sin(slotRadians),
-      y: plateCenter.y + offset.x * Math.sin(slotRadians) + offset.y * Math.cos(slotRadians),
-    }),
-  );
+  // Home slot anchors are presentation coordinates. They are calculated from
+  // each real house polygon so the four coins frame a validated center area.
+  const slots = calculateHouseMiniaturePlacement(polygon, {
+    coinRadius: HOUSE_SLOT_RADIUS,
+  }).coinAnchors.map(roundPoint);
 
   return {
     index: houseIndex,

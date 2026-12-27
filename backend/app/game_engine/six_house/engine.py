@@ -59,6 +59,7 @@ from .movement import (
     coerce_route,
     evaluate_move,
     legal_move_options,
+    move_steps,
 )
 from .scheduler import next_slot
 
@@ -736,6 +737,7 @@ class ArenaEngine:
         s = replace(state, teams=tuple(new_teams))
 
         # --- movement events -------------------------------------------------
+        steps = move_steps(self.board, team.house_index, option)
         if option.exits_base:
             emitter.emit(
                 EventType.TOKEN_EXITED_BASE,
@@ -747,6 +749,7 @@ class ArenaEngine:
                 to_state=option.to_state.value,
                 to_progress=option.to_progress,
                 to_cell=option.to_cell,
+                steps=steps,
                 round=s.round_number,
                 opportunity_number=s.opportunity_number,
             )
@@ -764,6 +767,7 @@ class ArenaEngine:
                 to_progress=option.to_progress,
                 lane_index=option.to_lane_index,
                 finished=option.finishes,
+                steps=steps,
                 round=s.round_number,
                 opportunity_number=s.opportunity_number,
             )
@@ -782,6 +786,7 @@ class ArenaEngine:
                 to_progress=option.to_progress,
                 to_cell=option.to_cell,
                 lane_index=option.to_lane_index,
+                steps=steps,
                 round=s.round_number,
                 opportunity_number=s.opportunity_number,
             )

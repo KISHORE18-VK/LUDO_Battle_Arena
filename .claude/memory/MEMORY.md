@@ -36,6 +36,18 @@ Index of working memory files:
   scene; result remains in the right-hand panel. 29 dice tests; `tsc` + build
   pass; full suite 205 passed / 37 pre-existing unrelated failures. See
   `.claude/knowledge/frontend-3d-dice.md` and Checkpoint 8.
+- **Character coins (2026-12-27):** visual-only character upgrade wired:
+  registry + `HouseCharacterCoin` in `frontend/src/animations/coins/`, Board
+  token loop integrated, 24 unique 768x768 transparent WebP assets in
+  `frontend/public/assets/characters/<house>/<role>.webp`, original SVG art
+  pipeline in `frontend/scripts/character-art/`. Images are vector-shaded
+  2.5D illustrations (AI image tool returned `Invalid credential`; no 3D
+  renderer available) — replaceable file-for-file. 12 new tests;
+  `tsc` + build pass; full suite 217 passed / 37 pre-existing unrelated
+  failures (same 10 failed files). Gender defaults for DRAKONIS, ELDERGROVE,
+  ARCANUM, IRONCLAD are pending product confirmation. See
+  `.claude/knowledge/frontend-character-coins.md`,
+  `docs/game-design/CHARACTER_DESIGN_SPEC.md`.
 - **Canonical docs:** `docs/architecture/LUDO_GAME_RULES.md`,
   `docs/architecture/PHASE_2_GEOMETRY_AND_DECISION_PACKAGE.md`,
   `docs/game-design/PHASE_3_PRODUCT_DECISION_REGISTER.md`,

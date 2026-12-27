@@ -1,0 +1,183 @@
+import type { KeyboardEvent } from "react";
+import type { TokenView } from "@/types";
+import {
+  characterForHouseIndex,
+  type CharacterDefinition,
+} from "./characterRegistry";
+import "./styles/coinAnimations.css";
+
+/**
+ * Interaction/DOM wrapper for one existing board token.
+ *
+ * The game piece itself is the real 3D GLB miniature rendered by
+ * `CharacterCoinLayer` on the WebGL overlay above the board. This SVG `<g>`
+ * only keeps the established token contract (`data-testid="token"`, token
+ * attributes, `token--<kind>`/state classes, ARIA label, click + keyboard
+ * activation), the ground halo/finished ring hooks and the compact number/★
+ * badge. It never renders a cartoon image or a flat token disc in place of the
+ * character.
+ */
+
+/** Token position families already produced by the board layout code. */
+export type CharacterCoinPositionKind = "base" | "track" | "lane" | "finished";
+
+/** Halo / finished ring radius in board units; fits inside one 29.5 cell. */
+export const CHARACTER_COIN_RING_RADIUS = 13.4;
+
+export interface HouseCharacterCoinProps {
+  token: TokenView;
+  /** Existing team house index (0..5); resolved through the registry. */
+  houseIndex: number;
+  /** Existing house/team display name used in the unchanged ARIA label. */
+  houseName: string;
+  teamId: string;
+  /** Existing team colour, used for halo/badge accents. */
+  colourHex: string;
+  x: number;
+  y: number;
+  kind: CharacterCoinPositionKind;
+  movable?: boolean;
+  selected?: boolean;
+  captured?: boolean;
+  moved?: boolean;
+  /** True only when movable AND an activation handler exists. */
+  interactive?: boolean;
+  onActivate?: () => void;
+  /** Optional explicit definition; defaults to registry lookup by house + index. */
+  character?: CharacterDefinition;
+}
+
+const TOKEN_STATE_LABELS: Readonly<Record<TokenView["state"], string>> = {
+  BASE: "base",
+  MAIN_TRACK: "main track",
+  HOME_LANE: "home lane",
+  FINISHED: "finished",
+};
+
+export default function HouseCharacterCoin({
+  token,
+  houseIndex,
+  houseName,
+  teamId,
+  colourHex,
+  x,
+  y,
+  kind,
+  movable = false,
+  selected = false,
+  captured = false,
+  moved = false,
+  interactive = false,
+  onActivate,
+  character,
+}: HouseCharacterCoinProps) {
+  const resolved = character ?? characterForHouseIndex(houseIndex, token.index);
+  const stateLabel = TOKEN_STATE_LABELS[token.state] ?? token.state.toLowerCase().replace("_", " ");
+  const finished = kind === "finished" || token.state === "FINISHED";
+
+  const classes = [
+    "token",
+    "character-coin",
+    `character-coin--${resolved.role}`,
+    `token--${kind}`,
+    movable ? "token--movable" : "",
+    selected ? "token--selected" : "",
+    captured ? "token--captured" : "",
+    moved ? "token--moved" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const canActivate = interactive && typeof onActivate === "function";
+  const badgeLabel = finished ? "★" : String(token.index + 1);
+
+  const handleKeyDown = canActivate
+    ? (event: KeyboardEvent<SVGGElement>) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onActivate();
+        }
+      }
+    : undefined;
+
+  return (
+    <g
+      className={classes}
+      data-testid="token"
+      data-token-id={token.id}
+      data-team-id={teamId}
+      data-token-index={token.index}
+      data-token-state={token.state}
+      data-cell={token.cell ?? undefined}
+      data-character-id={resolved.id}
+      data-character-role={resolved.role}
+      data-character-gender={resolved.gender}
+      data-character-species={resolved.species}
+      data-character-asset={resolved.assetPath}
+      data-character-display-name={resolved.displayName}
+      data-animation-idle={resolved.animation.idle}
+      data-animation-move={resolved.animation.move}
+      data-animation-selected={resolved.animation.selected}
+      transform={`translate(${x} ${y})`}
+      role={canActivate ? "button" : undefined}
+      tabIndex={canActivate ? 0 : undefined}
+      aria-label={`${houseName} token ${token.index + 1} (${stateLabel})`}
+      onClick={canActivate ? () => onActivate() : undefined}
+      onKeyDown={handleKeyDown}
+    >
+      {/* Invisible hit target over the 3D miniature's footprint. */}
+      <circle
+        r={CHARACTER_COIN_RING_RADIUS}
+        className="character-coin__hit"
+        fill="transparent"
+        pointerEvents="all"
+      />
+      {(movable || selected) && (
+        <circle
+          r={CHARACTER_COIN_RING_RADIUS}
+          className={selected ? "token-halo token-halo--selected" : "token-halo"}
+          fill="none"
+          stroke={selected ? "#ffe9b0" : colourHex}
+          strokeWidth={selected ? 2.4 : 1.6}
+          pointerEvents="none"
+        />
+      )}
+      {finished && (
+        <circle
+          r={CHARACTER_COIN_RING_RADIUS}
+          className="character-coin__finished-ring"
+          fill="none"
+          stroke="#f7d67a"
+          strokeWidth={1.7}
+          pointerEvents="none"
+        />
+      )}
+      {/* Existing token number / finished star kept as a compact badge. */}
+      <g className="character-coin__badge" pointerEvents="none">
+        <circle
+          cx={9.6}
+          cy={9.6}
+          r={4.9}
+          fill={colourHex}
+          stroke="#fff8e7"
+          strokeWidth={1.1}
+        />
+        <circle cx={9.6} cy={9.6} r={4.9} fill="rgba(8,7,20,.16)" />
+        <text
+          x={9.6}
+          y={11.3}
+          textAnchor="middle"
+          className={
+            finished
+              ? "token__label character-coin__badge-label character-coin__badge-label--finished"
+              : "token__label character-coin__badge-label"
+          }
+          fill="#fffdf7"
+          fontSize={finished ? 6.6 : 6}
+        >
+          {badgeLabel}
+        </text>
+      </g>
+    </g>
+  );
+}

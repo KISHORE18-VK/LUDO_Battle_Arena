@@ -33,7 +33,7 @@ export interface TrackCellLayout {
 }
 
 /**
- * Explicit 78-position route laid out on six 3-lane x 6-row corridors.
+ * Explicit 60-position route laid out on six 3-lane x 6-row corridors.
  * Every logical cell 0..77 maps one-to-one to a corridor cell and consecutive
  * cell indices advance clockwise through the corridors in logical house order
  * (0..5). Each physical corridor holds thirteen consecutive logical positions,

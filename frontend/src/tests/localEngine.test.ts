@@ -989,7 +989,7 @@ describe("placements, abandonment and termination", () => {
         { house: "NORTHWOLF", name: "Northwolf", players: [{ name: "Ceto" }] },
       ],
     });
-    // Team 1: one finished token (67) + token at progress 10 (11) = 78, no finished-token lead over team 2's score.
+    // Team 1: one finished token (67) + token at progress 10 (11) = 60, no finished-token lead over team 2's score.
     setToken(match, "team_1", 0, tokenPatch("FINISHED", 65, null));
     setToken(match, "team_1", 1, tokenPatch("MAIN_TRACK", 9, 9));
     // Team 2: two tokens deep on the track: 30 + 30 = 60, fewer finished tokens than team 1? no,
@@ -1007,7 +1007,7 @@ describe("placements, abandonment and termination", () => {
       team.finished_count = finished;
       team.progress_score = score;
     };
-    patchTeam("team_1", 1, 78);
+    patchTeam("team_1", 1, 60);
     patchTeam("team_2", 0, 40);
     patchTeam("team_3", 4, 268);
     const afterAbandon = localAbandonTeam(match, "team_3", "team_3_p1").match;
@@ -1029,7 +1029,7 @@ describe("placements, abandonment and termination", () => {
     ]);
     expect(finished.match.state!.placements[0]).toMatchObject({
       finished_tokens: 1,
-      progress_score: 78,
+      progress_score: 60,
     });
     expect(finished.events.find((event) => event.type === "MatchFinished")?.payload).toMatchObject({
       reason: "ADMIN",

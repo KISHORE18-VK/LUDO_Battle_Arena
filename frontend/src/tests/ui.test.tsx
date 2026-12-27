@@ -126,8 +126,8 @@ describe("Board geometry", () => {
       [9, 19, 29, 39, 49, 59],
     );
 
-    const plates = screen.getAllByTestId("house-plate");
-    expect(plates.map((plate) => plate.getAttribute("data-house"))).toEqual([
+    const houseSectors = screen.getAllByTestId("house-sector");
+    expect(houseSectors.map((sector) => sector.getAttribute("data-house"))).toEqual([
       "VALKYRIE",
       "DRAKONIS",
       "NORTHWOLF",
@@ -136,7 +136,7 @@ describe("Board geometry", () => {
       "IRONCLAD",
     ]);
     // The started fixture only uses three houses, so the other three are dimmed.
-    expect(plates.map((plate) => plate.getAttribute("data-active"))).toEqual([
+    expect(houseSectors.map((sector) => sector.getAttribute("data-active"))).toEqual([
       "true",
       "true",
       "true",
@@ -175,8 +175,8 @@ describe("Board geometry", () => {
 
   it("dims inactive houses when activeHouseIndices excludes them", () => {
     render(<Board teams={teams} activeHouseIndices={[0, 2]} />);
-    const plates = screen.getAllByTestId("house-plate");
-    expect(plates.map((plate) => plate.getAttribute("data-active"))).toEqual([
+    const houseSectors = screen.getAllByTestId("house-sector");
+    expect(houseSectors.map((sector) => sector.getAttribute("data-active"))).toEqual([
       "true",
       "false",
       "true",

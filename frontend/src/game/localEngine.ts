@@ -15,6 +15,7 @@ import type {
   LocalMatchView,
   MatchView,
   MoveRoute,
+  MoveStepView,
   PlayerSeat,
   PlacementRecord,
   PublicState,
@@ -288,6 +289,46 @@ export function computeLocalLegalMoves(
     });
   }
   return moves;
+}
+
+/**
+ * Authoritative ordered per-cell transitions for a resolved local move.
+ * Mirrors backend `move_steps`: a base exit consumes the roll as one release
+ * transition onto the start cell; every other route visits one cell per
+ * progress increment, switching to the private lane after progress 74.
+ */
+export function localMoveSteps(move: LegalMove, houseIndex: number): MoveStepView[] {
+  const startCell = (HOUSES[houseIndex] ?? HOUSES[0]).startCell;
+  if (move.exits_base) {
+    return [
+      {
+        state: "MAIN_TRACK",
+        progress: 0,
+        cell: startCell % TRACK_CELL_COUNT,
+        lane_index: null,
+      },
+    ];
+  }
+  if (move.from_progress === null || move.to_progress === null) return [];
+  const steps: MoveStepView[] = [];
+  for (let progress = move.from_progress + 1; progress <= move.to_progress; progress += 1) {
+    if (progress <= HOME_ENTRY_PROGRESS) {
+      steps.push({
+        state: "MAIN_TRACK",
+        progress,
+        cell: (startCell + progress) % TRACK_CELL_COUNT,
+        lane_index: null,
+      });
+    } else {
+      steps.push({
+        state: progress === FINISH_PROGRESS ? "FINISHED" : "HOME_LANE",
+        progress,
+        cell: null,
+        lane_index: progress - LANE_PROGRESS_OFFSET,
+      });
+    }
+  }
+  return steps;
 }
 
 /* ------------------------- snapshot construction ------------------------ */
@@ -919,6 +960,7 @@ export function localMove(
   token.cell = move.to_cell;
 
   // --- movement event --------------------------------------------------------
+  const steps = localMoveSteps(move, team.house_index);
   if (move.exits_base) {
     tx.emit("TokenExitedBase", {
       team_id: team.id,
@@ -929,6 +971,7 @@ export function localMove(
       to_state: move.to_state,
       to_progress: move.to_progress,
       to_cell: move.to_cell,
+      steps,
       ...schedule,
     });
   } else if (move.enters_lane) {
@@ -944,6 +987,7 @@ export function localMove(
       to_progress: move.to_progress,
       lane_index: move.to_lane_index,
       finished: move.finishes,
+      steps,
       ...schedule,
     });
   } else {
@@ -960,6 +1004,7 @@ export function localMove(
       to_progress: move.to_progress,
       to_cell: move.to_cell,
       lane_index: move.to_lane_index,
+      steps,
       ...schedule,
     });
   }

@@ -9,7 +9,7 @@
   transition: filter 0.3s ease;
 }
 
-.house-plate--active {
+.house-sector--active {
   filter: drop-shadow(0 0 12px rgba(232, 198, 122, 0.42));
 }
 

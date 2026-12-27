@@ -28,6 +28,18 @@ export interface HouseInfo {
 
 export type TokenState = "BASE" | "MAIN_TRACK" | "HOME_LANE" | "FINISHED";
 
+/**
+ * One authoritative per-cell transition supplied by the engine on movement
+ * events.  The visual layer animates exactly this ordered list; it never
+ * derives cells or lane indexes from the dice value itself.
+ */
+export interface MoveStepView {
+  state: Exclude<TokenState, "BASE"> | string;
+  progress: number;
+  cell: number | null;
+  lane_index: number | null;
+}
+
 export interface TokenView {
   id: string;
   index: number;

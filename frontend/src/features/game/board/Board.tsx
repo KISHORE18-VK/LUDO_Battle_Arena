@@ -5,6 +5,13 @@ import { BOARD_SIZE } from "./boardGeometry";
 import { laneCellAt } from "./homeLaneLayout";
 import { trackCellAt } from "./boardLayout";
 import { stackOffset, tokenPosition, type TokenPositionKind } from "./tokenPosition";
+import {
+  CharacterCoinLayer,
+  HouseCharacterCoin,
+  type CharacterCoinActor,
+  type CoinMovementPhase,
+  type CoinMovementSequence,
+} from "@/animations/coins";
 import BoardCells from "./BoardCells";
 import BoardCenter from "./BoardCenter";
 import BoardHouses from "./BoardHouses";
@@ -25,12 +32,18 @@ export interface BoardProps {
   onTokenClick?: (teamId: string, tokenIndex: number) => void;
   highlightedTokenIds?: string[];
   lastMovedTokenId?: string | null;
+  /** Authoritative per-cell movement animation supplied by GameScreen. */
+  coinMovement?: {
+    sequence: CoinMovementSequence | null;
+    phase: CoinMovementPhase;
+  };
 }
 
 interface PlacedToken {
   token: TokenView;
   teamId: string;
   teamName: string;
+  houseIndex: number;
   colourHex: string;
   x: number;
   y: number;
@@ -47,6 +60,7 @@ export default function Board({
   onTokenClick,
   highlightedTokenIds = [],
   lastMovedTokenId = null,
+  coinMovement,
 }: BoardProps) {
   const activeHouses = useMemo(() => {
     if (activeHouseIndices && activeHouseIndices.length > 0) return new Set(activeHouseIndices);
@@ -99,6 +113,7 @@ export default function Board({
       token: TokenView;
       teamId: string;
       teamName: string;
+      houseIndex: number;
       colourHex: string;
       kind: TokenPositionKind;
       x: number;
@@ -113,6 +128,7 @@ export default function Board({
           token,
           teamId: team.id,
           teamName: team.name,
+          houseIndex: team.house_index,
           colourHex: team.colour_hex,
           kind: position.kind,
           x: position.x,
@@ -133,9 +149,35 @@ export default function Board({
     return placed;
   }, [teams]);
 
-  const highlighted = new Set(highlightedTokenIds);
+  const highlighted = useMemo(() => new Set(highlightedTokenIds), [highlightedTokenIds]);
+
+  // One actor per rendered token; x/y are the exact board-SVG anchors shared
+  // with the HouseCharacterCoin <g> (including stack offsets), so the 3D GLB
+  // miniature's pedestal stands on the same cell centre as its interaction hook.
+  const actors = useMemo<CharacterCoinActor[]>(
+    () =>
+      placedTokens.map((placed) => ({
+        tokenId: placed.token.id,
+        teamId: placed.teamId,
+        houseIndex: placed.houseIndex,
+        houseName: placed.teamName,
+        colourHex: placed.colourHex,
+        tokenIndex: placed.token.index,
+        tokenState: placed.token.state,
+        kind: placed.kind,
+        x: placed.x,
+        y: placed.y,
+        movable: movableTokenIds.has(placed.token.id),
+        selected: selectedTokenId === placed.token.id,
+        moved: lastMovedTokenId === placed.token.id,
+        captured: highlighted.has(placed.token.id),
+        finished: placed.kind === "finished" || placed.token.state === "FINISHED",
+      })),
+    [highlighted, lastMovedTokenId, movableTokenIds, placedTokens, selectedTokenId],
+  );
 
   return (
+    <>
     <svg
       className="arena-board"
       viewBox={`0 0 ${BOARD_SIZE} ${BOARD_SIZE}`}
@@ -162,64 +204,35 @@ export default function Board({
       ))}
 
       {placedTokens.map((placed) => {
-        const { token, teamId, teamName, colourHex, x, y, kind } = placed;
+        const { token, teamId, teamName, houseIndex, colourHex, x, y, kind } = placed;
         const movable = movableTokenIds.has(token.id);
-        const selected = selectedTokenId === token.id;
-        const isHighlighted = highlighted.has(token.id);
-        const isLastMoved = lastMovedTokenId === token.id;
-        const radius = kind === "base" ? 8.2 : 8;
-        const classes = [
-          "token",
-          `token--${kind}`,
-          movable ? "token--movable" : "",
-          selected ? "token--selected" : "",
-          isHighlighted ? "token--captured" : "",
-          isLastMoved ? "token--moved" : "",
-        ].filter(Boolean).join(" ");
         const interactive = movable && typeof onTokenClick === "function";
         return (
-          <g
+          <HouseCharacterCoin
             key={token.id}
-            className={classes}
-            data-testid="token"
-            data-token-id={token.id}
-            data-team-id={teamId}
-            data-token-index={token.index}
-            data-token-state={token.state}
-            data-cell={token.cell ?? undefined}
-            transform={`translate(${x} ${y})`}
-            role={interactive ? "button" : undefined}
-            tabIndex={interactive ? 0 : undefined}
-            aria-label={`${teamName} token ${token.index + 1} (${token.state.toLowerCase().replace("_", " ")})`}
-            onClick={interactive ? () => onTokenClick?.(teamId, token.index) : undefined}
-            onKeyDown={interactive ? (event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onTokenClick?.(teamId, token.index);
-              }
-            } : undefined}
-          >
-            {(movable || selected) && (
-              <circle
-                r={radius + 4}
-                className={selected ? "token-halo token-halo--selected" : "token-halo"}
-                fill="none"
-                stroke={selected ? "#ffe9b0" : colourHex}
-                strokeWidth={selected ? 2.6 : 1.8}
-              />
-            )}
-            {kind === "finished" && (
-              <circle r={radius + 2.5} fill="none" stroke="#f7d67a" strokeWidth={1.8} />
-            )}
-            <circle r={radius} fill={colourHex} stroke="#fff8e7" strokeWidth={1.6} />
-            <circle r={radius - 2.5} fill="rgba(8,7,20,.24)" />
-            <circle cx={-radius * 0.3} cy={-radius * 0.34} r={radius * 0.24} fill="rgba(255,255,255,.38)" />
-            <text x={0} y={3} textAnchor="middle" className="token__label" fill="#fffdf7">
-              {kind === "finished" ? "★" : token.index + 1}
-            </text>
-          </g>
+            token={token}
+            houseIndex={houseIndex}
+            houseName={teamName}
+            teamId={teamId}
+            colourHex={colourHex}
+            x={x}
+            y={y}
+            kind={kind}
+            movable={movable}
+            selected={selectedTokenId === token.id}
+            captured={highlighted.has(token.id)}
+            moved={lastMovedTokenId === token.id}
+            interactive={interactive}
+            onActivate={interactive ? () => onTokenClick?.(teamId, token.index) : undefined}
+          />
         );
       })}
     </svg>
+    <CharacterCoinLayer
+      actors={actors}
+      sequence={coinMovement?.sequence ?? null}
+      phase={coinMovement?.phase ?? "IDLE"}
+    />
+    </>
   );
 }

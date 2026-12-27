@@ -1,0 +1,53 @@
+/* Character coin interaction wrapper + 3D board overlay presentation. */
+
+.board-coin-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.board-coin-layer > div {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.board-coin-layer canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  outline: none;
+  touch-action: none;
+  pointer-events: none;
+}
+
+.character-coin {
+  --character-coin-glow: rgba(255, 233, 176, 0.9);
+}
+
+.character-coin__hit {
+  pointer-events: all;
+}
+
+.character-coin__badge {
+  pointer-events: none;
+  filter: drop-shadow(0 0.5px 0.7px rgba(8, 7, 20, 0.55));
+}
+
+/* Keep the shared token label typography but scale it to the compact badge. */
+.character-coin .token__label {
+  font-family: var(--font-body);
+  font-weight: 800;
+  pointer-events: none;
+  user-select: none;
+}
+
+.character-coin__badge-label {
+  font-size: 6px;
+}
+
+.character-coin__badge-label--finished {
+  font-size: 6.6px;
+}
