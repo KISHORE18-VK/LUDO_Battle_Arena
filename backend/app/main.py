@@ -134,6 +134,7 @@ def create_app() -> FastAPI:
         content = {
             "status": "healthy" if db_healthy else "degraded",
             "database": "connected" if db_healthy else "disconnected",
+            "database_name": settings.mongodb_database,
         }
         return content if db_healthy else JSONResponse(status_code=503, content=content)
 

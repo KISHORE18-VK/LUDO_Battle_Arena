@@ -13,7 +13,7 @@ import type {
   TokenResponse,
 } from "@/types";
 import fixture from "./fixtures/backendViews.json";
-import { installFetch, installWebSocket } from "./testUtils";
+import { apiError, installFetch, installWebSocket } from "./testUtils";
 
 const views = fixture as unknown as { matchId: string; lobby_host: MatchView };
 
@@ -87,6 +87,26 @@ describe("OnlineArea auth wiring", () => {
 });
 
 describe("App online flow", () => {
+  it("lets a signed-in player reach room setup when active-match recovery fails", async () => {
+    installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") {
+        return apiError(503, "DATABASE_UNAVAILABLE", "Arena server unavailable");
+      }
+      if (call.method === "GET" && call.path === "/api/v1/matches") {
+        return { body: { matches: [] } };
+      }
+      return undefined;
+    });
+    render(<OnlineArea session={SESSION} onSessionChange={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByTestId("recovery-failed")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Continue to room setup" }));
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument());
+    expect(screen.getByTestId("hub-notice")).toHaveTextContent(
+      "Room creation still requires a reachable arena server",
+    );
+  });
+
   it("restores a server-confirmed active match on refresh without rendering the hub", async () => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
     installFetch((call) => {

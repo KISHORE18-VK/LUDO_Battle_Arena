@@ -54,3 +54,24 @@ Next checkpoint: product-owner approval recorded, then Phase 3 implementation
   tests pass unchanged.
 - Next: Phase 6 backend (Mongo persistence/service/API/matchmaking), Phase 7
   realtime, Phase 8 frontend, Phase 9 hardening.
+
+## Checkpoint 6 - 3D dice roll animation module (2026-12-27)
+- Added `frontend/src/animations/` with shared phase constants/utils and a
+  `dice/` module: `Dice3D`, `DiceCanvas` (Three.js + React Three Fiber +
+  three.js `RoundedBox` from drei), `useDiceAnimation` lifecycle state machine
+  (IDLE/ROLLING/BOUNCING/SETTLING/COMPLETED/ERROR), `useAuthoritativeDiceAnimation`
+  roll-transition gate, deterministic quaternion face orientations, timing/pip
+  config and `dice.css`.
+- `GameScreen` now renders the 3D die while preserving `data-testid="dice"`,
+  `data-value`, `aria-label` and `dice dice--lg dice--rolling`; 2D SVG fallback
+  remains for no-WebGL environments. Authoritative result comes only from
+  state/`DiceRolled` events; no backend or game-rule changes.
+- Added 21 tests (`diceAnimation.test.tsx`, `diceIntegration.test.tsx`) covering
+  six orientations, lifecycle/timers, reduced motion, interruption/cleanup,
+  WebGL fallback contract, gating, reconnect/backfill and errors.
+- Frontend build + `tsc --noEmit` pass. Existing 36 unrelated board/env test
+  failures remain unchanged (pre-existing baseline); all dice/GameScreen/WS
+  action tests stay green. Dependencies added: three@0.169.0,
+  @react-three/fiber@8.17.10, @react-three/drei@9.114.3, @types/three@0.169.0.
+- Note: the worktree also contained unrelated edits in `backend/app/main.py`,
+  `OnlineArea.tsx` and `onlineArea.test.tsx` that were left untouched.

@@ -7,7 +7,8 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Board from "@/features/game/board/Board";
-import Dice from "@/components/Dice";
+import Dice3D from "@/animations/dice/components/Dice3D";
+import { useAuthoritativeDiceAnimation } from "@/animations/dice/hooks/useAuthoritativeDiceAnimation";
 import type {
   EventView,
   LegalMove,
@@ -135,6 +136,19 @@ export default function GameScreen({
   const [flashTokenIds, setFlashTokenIds] = useState<string[]>([]);
   const prevTeamsRef = useRef<Map<string, string>>(new Map());
 
+  // The backend (or local engine) owns every dice result. This controller
+  // reacts only to NEW authoritative roll transitions and animates towards
+  // that exact value; initial mount, reconnects and resyncs show the settled
+  // value immediately.
+  const dice = useAuthoritativeDiceAnimation({
+    state,
+    events,
+    matchId: match.match_id ?? null,
+    completed,
+    connection,
+    error,
+  });
+
   const stateVersion = state?.version ?? 0;
   useEffect(() => {
     setSelectedTokenId(null);
@@ -208,6 +222,8 @@ export default function GameScreen({
     inProgress &&
     state.current_player_id !== null &&
     state.current_player_id === viewerPlayerId;
+  const diceAnimating = dice.isAnimating;
+  const diceDisplayValue = dice.displayValue;
   const usableMoves: LegalMove[] = myTurn ? match.legal_moves : [];
   const selectedMoves = selectedTokenId
     ? usableMoves.filter((move) => move.token_id === selectedTokenId)
@@ -256,7 +272,7 @@ export default function GameScreen({
   const canTerminate = inProgress && Boolean(onTerminate) && isHost;
 
   const handleTokenClick = (teamId: string, tokenIndex: number) => {
-    if (!myTurn) return;
+    if (!myTurn || diceAnimating) return;
     const tokenId = `${teamId}:token:${tokenIndex}`;
     const moves = usableMoves.filter((move) => move.token_id === tokenId);
     if (moves.length === 0) return;
@@ -268,7 +284,9 @@ export default function GameScreen({
     setSelectedTokenId((current) => (current === tokenId ? null : tokenId));
   };
 
-  const canRoll = myTurn && state.phase === "AWAITING_ROLL" && !submitting;
+  const canRoll =
+    myTurn && state.phase === "AWAITING_ROLL" && !submitting && !diceAnimating;
+  const movesLocked = submitting || diceAnimating;
 
   return (
     <div className="game-screen" data-testid="game-screen">
@@ -369,7 +387,7 @@ export default function GameScreen({
             currentTeamId={state.current_team_id}
             legalMoves={usableMoves}
             selectedTokenId={selectedTokenId}
-            onTokenClick={myTurn ? handleTokenClick : undefined}
+            onTokenClick={myTurn && !diceAnimating ? handleTokenClick : undefined}
             highlightedTokenIds={flashTokenIds}
             lastMovedTokenId={lastMovedTokenId}
           />
@@ -449,10 +467,12 @@ export default function GameScreen({
                 </div>
 
                 <div className="turn-card__dice">
-                  <Dice
-                    value={state.dice_value}
-                    rolling={submitting}
-                    label={state.dice_value ? `Die showing ${state.dice_value}` : "Die awaiting roll"}
+                  <Dice3D
+                    value={diceDisplayValue}
+                    phase={dice.phase}
+                    sequence={dice.sequence}
+                    rolling={submitting || diceAnimating}
+                    label={diceDisplayValue ? `Die showing ${diceDisplayValue}` : "Die awaiting roll"}
                   />
                   <div className="turn-card__dice-info">
                     {state.phase === "AWAITING_ROLL" && (
@@ -490,7 +510,9 @@ export default function GameScreen({
                   <button
                     type="button"
                     className="btn btn--primary btn--dice"
-                    onClick={onRoll}
+                    onClick={() => {
+                      if (canRoll) onRoll();
+                    }}
                     disabled={!canRoll}
                     data-testid="roll-button"
                   >
@@ -509,7 +531,7 @@ export default function GameScreen({
                           type="button"
                           className={`move-option ${isSelected ? "move-option--selected" : ""}`}
                           onClick={() => onMove(move)}
-                          disabled={submitting}
+                          disabled={movesLocked}
                           data-testid="move-option"
                           data-token-id={move.token_id}
                           data-route={move.route}
@@ -537,7 +559,7 @@ export default function GameScreen({
                     type="button"
                     className="btn btn--ghost btn--sm"
                     onClick={onSkip}
-                    disabled={submitting}
+                    disabled={movesLocked}
                     data-testid="skip-button"
                   >
                     Skip this turn

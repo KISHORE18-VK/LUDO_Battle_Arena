@@ -111,7 +111,39 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
   }
 
   if (recoveryError) {
-    return <div className="screen" data-testid="recovery-failed"><div className="panel empty-panel"><h2>Unable to restore your battle</h2><p className="muted">{recoveryError}</p><button type="button" className="btn btn--primary" onClick={() => { setRecoveryError(null); setRecovering(true); setRecoveryAttempt((attempt) => attempt + 1); }}>Try again</button></div></div>;
+    return (
+      <div className="screen" data-testid="recovery-failed">
+        <div className="panel empty-panel">
+          <h2>Unable to restore your battle</h2>
+          <p className="muted">{recoveryError}</p>
+          <div className="button-row">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                setRecoveryError(null);
+                setRecovering(true);
+                setRecoveryAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                setRecoveryError(null);
+                setHubNotice(
+                  "Your last battle could not be checked. Room creation still requires a reachable arena server.",
+                );
+              }}
+            >
+              Continue to room setup
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
