@@ -31,6 +31,7 @@ import {
   type DiceRollSequence,
 } from "../constants/diceConfig";
 import { isValidDiceValue } from "../utils/diceOrientation";
+import { normalizeDegrees } from "@/features/game/board/boardOrientation";
 import DiceCanvas from "./DiceCanvas";
 import "../styles/dice.css";
 
@@ -43,6 +44,8 @@ export interface Dice3DProps {
   /** True while the dice should advertise the existing rolling state. */
   rolling?: boolean;
   label?: string;
+  /** Viewer-anchored rotation around the board centre (clockwise degrees). */
+  rotationDegrees?: number;
   /** Called when the WebGL context is lost or the scene fails to render. */
   onContextLost?: () => void;
 }
@@ -84,8 +87,10 @@ export default function Dice3D({
   size = "lg",
   rolling = false,
   label,
+  rotationDegrees = 0,
   onContextLost,
 }: Dice3DProps) {
+  const rotation = normalizeDegrees(rotationDegrees);
   const webglAvailable = useMemo(() => isWebGLAvailable(), []);
   const maxDpr = useMemo(() => getAdaptiveDpr(), []);
   const [rendererFailed, setRendererFailed] = useState(false);
@@ -113,6 +118,7 @@ export default function Dice3D({
         className="dice-fallback-layer"
         data-phase={phase}
         data-renderer={rendererFailed ? "fallback-error" : "fallback"}
+        data-rotation-degrees={String(rotation)}
         style={fadeStyle}
       >
         <Dice
@@ -150,6 +156,7 @@ export default function Dice3D({
       data-value={value ?? ""}
       data-phase={phase}
       data-renderer="webgl"
+      data-rotation-degrees={String(rotation)}
       aria-label={ariaLabel}
       role="img"
       style={fadeStyle}
@@ -164,6 +171,7 @@ export default function Dice3D({
             sequence={sequence}
             value={isValidDiceValue(visibleFace) ? visibleFace : null}
             maxDpr={maxDpr}
+            rotationDegrees={rotation}
             onContextLost={handleRendererFailure}
           />
         </DiceRenderBoundary>

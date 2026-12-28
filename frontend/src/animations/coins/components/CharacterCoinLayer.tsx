@@ -28,6 +28,8 @@ export interface CharacterCoinLayerProps {
   actors: readonly CharacterCoinActor[];
   sequence?: CoinMovementSequence | null;
   phase?: CoinMovementPhase;
+  /** Viewer-anchored board rotation applied consistently to actors and houses. */
+  rotationDegrees?: number;
 }
 
 interface CoinRenderBoundaryProps {
@@ -60,6 +62,7 @@ export default function CharacterCoinLayer({
   actors,
   sequence = null,
   phase = "IDLE",
+  rotationDegrees = 0,
 }: CharacterCoinLayerProps) {
   const webglAvailable = useMemo(() => isWebGLAvailable(), []);
   const maxDpr = useMemo(() => getAdaptiveDpr(), []);
@@ -94,6 +97,7 @@ export default function CharacterCoinLayer({
       data-animating={animating ? "true" : "false"}
       data-animated-token-id={animating ? sequence.tokenId : undefined}
       data-animated-steps={animating ? String(sequence.steps.length) : undefined}
+      data-rotation-degrees={String(rotationDegrees)}
       aria-hidden="true"
     >
       <CoinRenderBoundary onError={handleRendererFailure}>
@@ -102,6 +106,7 @@ export default function CharacterCoinLayer({
           sequence={activeSequence}
           phase={phase}
           maxDpr={maxDpr}
+          rotationDegrees={rotationDegrees}
           onContextLost={handleRendererFailure}
         />
       </CoinRenderBoundary>

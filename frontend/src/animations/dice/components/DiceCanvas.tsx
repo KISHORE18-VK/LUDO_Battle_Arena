@@ -39,7 +39,11 @@ import {
   type DiceRollSequence,
   type DiceValue,
 } from "../constants/diceConfig";
-import { createBoardProjection } from "../utils/boardProjection";
+import { createBoardProjection, type BoardProjection } from "../utils/boardProjection";
+import {
+  normalizeDegrees,
+  rotateBoardPoint,
+} from "@/features/game/board/boardOrientation";
 import {
   computeTumbleQuaternion,
   createTumbleScratch,
@@ -81,7 +85,26 @@ export interface DiceCanvasProps {
   /** Face shown at rest (authoritative value, or null before any roll). */
   value: DiceValue | null;
   maxDpr: number;
+  /** Viewer-anchored rotation around the board centre (clockwise degrees). */
+  rotationDegrees?: number;
   onContextLost?: () => void;
+}
+
+/** Map a board-space dice point (relative to board centre) through rotation + homography. */
+export function dicePointToGround(
+  relativeX: number,
+  relativeY: number,
+  rotationDegrees: number,
+  projection: BoardProjection,
+) {
+  const visual = rotateBoardPoint(
+    {
+      x: DICE_BOARD.centerX + relativeX,
+      y: DICE_BOARD.centerY + relativeY,
+    },
+    rotationDegrees,
+  );
+  return projection.boardToGround(visual.x, visual.y);
 }
 
 function wallNow(): number {
@@ -158,12 +181,14 @@ function DiceActor({
   value,
   active,
   visible,
+  rotationDegrees,
 }: {
   phase: AnimationPhase;
   sequence: DiceRollSequence | null;
   value: DiceValue | null;
   active: boolean;
   visible: boolean;
+  rotationDegrees: number;
 }) {
   const groupRef = useRef<Group>(null);
   const projection = useMemo(() => createBoardProjection(), []);
@@ -215,9 +240,11 @@ function DiceActor({
     const map = {} as Record<DiceValue, StaticPose>;
     for (const face of FACE_VALUES) {
       const anchor = getDiceStaticAnchor(face);
-      const ground = projection.boardToGround(
-        DICE_BOARD.centerX + anchor.x,
-        DICE_BOARD.centerY + anchor.y,
+      const ground = dicePointToGround(
+        anchor.x,
+        anchor.y,
+        rotationDegrees,
+        projection,
       );
       map[face] = {
         x: ground.x,
@@ -227,7 +254,7 @@ function DiceActor({
       };
     }
     return map;
-  }, [projection]);
+  }, [projection, rotationDegrees]);
 
   const stateRef = useRef<ActorState>({
     fromQuaternion: new Quaternion(),
@@ -298,9 +325,11 @@ function DiceActor({
       );
       const support = getCubeSupportHeight(group.quaternion, DICE_GEOMETRY.size);
       const pose = evaluateRollPose(plan, elapsed);
-      const ground = projection.boardToGround(
-        DICE_BOARD.centerX + pose.x,
-        DICE_BOARD.centerY + pose.y,
+      const ground = dicePointToGround(
+        pose.x,
+        pose.y,
+        rotationDegrees,
+        projection,
       );
       group.scale.setScalar(1);
       group.position.set(ground.x, pose.lift + support, ground.z);
@@ -314,9 +343,11 @@ function DiceActor({
       plan &&
       (phase === "RESULT_DISPLAYED" || phase === "FADING_OUT")
     ) {
-      const ground = projection.boardToGround(
-        DICE_BOARD.centerX + plan.rest.x,
-        DICE_BOARD.centerY + plan.rest.y,
+      const ground = dicePointToGround(
+        plan.rest.x,
+        plan.rest.y,
+        rotationDegrees,
+        projection,
       );
       const fade = easeOutCubic(fadeProgressSince(fadeStartRef.current));
       const scale = 1 - (1 - FADE_END_SCALE) * fade;
@@ -385,12 +416,14 @@ function ContactShadow({
   value,
   active,
   visible,
+  rotationDegrees,
 }: {
   phase: AnimationPhase;
   sequence: DiceRollSequence | null;
   value: DiceValue | null;
   active: boolean;
   visible: boolean;
+  rotationDegrees: number;
 }) {
   const meshRef = useRef<Mesh>(null);
   const projection = useMemo(() => createBoardProjection(), []);
@@ -449,9 +482,11 @@ function ContactShadow({
     if (animating && sequence && cache.plan) {
       const elapsed = wallNow() - sequence.startedAt;
       const pose = evaluateRollPose(cache.plan, elapsed);
-      const ground = projection.boardToGround(
-        DICE_BOARD.centerX + pose.x,
-        DICE_BOARD.centerY + pose.y,
+      const ground = dicePointToGround(
+        pose.x,
+        pose.y,
+        rotationDegrees,
+        projection,
       );
       const lift = clamp(pose.lift, 0, DICE_MAX_LIFT);
       const scale = 1 + lift * 1.9;
@@ -466,9 +501,11 @@ function ContactShadow({
       cache.plan &&
       (phase === "RESULT_DISPLAYED" || phase === "FADING_OUT")
     ) {
-      const ground = projection.boardToGround(
-        DICE_BOARD.centerX + cache.plan.rest.x,
-        DICE_BOARD.centerY + cache.plan.rest.y,
+      const ground = dicePointToGround(
+        cache.plan.rest.x,
+        cache.plan.rest.y,
+        rotationDegrees,
+        projection,
       );
       const fade = easeOutCubic(fadeProgressSince(fadeStartRef.current));
       const scale = 1 - (1 - FADE_END_SCALE) * fade;
@@ -488,9 +525,11 @@ function ContactShadow({
       material.opacity = 0.4;
       return;
     }
-    const ground = projection.boardToGround(
-      DICE_BOARD.centerX + anchor.x,
-      DICE_BOARD.centerY + anchor.y,
+    const ground = dicePointToGround(
+      anchor.x,
+      anchor.y,
+      rotationDegrees,
+      projection,
     );
     mesh.position.set(ground.x, 0.004, ground.z);
     mesh.scale.set(1, 1, 1);
@@ -522,11 +561,13 @@ function DiceScene({
   sequence,
   value,
   active,
+  rotationDegrees,
 }: {
   phase: AnimationPhase;
   sequence: DiceRollSequence | null;
   value: DiceValue | null;
   active: boolean;
+  rotationDegrees: number;
 }) {
   const invalidate = useThree((state) => state.invalidate);
   const visible =
@@ -535,7 +576,7 @@ function DiceScene({
   // Demand mode needs an explicit invalidation whenever the pose changes.
   useEffect(() => {
     invalidate();
-  }, [invalidate, phase, sequence, value, active]);
+  }, [invalidate, phase, rotationDegrees, sequence, value, active]);
 
   return (
     <>
@@ -551,6 +592,7 @@ function DiceScene({
         value={value}
         active={active}
         visible={visible}
+        rotationDegrees={rotationDegrees}
       />
       <ContactShadow
         phase={phase}
@@ -558,6 +600,7 @@ function DiceScene({
         value={value}
         active={active}
         visible={visible}
+        rotationDegrees={rotationDegrees}
       />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} receiveShadow>
@@ -573,8 +616,10 @@ export default function DiceCanvas({
   sequence,
   value,
   maxDpr,
+  rotationDegrees = 0,
   onContextLost,
 }: DiceCanvasProps) {
+  const normalizedRotation = normalizeDegrees(rotationDegrees);
   const active = ANIMATING_PHASES.has(phase) && Boolean(sequence?.animate);
   const fading = phase === "FADING_OUT" && Boolean(sequence?.animate);
   const continuous = active || fading;
@@ -626,7 +671,13 @@ export default function DiceCanvas({
       onCreated={handleCreated}
       fallback={null}
     >
-      <DiceScene phase={phase} sequence={sequence} value={value} active={active} />
+      <DiceScene
+        phase={phase}
+        sequence={sequence}
+        value={value}
+        active={active}
+        rotationDegrees={normalizedRotation}
+      />
     </Canvas>
   );
 }

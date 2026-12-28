@@ -84,6 +84,10 @@ export default function LocalGame({ onExit }: LocalGameProps) {
   const [teamCount, setTeamCount] = useState(2);
   const [drafts, setDrafts] = useState<TeamDraft[]>(() => makeDrafts([], 2));
   const [friendlyFire, setFriendlyFire] = useState(false);
+  // Chosen/primary local house used for viewer-anchored orientation. "neutral"
+  // keeps the canonical top-down view; in battle this can be toggled freely.
+  const [setupViewTeam, setSetupViewTeam] = useState<number | "neutral">(0);
+  const [viewHouseIndex, setViewHouseIndex] = useState<number | null>(null);
 
   const houseOptions = useMemo(() => HOUSES.map((house) => house.id), []);
 
@@ -91,6 +95,9 @@ export default function LocalGame({ onExit }: LocalGameProps) {
     const clamped = Math.min(6, Math.max(2, count));
     setTeamCount(clamped);
     setDrafts((current) => makeDrafts(current, clamped));
+    setSetupViewTeam((current) =>
+      typeof current === "number" && current >= clamped ? 0 : current,
+    );
   };
 
   const updateDraft = (index: number, patch: Partial<TeamDraft>) => {
@@ -126,6 +133,12 @@ export default function LocalGame({ onExit }: LocalGameProps) {
     setMatch(created);
     setEvents(localEvents(created));
     setError(null);
+    const chosenTeam =
+      typeof setupViewTeam === "number" ? teams[setupViewTeam] : undefined;
+    const chosenHouse = chosenTeam
+      ? HOUSES.find((house) => house.id === chosenTeam.house)
+      : undefined;
+    setViewHouseIndex(typeof chosenHouse?.index === "number" ? chosenHouse.index : null);
   };
 
   const handleStart = (event: FormEvent) => {
@@ -216,6 +229,7 @@ export default function LocalGame({ onExit }: LocalGameProps) {
         viewerPlayerId={match.state?.current_player_id ?? null}
         canAct
         localMode
+        localHouseIndex={viewHouseIndex}
         error={error}
         onDismissError={() => setError(null)}
         onRoll={handleRoll}
@@ -225,9 +239,32 @@ export default function LocalGame({ onExit }: LocalGameProps) {
         onRematch={handleRematch}
         leaveLabel="Leave arena"
         sidebarFooter={
-          <p className="muted small local-hint">
-            Hot-seat pass &amp; play: hand the device to the player whose name appears above.
-          </p>
+          <>
+            <p className="muted small local-hint">
+              Hot-seat pass &amp; play: hand the device to the player whose name appears above.
+            </p>
+            <div className="local-view-control">
+              <label className="field">
+                <span>Board view</span>
+                <select
+                  aria-label="Board view for this device"
+                  data-testid="local-board-view"
+                  value={viewHouseIndex === null ? "neutral" : String(viewHouseIndex)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setViewHouseIndex(value === "neutral" ? null : Number(value));
+                  }}
+                >
+                  <option value="neutral">Neutral (canonical view)</option>
+                  {(match.state?.teams ?? []).map((team) => (
+                    <option key={team.id} value={String(team.house_index)}>
+                      {team.house_name} at the bottom
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </>
         }
       />
     );
@@ -337,6 +374,31 @@ export default function LocalGame({ onExit }: LocalGameProps) {
               </fieldset>
             );
           })}
+        </div>
+
+        <div className="field-row">
+          <label className="field">
+            <span>Your board view</span>
+            <select
+              aria-label="Your board view"
+              data-testid="setup-board-view"
+              value={String(setupViewTeam)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setSetupViewTeam(value === "neutral" ? "neutral" : Number(value));
+              }}
+            >
+              <option value="neutral">Neutral (canonical view)</option>
+              {drafts.map((draft, index) => {
+                const house = HOUSES.find((candidate) => candidate.id === draft.house);
+                return (
+                  <option key={index} value={String(index)}>
+                    Team {index + 1} · {house?.name ?? draft.house} at the bottom
+                  </option>
+                );
+              })}
+            </select>
+          </label>
         </div>
 
         <label className="toggle">

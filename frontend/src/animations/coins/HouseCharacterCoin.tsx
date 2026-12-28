@@ -4,6 +4,7 @@ import {
   characterForHouseIndex,
   type CharacterDefinition,
 } from "./characterRegistry";
+import { normalizeDegrees } from "@/features/game/board/boardOrientation";
 import "./styles/coinAnimations.css";
 
 /**
@@ -47,6 +48,11 @@ export interface HouseCharacterCoinProps {
   scale?: number;
   /** Optional explicit definition; defaults to registry lookup by house + index. */
   character?: CharacterDefinition;
+  /**
+   * Viewer rotation applied to the parent board rotor (clockwise degrees).
+   * The badge glyph counter-rotates so its label stays upright on screen.
+   */
+  rotationDegrees?: number;
 }
 
 const TOKEN_STATE_LABELS: Readonly<Record<TokenView["state"], string>> = {
@@ -73,8 +79,14 @@ export default function HouseCharacterCoin({
   onActivate,
   scale = 1,
   character,
+  rotationDegrees = 0,
 }: HouseCharacterCoinProps) {
   const resolved = character ?? characterForHouseIndex(houseIndex, token.index);
+  const normalizedRotation = normalizeDegrees(rotationDegrees);
+  // Keep the raw negative angle (rather than its 0..360 inverse) so the badge
+  // CSS transition interpolates in the exact opposite direction to the board
+  // rotor, keeping the glyph upright throughout the rotation animation too.
+  const badgeCounterRotation = normalizedRotation === 0 ? null : -normalizedRotation;
   const stateLabel = TOKEN_STATE_LABELS[token.state] ?? token.state.toLowerCase().replace("_", " ");
   const finished = kind === "finished" || token.state === "FINISHED";
 
@@ -166,29 +178,45 @@ export default function HouseCharacterCoin({
         pointerEvents="none"
         transform={`translate(${9.6 * scale} ${9.6 * scale}) scale(${scale})`}
       >
-        <circle
-          cx={0}
-          cy={0}
-          r={4.9}
-          fill={colourHex}
-          stroke="#fff8e7"
-          strokeWidth={1.1}
-        />
-        <circle cx={0} cy={0} r={4.9} fill="rgba(8,7,20,.16)" />
-        <text
-          x={0}
-          y={1.7}
-          textAnchor="middle"
-          className={
-            finished
-              ? "token__label character-coin__badge-label character-coin__badge-label--finished"
-              : "token__label character-coin__badge-label"
+        <g
+          className="character-coin__badge-upright"
+          data-counter-rotation={
+            badgeCounterRotation === null ? undefined : String(badgeCounterRotation)
           }
-          fill="#fffdf7"
-          fontSize={finished ? 6.6 : 6}
+          style={
+            badgeCounterRotation === null
+              ? undefined
+              : {
+                  transform: `rotate(${badgeCounterRotation}deg)`,
+                  transformBox: "fill-box",
+                  transformOrigin: "center",
+                }
+          }
         >
-          {badgeLabel}
-        </text>
+          <circle
+            cx={0}
+            cy={0}
+            r={4.9}
+            fill={colourHex}
+            stroke="#fff8e7"
+            strokeWidth={1.1}
+          />
+          <circle cx={0} cy={0} r={4.9} fill="rgba(8,7,20,.16)" />
+          <text
+            x={0}
+            y={1.7}
+            textAnchor="middle"
+            className={
+              finished
+                ? "token__label character-coin__badge-label character-coin__badge-label--finished"
+                : "token__label character-coin__badge-label"
+            }
+            fill="#fffdf7"
+            fontSize={finished ? 6.6 : 6}
+          >
+            {badgeLabel}
+          </text>
+        </g>
       </g>
     </g>
   );

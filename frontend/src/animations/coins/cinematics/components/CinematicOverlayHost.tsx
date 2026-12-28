@@ -20,6 +20,8 @@ export interface CinematicOverlayHostProps {
   readonly muted: boolean;
   readonly onToggleMuted: () => void;
   readonly onSkip: () => void;
+  /** Viewer-anchored board rotation for board-space staging anchors. */
+  readonly rotationDegrees?: number;
 }
 
 function liveAnnouncement(descriptor: CinematicDescriptor | null): string {
@@ -43,6 +45,7 @@ export default function CinematicOverlayHost({
   muted,
   onToggleMuted,
   onSkip,
+  rotationDegrees = 0,
 }: CinematicOverlayHostProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const currentRef = useRef<CinematicDescriptor | null>(current);
@@ -125,7 +128,12 @@ export default function CinematicOverlayHost({
   const liveText = useMemo(() => liveAnnouncement(current), [current]);
 
   return (
-    <div className="cinematic-host" ref={hostRef} data-testid="cinematic-host">
+    <div
+      className="cinematic-host"
+      ref={hostRef}
+      data-testid="cinematic-host"
+      data-rotation-degrees={String(rotationDegrees)}
+    >
       <div
         className="cinematic-sr"
         role="status"
@@ -144,6 +152,7 @@ export default function CinematicOverlayHost({
             muted={muted}
             onToggleMuted={onToggleMuted}
             onSkip={onSkip}
+            rotationDegrees={rotationDegrees}
           />
         ) : (
           <VictoryCinematicOverlay

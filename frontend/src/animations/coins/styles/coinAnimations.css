@@ -40,6 +40,18 @@
   filter: drop-shadow(0 0.5px 0.7px rgba(8, 7, 20, 0.55));
 }
 
+/* Badge glyph counter-rotation animates in lockstep with the board rotor so
+ * numbers stay upright for the whole transition, not only after it settles. */
+.character-coin__badge-upright {
+  transition: transform 260ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character-coin__badge-upright {
+    transition: none !important;
+  }
+}
+
 /* Keep the shared token label typography but scale it to the compact badge. */
 .character-coin .token__label {
   font-family: var(--font-body);

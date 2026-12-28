@@ -11,6 +11,12 @@ import {
   type CellKind,
 } from "./tokenLayout";
 import {
+  isValidHouseIndex,
+  normalizeDegrees,
+  rotateBoardPoint,
+  rotationDegreesForHouse,
+} from "./boardOrientation";
+import {
   CharacterCoinLayer,
   HouseCharacterCoin,
   type CharacterCoinActor,
@@ -42,6 +48,14 @@ export interface BoardProps {
     sequence: CoinMovementSequence | null;
     phase: CoinMovementPhase;
   };
+  /**
+   * Viewer-anchored view rotation around the board centre in clockwise 60°
+   * steps. Purely presentational; canonical geometry and logical state are
+   * never altered. When omitted it is derived from `viewerHouseIndex`.
+   */
+  rotationDegrees?: number;
+  /** Resolved local viewer house index (0..5), or null for canonical view. */
+  viewerHouseIndex?: number | null;
 }
 
 interface PlacedToken {
@@ -70,7 +84,17 @@ export default function Board({
   highlightedTokenIds = [],
   lastMovedTokenId = null,
   coinMovement,
+  rotationDegrees,
+  viewerHouseIndex = null,
 }: BoardProps) {
+  const rotation =
+    rotationDegrees === undefined
+      ? rotationDegreesForHouse(viewerHouseIndex)
+      : normalizeDegrees(rotationDegrees);
+  const resolvedViewerHouse = isValidHouseIndex(viewerHouseIndex)
+    ? viewerHouseIndex
+    : null;
+
   const activeHouses = useMemo(() => {
     if (activeHouseIndices && activeHouseIndices.length > 0) return new Set(activeHouseIndices);
     if (teams.length > 0) return new Set(teams.map((team) => team.house_index));
@@ -194,31 +218,47 @@ export default function Board({
 
   const highlighted = useMemo(() => new Set(highlightedTokenIds), [highlightedTokenIds]);
 
-  // One actor per rendered token; x/y are the exact board-SVG anchors shared
-  // with the HouseCharacterCoin <g> (including stack offsets), so the 3D GLB
-  // miniature's pedestal stands on the same cell centre as its interaction hook.
+  // One actor per rendered token. At canonical 0° x/y are the exact board-SVG
+  // anchors shared with the HouseCharacterCoin <g> (including stack offsets);
+  // under a viewer rotation the whole visual point is rotated rigidly around
+  // the board centre so the 3D GLB pedestal matches the rotated SVG token.
   const actors = useMemo<CharacterCoinActor[]>(
     () =>
-      placedTokens.map((placed) => ({
-        tokenId: placed.token.id,
-        teamId: placed.teamId,
-        houseIndex: placed.houseIndex,
-        houseName: placed.teamName,
-        colourHex: placed.colourHex,
-        tokenIndex: placed.token.index,
-        tokenState: placed.token.state,
-        kind: placed.kind,
-        x: placed.x,
-        y: placed.y,
-        scale: placed.scale,
-        movable: movableTokenIds.has(placed.token.id),
-        selected: selectedTokenId === placed.token.id,
-        moved: lastMovedTokenId === placed.token.id,
-        captured: highlighted.has(placed.token.id),
-        finished: placed.kind === "finished" || placed.token.state === "FINISHED",
-      })),
-    [highlighted, lastMovedTokenId, movableTokenIds, placedTokens, selectedTokenId],
+      placedTokens.map((placed) => {
+        const visual = rotateBoardPoint({ x: placed.x, y: placed.y }, rotation);
+        return {
+          tokenId: placed.token.id,
+          teamId: placed.teamId,
+          houseIndex: placed.houseIndex,
+          houseName: placed.teamName,
+          colourHex: placed.colourHex,
+          tokenIndex: placed.token.index,
+          tokenState: placed.token.state,
+          kind: placed.kind,
+          x: visual.x,
+          y: visual.y,
+          scale: placed.scale,
+          movable: movableTokenIds.has(placed.token.id),
+          selected: selectedTokenId === placed.token.id,
+          moved: lastMovedTokenId === placed.token.id,
+          captured: highlighted.has(placed.token.id),
+          finished: placed.kind === "finished" || placed.token.state === "FINISHED",
+        };
+      }),
+    [highlighted, lastMovedTokenId, movableTokenIds, placedTokens, rotation, selectedTokenId],
   );
+
+  // Rotate the authoritative path into the same visual board space as the
+  // actors without mutating the canonical sequence owned by the controller.
+  const visualSequence = useMemo<CoinMovementSequence | null>(() => {
+    const sequence = coinMovement?.sequence ?? null;
+    if (!sequence || rotation === 0) return sequence;
+    return {
+      ...sequence,
+      from: rotateBoardPoint(sequence.from, rotation),
+      cells: sequence.cells.map((cell) => rotateBoardPoint(cell, rotation)),
+    };
+  }, [coinMovement?.sequence, rotation]);
 
   return (
     <>
@@ -228,55 +268,70 @@ export default function Board({
       role="img"
       aria-label="Ludo Battle Arena board"
       data-testid="arena-board"
+      data-rotation-degrees={String(rotation)}
+      data-viewer-house={resolvedViewerHouse === null ? undefined : String(resolvedViewerHouse)}
     >
-      <BoardHouses activeHouseIndices={activeHouses} currentTeamId={currentTeamId} teams={teams} />
-      <BoardCells activeHouseIndices={activeHouses} />
-      <BoardCenter activeHouseIndices={activeHouses} />
+      <g
+        className="board-rotor"
+        data-testid="board-rotor"
+        data-rotation-degrees={String(rotation)}
+        style={{
+          transform: `rotate(${rotation}deg)`,
+          transformBox: "view-box",
+          transformOrigin: "300px 300px",
+        }}
+      >
+        <BoardHouses activeHouseIndices={activeHouses} currentTeamId={currentTeamId} teams={teams} />
+        <BoardCells activeHouseIndices={activeHouses} />
+        <BoardCenter activeHouseIndices={activeHouses} />
 
-      {targets.map((target) => (
-        <g
-          key={`target-${target.key}`}
-          className="move-marker"
-          data-testid="move-target"
-          data-label={target.label}
-          transform={`translate(${target.x} ${target.y})`}
-          pointerEvents="none"
-        >
-          <circle r={16} fill="none" stroke={target.colour} strokeWidth={2.4} strokeDasharray="5 4" />
-          <circle r={19} fill="none" stroke="#fff8e7" strokeWidth={0.8} opacity={0.5} />
-        </g>
-      ))}
+        {targets.map((target) => (
+          <g
+            key={`target-${target.key}`}
+            className="move-marker"
+            data-testid="move-target"
+            data-label={target.label}
+            transform={`translate(${target.x} ${target.y})`}
+            pointerEvents="none"
+          >
+            <circle r={16} fill="none" stroke={target.colour} strokeWidth={2.4} strokeDasharray="5 4" />
+            <circle r={19} fill="none" stroke="#fff8e7" strokeWidth={0.8} opacity={0.5} />
+          </g>
+        ))}
 
-      {placedTokens.map((placed) => {
-        const { token, teamId, teamName, houseIndex, colourHex, x, y, kind } = placed;
-        const movable = movableTokenIds.has(token.id);
-        const interactive = movable && typeof onTokenClick === "function";
-        return (
-          <HouseCharacterCoin
-            key={token.id}
-            token={token}
-            houseIndex={houseIndex}
-            houseName={teamName}
-            teamId={teamId}
-            colourHex={colourHex}
-            x={x}
-            y={y}
-            scale={placed.scale}
-            kind={kind}
-            movable={movable}
-            selected={selectedTokenId === token.id}
-            captured={highlighted.has(token.id)}
-            moved={lastMovedTokenId === token.id}
-            interactive={interactive}
-            onActivate={interactive ? () => onTokenClick?.(teamId, token.index) : undefined}
-          />
-        );
-      })}
+        {placedTokens.map((placed) => {
+          const { token, teamId, teamName, houseIndex, colourHex, x, y, kind } = placed;
+          const movable = movableTokenIds.has(token.id);
+          const interactive = movable && typeof onTokenClick === "function";
+          return (
+            <HouseCharacterCoin
+              key={token.id}
+              token={token}
+              houseIndex={houseIndex}
+              houseName={teamName}
+              teamId={teamId}
+              colourHex={colourHex}
+              x={x}
+              y={y}
+              scale={placed.scale}
+              kind={kind}
+              movable={movable}
+              selected={selectedTokenId === token.id}
+              captured={highlighted.has(token.id)}
+              moved={lastMovedTokenId === token.id}
+              interactive={interactive}
+              rotationDegrees={rotation}
+              onActivate={interactive ? () => onTokenClick?.(teamId, token.index) : undefined}
+            />
+          );
+        })}
+      </g>
     </svg>
     <CharacterCoinLayer
       actors={actors}
-      sequence={coinMovement?.sequence ?? null}
+      sequence={visualSequence}
       phase={coinMovement?.phase ?? "IDLE"}
+      rotationDegrees={rotation}
     />
     </>
   );

@@ -7,6 +7,7 @@
 
 import { BOARD_SIZE, HOUSE_GEOMETRIES } from "@/features/game/board/boardGeometry";
 import { trackCellAt } from "@/features/game/board/boardLayout";
+import { rotateBoardPoint } from "@/features/game/board/boardOrientation";
 import { HOUSES } from "@/game/board";
 import type { HouseId } from "@/types";
 
@@ -34,12 +35,15 @@ export function houseIndexForHouseId(houseId: HouseId | string | null | undefine
 }
 
 /** CSS percentage anchor for the authoritative capture cell. */
-export function captureCellPercent(cell: number | null | undefined): BoardPercentPoint {
+export function captureCellPercent(
+  cell: number | null | undefined,
+  rotationDegrees = 0,
+): BoardPercentPoint {
   if (typeof cell !== "number" || !Number.isFinite(cell)) {
     return { left: 50, top: 50 };
   }
   try {
-    return boardPointToPercent(trackCellAt(cell).center);
+    return boardPointToPercent(rotateBoardPoint(trackCellAt(cell).center, rotationDegrees));
   } catch {
     return { left: 50, top: 50 };
   }
@@ -49,6 +53,7 @@ export function captureCellPercent(cell: number | null | undefined): BoardPercen
 export function baseSlotPercent(
   houseId: HouseId | string | null | undefined,
   tokenIndex: number,
+  rotationDegrees = 0,
 ): BoardPercentPoint {
   const houseIndex = houseIndexForHouseId(houseId);
   const geometry = HOUSE_GEOMETRIES[houseIndex] ?? HOUSE_GEOMETRIES[0];
@@ -59,5 +64,5 @@ export function baseSlotPercent(
       : 0;
   const slot = geometry.slots[normalizedIndex] ?? geometry.slots[0];
   if (!slot) return { left: 50, top: 50 };
-  return boardPointToPercent(slot);
+  return boardPointToPercent(rotateBoardPoint(slot, rotationDegrees));
 }

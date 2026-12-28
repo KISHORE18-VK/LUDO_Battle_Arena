@@ -5,6 +5,29 @@
   overflow: visible;
 }
 
+/* Viewer-anchored board rotor: rigid rotation around the 600x600 centre.
+ * Only board geometry/tokens/targets live inside; every overlay and UI
+ * element stays upright outside this group. */
+.board-rotor {
+  transform-box: view-box;
+  transform-origin: 300px 300px;
+  transition: transform 260ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-rotor {
+    transition: none !important;
+  }
+}
+
+.local-view-control {
+  margin-top: 10px;
+}
+
+.local-view-control .field {
+  width: 100%;
+}
+
 .house-plate {
   transition: filter 0.3s ease;
 }

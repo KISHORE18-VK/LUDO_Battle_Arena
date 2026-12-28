@@ -36,6 +36,7 @@ import {
   reasonLabel,
   statusLabel,
 } from "@/game/format";
+import { resolveBoardOrientation } from "@/features/game/board/boardOrientation";
 
 export interface GameScreenProps {
   match: MatchView;
@@ -45,6 +46,11 @@ export interface GameScreenProps {
   canAct: boolean;
   /** Hot-seat mode shows a pass-the-device hint and never blocks on seats. */
   localMode?: boolean;
+  /**
+   * Explicit local viewer house anchor (0..5) for offline play. Only used when
+   * `localMode` is true; online orientation always resolves from identity.
+   */
+  localHouseIndex?: number | null;
   connection?: ConnectionStatus;
   submitting?: boolean;
   error?: string | null;
@@ -115,6 +121,7 @@ export default function GameScreen({
   viewerPlayerId,
   canAct,
   localMode = false,
+  localHouseIndex = null,
   connection,
   submitting = false,
   error,
@@ -236,6 +243,14 @@ export default function GameScreen({
   }
 
   const teams = state.teams;
+  const orientation = resolveBoardOrientation({
+    teams,
+    players: match.players,
+    viewerPlayerId,
+    localMode,
+    localHouseIndex: localMode ? localHouseIndex : null,
+  });
+  const rotationDegrees = orientation.rotationDegrees;
   const currentTeam = teams.find((team) => team.id === state.current_team_id) ?? null;
   const currentPlayer =
     match.players.find((player) => player.player_id === state.current_player_id) ??
@@ -420,7 +435,16 @@ export default function GameScreen({
       )}
 
       <div className="game-layout">
-        <section className="board-stage" aria-label="Game board">
+        <section
+          className="board-stage"
+          aria-label="Game board"
+          data-rotation-degrees={String(rotationDegrees)}
+          data-viewer-house={
+            orientation.viewerHouseIndex === null
+              ? undefined
+              : String(orientation.viewerHouseIndex)
+          }
+        >
           {state?.status === "IN_PROGRESS" && (
             <div className="board-turn-timer">
               <TurnTimer match={match} onExpired={localMode ? onSkip : undefined} />
@@ -444,6 +468,8 @@ export default function GameScreen({
                 sequence: coinMovement.sequence,
                 phase: coinMovement.phase,
               }}
+              rotationDegrees={rotationDegrees}
+              viewerHouseIndex={orientation.viewerHouseIndex}
             />
             <div className="board-dice-layer">
               <Dice3D
@@ -452,6 +478,7 @@ export default function GameScreen({
                 sequence={dice.sequence}
                 rolling={submitting || diceAnimating}
                 label={diceBoardValue ? `Die showing ${diceBoardValue}` : "Die awaiting roll"}
+                rotationDegrees={rotationDegrees}
               />
             </div>
             <CinematicOverlayHost
@@ -460,6 +487,7 @@ export default function GameScreen({
               muted={cinematics.muted}
               onToggleMuted={cinematics.toggleMuted}
               onSkip={cinematics.skip}
+              rotationDegrees={rotationDegrees}
             />
           </div>
           <div className="board-legend" aria-hidden="true">

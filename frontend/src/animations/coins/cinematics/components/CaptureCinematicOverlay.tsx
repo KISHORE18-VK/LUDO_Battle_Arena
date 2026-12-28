@@ -30,6 +30,8 @@ export interface CaptureCinematicOverlayProps {
   readonly muted: boolean;
   readonly onToggleMuted: () => void;
   readonly onSkip: () => void;
+  /** Viewer-anchored board rotation for board-space staging anchors. */
+  readonly rotationDegrees?: number;
 }
 
 function readableOutcome(value: string): string {
@@ -42,6 +44,7 @@ export default function CaptureCinematicOverlay({
   muted,
   onToggleMuted,
   onSkip,
+  rotationDegrees = 0,
 }: CaptureCinematicOverlayProps) {
   const {
     house,
@@ -56,14 +59,17 @@ export default function CaptureCinematicOverlay({
   } = descriptor;
 
   const duration = cinematicDurationMs(descriptor, reducedMotion);
-  const cell = useMemo(() => captureCellPercent(descriptor.cell), [descriptor.cell]);
+  const cell = useMemo(
+    () => captureCellPercent(descriptor.cell, rotationDegrees),
+    [descriptor.cell, rotationDegrees],
+  );
   const victimBase = useMemo(
-    () => baseSlotPercent(victimHouse.houseId, victim.tokenIndex),
-    [victimHouse.houseId, victim.tokenIndex],
+    () => baseSlotPercent(victimHouse.houseId, victim.tokenIndex, rotationDegrees),
+    [victimHouse.houseId, victim.tokenIndex, rotationDegrees],
   );
   const attackerBase = useMemo(
-    () => baseSlotPercent(house.houseId, capturer.tokenIndex),
-    [house.houseId, capturer.tokenIndex],
+    () => baseSlotPercent(house.houseId, capturer.tokenIndex, rotationDegrees),
+    [house.houseId, capturer.tokenIndex, rotationDegrees],
   );
   const particles = useMemo(
     () =>
@@ -115,6 +121,7 @@ export default function CaptureCinematicOverlay({
       data-event-seq={descriptor.eventSeq}
       data-reduced-motion={reducedMotion ? "true" : "false"}
       data-duration-ms={duration}
+      data-rotation-degrees={String(rotationDegrees)}
       role="group"
       aria-label={accessibleLabel}
     >

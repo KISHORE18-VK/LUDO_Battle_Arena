@@ -13,6 +13,10 @@ import {
   HOUSE_GEOMETRIES,
   HOUSE_SLOT_RADIUS,
 } from "@/features/game/board/boardGeometry";
+import {
+  normalizeDegrees,
+  visualHousePolygon,
+} from "@/features/game/board/boardOrientation";
 import type { BoardProjection } from "@/animations/dice/utils/boardProjection";
 import type { HouseId } from "@/types";
 import { HOUSE_MINIATURE_CONFIGS } from "../environment/houseMiniatureConfig";
@@ -37,6 +41,8 @@ import { buildMiniatureParts } from "./miniatures";
 
 interface HouseEnvironment3DProps {
   projection: BoardProjection;
+  /** Viewer-anchored rotation around the board centre (clockwise degrees). */
+  rotationDegrees?: number;
 }
 
 interface ResolvedHouse {
@@ -162,7 +168,11 @@ function createBumpTextures(): MiniatureBumpTextures {
 
 /* ------------------------------- scene part -------------------------------- */
 
-export default function HouseEnvironment3D({ projection }: HouseEnvironment3DProps) {
+export default function HouseEnvironment3D({
+  projection,
+  rotationDegrees = 0,
+}: HouseEnvironment3DProps) {
+  const rotation = normalizeDegrees(rotationDegrees);
   const textures = useMemo(() => createBumpTextures(), []);
   useEffect(
     () => () => {
@@ -177,12 +187,15 @@ export default function HouseEnvironment3D({ projection }: HouseEnvironment3DPro
       const config = HOUSE_MINIATURE_CONFIGS[entry.houseId as HouseId];
       if (!config) continue;
       try {
-        const placement = calculateHouseMiniaturePlacement(entry.polygon, {
+        // Placement and biome terrain follow the rotated house wedge while the
+        // miniature itself keeps its camera-facing yaw.
+        const polygon = visualHousePolygon(entry.index, rotation);
+        const placement = calculateHouseMiniaturePlacement(polygon, {
           coinRadius: HOUSE_SLOT_RADIUS,
         });
         const transform = calculateHouseMiniatureTransform(placement, config, projection);
         const layout = createHouseBiomeLayout(
-          entry.polygon,
+          polygon,
           placement,
           transform,
           projection,
@@ -195,7 +208,7 @@ export default function HouseEnvironment3D({ projection }: HouseEnvironment3DPro
       }
     }
     return houses;
-  }, [projection]);
+  }, [projection, rotation]);
 
   const built = useMemo<BuiltHouse[]>(() =>
     resolved.map(({ houseId, config, transform, layout }) => {

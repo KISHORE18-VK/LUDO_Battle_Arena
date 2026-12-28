@@ -27,6 +27,7 @@ import {
   COIN_LAYOUT,
 } from "../constants/coinAnimationConfig";
 import { characterForHouseIndex } from "../characterRegistry";
+import { normalizeDegrees } from "@/features/game/board/boardOrientation";
 import type { CoinMovementPhase, CoinMovementSequence } from "../hooks/useCoinMovement";
 import {
   evaluateCoinMove,
@@ -50,6 +51,8 @@ export interface CharacterCoinCanvasProps {
   sequence: CoinMovementSequence | null;
   phase: CoinMovementPhase;
   maxDpr: number;
+  /** Viewer-anchored rotation around the board centre (clockwise degrees). */
+  rotationDegrees?: number;
   onContextLost?: () => void;
 }
 
@@ -214,6 +217,9 @@ function CoinActor({
       const model = modelRef.current;
       const shadow = shadowRef.current;
       if (!root) return;
+      // Actor anchors and movement paths are already expressed in the visual
+      // (rotated) board space by Board, so they map straight through the same
+      // homography as the SVG rotor.
       const ground = coinBoardToGround(pose.x, pose.y, projection);
       root.position.set(ground.x, 0, ground.z);
       if (model) {
@@ -289,9 +295,10 @@ interface CoinSceneProps {
   actors: readonly CharacterCoinActor[];
   sequence: CoinMovementSequence | null;
   phase: CoinMovementPhase;
+  rotationDegrees: number;
 }
 
-function CoinScene({ actors, sequence, phase }: CoinSceneProps) {
+function CoinScene({ actors, sequence, phase, rotationDegrees }: CoinSceneProps) {
   const invalidate = useThree((state) => state.invalidate);
   const projection = useMemo(() => createCoinBoardProjection(), []);
   const worldScale = coinModelScale();
@@ -363,7 +370,7 @@ function CoinScene({ actors, sequence, phase }: CoinSceneProps) {
 
   useEffect(() => {
     invalidate();
-  }, [anchors, invalidate, phase, sequence]);
+  }, [anchors, invalidate, phase, rotationDegrees, sequence]);
 
   const movingTokenId = sequence?.tokenId ?? null;
   const overrides = overridesRef.current;
@@ -387,7 +394,7 @@ function CoinScene({ actors, sequence, phase }: CoinSceneProps) {
         <shadowMaterial transparent opacity={0.24} depthWrite={false} />
       </mesh>
 
-      <HouseEnvironment3D projection={projection} />
+      <HouseEnvironment3D projection={projection} rotationDegrees={rotationDegrees} />
 
       {actors.map((actor) => {
         const moving = movingTokenId === actor.tokenId && sequence !== null;
@@ -416,8 +423,10 @@ export default function CharacterCoinCanvas({
   sequence,
   phase,
   maxDpr,
+  rotationDegrees = 0,
   onContextLost,
 }: CharacterCoinCanvasProps) {
+  const rotation = normalizeDegrees(rotationDegrees);
   const activeSequence =
     phase === "MOVING" && sequence !== null && sequence.animate
       ? sequence
@@ -460,7 +469,12 @@ export default function CharacterCoinCanvas({
       onCreated={handleCreated}
       fallback={null}
     >
-      <CoinScene actors={actors} sequence={activeSequence} phase={phase} />
+      <CoinScene
+        actors={actors}
+        sequence={activeSequence}
+        phase={phase}
+        rotationDegrees={rotation}
+      />
     </Canvas>
   );
 }
