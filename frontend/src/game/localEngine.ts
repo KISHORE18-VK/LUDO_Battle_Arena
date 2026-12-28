@@ -71,6 +71,23 @@ export interface LocalMoveOutcome {
 
 const FINISH = FINISH_PROGRESS;
 
+/** Default decision deadline in seconds for pass-and-play turns. */
+const TURN_TIMEOUT_SECONDS = 60;
+
+let decisionCounter = 0;
+
+/** Unique identifier for a fresh decision window. */
+function newDecisionId(): string {
+  decisionCounter += 1;
+  return `dec_${Date.now()}_${decisionCounter}`;
+}
+
+/** Adds seconds to an ISO timestamp string. */
+function addSecondsIso(iso: string | null, seconds: number): string | null {
+  if (!iso) return null;
+  return new Date(Date.parse(iso) + seconds * 1000).toISOString();
+}
+
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -89,6 +106,35 @@ function clampDie(value: number): number {
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+/** Returns true when the current turn decision has passed its deadline. */
+function isDecisionExpired(state: PublicState, nowMs: number = Date.now()): boolean {
+  const deadline = state.turn_deadline_at;
+  if (!deadline) return false;
+  const deadlineMs = Date.parse(deadline);
+  return Number.isFinite(deadlineMs) && nowMs >= deadlineMs;
+}
+
+/** Public helper for UI handlers to check the active local decision deadline. */
+export function isLocalDecisionExpired(
+  match: LocalMatchView,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!match.state || match.state.status !== "IN_PROGRESS") return false;
+  return isDecisionExpired(match.state, nowMs);
+}
+
+/** Starts a fresh decision deadline on the Tx state. */
+function startDecision(tx: Tx, decisionType: "ROLL_DICE" | "SELECT_TOKEN"): void {
+  const now = nowIso();
+  tx.update({
+    turn_timeout_seconds: TURN_TIMEOUT_SECONDS,
+    turn_started_at: now,
+    turn_deadline_at: addSecondsIso(now, TURN_TIMEOUT_SECONDS),
+    active_decision_id: newDecisionId(),
+    decision_type: decisionType,
+  });
 }
 
 function cloneTeams(teams: TeamView[]): TeamView[] {
@@ -376,6 +422,11 @@ function snapshotFrom(
     finished_at: completed ? (template.finished_at ?? nowIso()) : null,
     updated_at: nowIso(),
     server_time: nowIso(),
+    turn_timeout_seconds: state.turn_timeout_seconds,
+    turn_started_at: state.turn_started_at,
+    turn_deadline_at: state.turn_deadline_at,
+    active_decision_id: state.active_decision_id,
+    decision_type: state.decision_type,
     tie_break_order: previous.tie_break_order,
     seat_orders: previous.seat_orders,
     _lastEvents: events,
@@ -514,6 +565,9 @@ class Tx {
       dice_value: null,
       bonus_pending: false,
       consecutive_sixes: 0,
+      turn_deadline_at: null,
+      active_decision_id: null,
+      decision_type: null,
     });
     return true;
   }
@@ -550,6 +604,9 @@ class Tx {
       dice_value: null,
       bonus_pending: false,
       consecutive_sixes: 0,
+      turn_deadline_at: null,
+      active_decision_id: null,
+      decision_type: null,
     });
   }
 
@@ -615,6 +672,7 @@ class Tx {
       bonus_pending: false,
       consecutive_sixes: 0,
     });
+    startDecision(this, "ROLL_DICE");
     this.emit("PlayerScheduled", {
       player_id: playerId,
       team_id: nextTeam.id,
@@ -752,6 +810,7 @@ export function createLocalMatch(config: LocalMatchConfig): LocalMatchView {
   const firstTeam = teams[0];
   const firstPlayerId = seat_orders[firstTeam.id][0];
   const now = nowIso();
+  const initialDecisionId = newDecisionId();
   const matchId = config.matchId ?? `local_${Math.floor(rng() * 1e9).toString(36)}`;
   const state: PublicState = {
     match_id: matchId,
@@ -777,10 +836,10 @@ export function createLocalMatch(config: LocalMatchConfig): LocalMatchView {
     active_house_indices: teams.map((team) => team.house_index),
     team_order: teams.map((team) => team.id),
     roll_count: 0,
-    turn_timeout_seconds: 60,
+    turn_timeout_seconds: TURN_TIMEOUT_SECONDS,
     turn_started_at: now,
-    turn_deadline_at: null,
-    active_decision_id: null,
+    turn_deadline_at: addSecondsIso(now, TURN_TIMEOUT_SECONDS),
+    active_decision_id: initialDecisionId,
     decision_type: "ROLL_DICE",
   };
 
@@ -811,10 +870,10 @@ export function createLocalMatch(config: LocalMatchConfig): LocalMatchView {
     presence: {},
     opportunity_started_at: now,
     server_time: now,
-    turn_timeout_seconds: 60,
+    turn_timeout_seconds: TURN_TIMEOUT_SECONDS,
     turn_started_at: now,
-    turn_deadline_at: null,
-    active_decision_id: null,
+    turn_deadline_at: addSecondsIso(now, TURN_TIMEOUT_SECONDS),
+    active_decision_id: initialDecisionId,
     decision_type: "ROLL_DICE",
   };
 
@@ -881,6 +940,12 @@ export function localRoll(
 ): LocalRollOutcome {
   requireInProgress(match);
   const state = match.state as PublicState;
+
+  // Auto-skip if the current decision deadline has already expired.
+  if (isDecisionExpired(state)) {
+    throw new Error("Turn decision expired; the turn passed to another player");
+  }
+
   if (state.phase !== "AWAITING_ROLL") throw new Error("A move is pending");
   const tx = makeTx(match);
   const wasBonusRoll = Boolean(state.bonus_pending);
@@ -929,6 +994,7 @@ export function localRoll(
       tx.advanceOpportunity("NO_LEGAL_MOVE");
     } else {
       tx.update({ phase: "AWAITING_MOVE", dice_value: dice });
+      startDecision(tx, "SELECT_TOKEN");
     }
   }
   const result = commit(match, tx, match.seat_orders);
@@ -942,6 +1008,12 @@ export function localMove(
 ): LocalMoveOutcome {
   requireInProgress(match);
   const state = match.state as PublicState;
+
+  // Auto-skip if the current decision deadline has already expired.
+  if (isDecisionExpired(state)) {
+    throw new Error("Turn decision expired; the turn passed to another player");
+  }
+
   if (state.phase !== "AWAITING_MOVE") throw new Error("Roll the dice first");
   const candidates = match.legal_moves.filter(
     (candidate) => candidate.token_index === tokenIndex && (!route || candidate.route === route),
@@ -1126,6 +1198,7 @@ export function localMove(
 
   if (granted) {
     tx.update({ phase: "AWAITING_ROLL", dice_value: null, bonus_pending: true });
+    startDecision(tx, "ROLL_DICE");
     tx.emit("BonusGranted", {
       player_id: state.current_player_id,
       team_id: refreshed.id,
@@ -1144,20 +1217,23 @@ export function localMove(
   return { match: result.match, move, captures: capturedOpponents + capturedTeammates, events: result.events };
 }
 
-export function localSkip(match: LocalMatchView): { match: LocalMatchView; events: EventView[] } {
+export function localSkip(
+  match: LocalMatchView,
+  reason: string = "SKIP",
+): { match: LocalMatchView; events: EventView[] } {
   requireInProgress(match);
   const state = match.state as PublicState;
   const tx = makeTx(match);
   tx.emit("PlayerSkipped", {
     player_id: state.current_player_id,
     team_id: state.current_team_id,
-    reason: "SKIP",
+    reason,
     round: state.round_number,
     opportunity_number: state.opportunity_number,
     dice_value: state.dice_value,
     phase: state.phase,
   });
-  tx.advanceOpportunity("SKIP");
+  tx.advanceOpportunity(reason);
   const result = commit(match, tx, match.seat_orders);
   return { match: result.match, events: result.events };
 }

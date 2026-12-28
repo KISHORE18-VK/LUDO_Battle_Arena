@@ -1399,19 +1399,16 @@ class MatchService:
 
             now = self.now()
 
-            # Resolve any expired turn decision before evaluating this action so
-            # a late request can never execute after the deadline has passed.
-            if self._is_decision_expired(doc, now):
-                expired_doc = await self._expire_current_decision(match_id, doc, now)
-                if expired_doc is None:
-                    raise MatchConflictError("Match is already complete", code="MATCH_COMPLETE")
-                doc = expired_doc
-                current_player = (doc.get("state") or {}).get("current_player_id")
-                if actor_player_id != current_player:
-                    raise MatchValidationError(
-                        "Turn decision expired; the turn passed to another player",
-                        code="DECISION_EXPIRED",
-                    )
+            # Reject late player actions when the turn decision has already
+            # expired. The background sweeper owns actually expiring decisions;
+            # this guard only prevents stale client requests from executing.
+            # System actions (time limit / disconnect sweep) must still be able
+            # to apply after a decision deadline has passed.
+            if not system and self._is_decision_expired(doc, now):
+                raise MatchValidationError(
+                    "Turn decision expired; the turn passed to another player",
+                    code="DECISION_EXPIRED",
+                )
 
             claimed = await self.repo.insert_action(
                 {
@@ -1595,47 +1592,88 @@ class MatchService:
 
         Uses the existing engine skip path so turn order, duo scheduling and
         completion rules are preserved. Returns the updated match document,
-        or ``None`` when the match could not be expired.
+        or ``None`` when the match is no longer active or the decision is no
+        longer expired.
         """
-        state = state_from_dict(doc["state"])
-        try:
-            result = self.engine.skip_turn(state, SYSTEM_ACTOR, reason="DECISION_TIMEOUT")
-        except ArenaEngineError as exc:
-            if isinstance(exc, MatchCompleteError):
+        async with self._lock_for(match_id):
+            fresh = await self.repo.get_match(match_id)
+            if fresh is None or fresh.get("status") != "IN_PROGRESS":
                 return None
-            raise map_engine_error(exc)
-        new_state = result.state
-        set_fields: dict[str, Any] = {
-            "state": state_to_dict(new_state),
-            "state_version": new_state.version,
-            "last_event_seq": new_state.last_event_seq,
-            "updated_at": now,
-            "last_activity_at": now,
-        }
-        old_opportunity = (doc.get("state") or {}).get("opportunity_number")
-        if new_state.opportunity_number != old_opportunity:
-            set_fields["opportunity_started_at"] = now
-        set_fields.update(self._start_decision_fields(now, new_state.phase))
-        updated = await self.repo.update_match(match_id, doc["revision"], set_fields)
-        if not updated:
-            raise MatchConflictError("Concurrent match update during timeout", code="CONCURRENT_UPDATE")
-        event_docs = self._event_docs(match_id, result.events, new_state.version, now)
-        await self.repo.insert_events(event_docs)
-        await self._audit(
-            match_id,
-            SYSTEM_ACTOR,
-            "TURN_TIMEOUT",
-            now,
-            {"reason": "DECISION_TIMEOUT", "state_version": new_state.version},
-        )
-        new_doc = {**doc, **set_fields, "revision": doc["revision"] + 1}
-        await self._notify(
-            match_id,
-            new_doc,
-            [event.to_dict() for event in result.events],
-            "turn_timeout",
-        )
-        return new_doc
+            if not self._is_decision_expired(fresh, now):
+                return None
+            doc = fresh
+            current_player = (doc.get("state") or {}).get("current_player_id")
+            if not current_player:
+                return None
+            state = state_from_dict(doc["state"])
+            try:
+                result = self.engine.skip_turn(state, SYSTEM_ACTOR, reason="DECISION_TIMEOUT")
+            except ArenaEngineError as exc:
+                if isinstance(exc, MatchCompleteError):
+                    return None
+                raise map_engine_error(exc)
+            new_state = result.state
+            set_fields: dict[str, Any] = {
+                "state": state_to_dict(new_state),
+                "state_version": new_state.version,
+                "last_event_seq": new_state.last_event_seq,
+                "updated_at": now,
+                "last_activity_at": now,
+            }
+            old_opportunity = (doc.get("state") or {}).get("opportunity_number")
+            if new_state.opportunity_number != old_opportunity:
+                set_fields["opportunity_started_at"] = now
+            if new_state.is_complete:
+                set_fields.update(
+                    {
+                        "status": "COMPLETED",
+                        "finished_at": now,
+                        "termination_reason": new_state.termination_reason,
+                        "turn_started_at": now,
+                        "turn_deadline_at": None,
+                        "active_decision_id": None,
+                        "decision_type": None,
+                    }
+                )
+            elif new_state.phase in (TurnPhase.AWAITING_ROLL, TurnPhase.AWAITING_MOVE):
+                set_fields.update(self._start_decision_fields(now, new_state.phase))
+            else:
+                set_fields.update(
+                    {
+                        "turn_started_at": now,
+                        "turn_deadline_at": None,
+                        "active_decision_id": None,
+                        "decision_type": None,
+                    }
+                )
+            updated = await self.repo.update_match(match_id, doc["revision"], set_fields)
+            if not updated:
+                raise MatchConflictError(
+                    "Concurrent match update during timeout", code="CONCURRENT_UPDATE"
+                )
+            event_docs = self._event_docs(match_id, result.events, new_state.version, now)
+            await self.repo.insert_events(event_docs)
+            await self._audit(
+                match_id,
+                SYSTEM_ACTOR,
+                "TURN_TIMEOUT",
+                now,
+                {
+                    "reason": "DECISION_TIMEOUT",
+                    "player_id": current_player,
+                    "source": "APPLICATION_CLOCK",
+                    "state_version": new_state.version,
+                    "termination_reason": new_state.termination_reason,
+                },
+            )
+            new_doc = {**doc, **set_fields, "revision": doc["revision"] + 1}
+            await self._notify(
+                match_id,
+                new_doc,
+                [event.to_dict() for event in result.events],
+                "turn_timeout",
+            )
+            return new_doc
 
     async def sweep(self, now: Optional[datetime] = None) -> dict[str, list[str]]:
         """Apply time-limit termination and reconnect-window auto-skips.
@@ -1680,62 +1718,49 @@ class MatchService:
             # --- 60-second reconnect window auto-skip ------------------
             offline = doc.get("offline_since") or {}
             current_player = (doc.get("state") or {}).get("current_player_id")
-            if not current_player or current_player not in offline:
-                continue
-            since = _as_utc(offline[current_player])
-            opp_started = doc.get("opportunity_started_at")
-            reference = max(since, _as_utc(opp_started)) if opp_started is not None else since
-            window = int(config.get("reconnect_window_seconds", 60))
-            if (current - reference).total_seconds() < window:
-                continue
-            try:
-                await self._action(
-                    match_id=match_id,
-                    actor_player_id=SYSTEM_ACTOR,
-                    client_action_id=f"auto-disconnect-skip:{match_id}:{doc.get('state_version', 0)}",
-                    action="skip_turn",
-                    payload={"reason": "DISCONNECT_TIMEOUT"},
-                    expected_version=None,
-                    apply_fn=lambda state: self.engine.skip_turn(
-                        state, SYSTEM_ACTOR, reason="DISCONNECT_TIMEOUT"
-                    ),
-                    audit_action="DISCONNECT_AUTO_SKIP",
-                    audit_details={"player_id": current_player},
-                    system=True,
-                )
-                skipped.append(match_id)
-                continue
-            except MatchServiceError as exc:
-                if exc.code != "MATCH_COMPLETE":
-                    logger.warning("Disconnect sweep failed for %s: %s", match_id, exc)
+            reconnect_skipped = False
+            if current_player and current_player in offline:
+                since = _as_utc(offline[current_player])
+                opp_started = doc.get("opportunity_started_at")
+                reference = max(since, _as_utc(opp_started)) if opp_started is not None else since
+                window = int(config.get("reconnect_window_seconds", 60))
+                if (current - reference).total_seconds() >= window:
+                    try:
+                        await self._action(
+                            match_id=match_id,
+                            actor_player_id=SYSTEM_ACTOR,
+                            client_action_id=f"auto-disconnect-skip:{match_id}:{doc.get('state_version', 0)}",
+                            action="skip_turn",
+                            payload={"reason": "DISCONNECT_TIMEOUT"},
+                            expected_version=None,
+                            apply_fn=lambda state: self.engine.skip_turn(
+                                state, SYSTEM_ACTOR, reason="DISCONNECT_TIMEOUT"
+                            ),
+                            audit_action="DISCONNECT_AUTO_SKIP",
+                            audit_details={"player_id": current_player},
+                            system=True,
+                        )
+                        skipped.append(match_id)
+                        reconnect_skipped = True
+                    except MatchServiceError as exc:
+                        if exc.code != "MATCH_COMPLETE":
+                            logger.warning("Disconnect sweep failed for %s: %s", match_id, exc)
+            if reconnect_skipped:
                 continue
 
             # --- Turn decision timeout auto-skip -------------------------
-            # Expire any active turn decision whose deadline has passed.
-            # Uses the same atomic action pipeline as player actions so the
-            # timeout cannot be applied twice (revision + decision ID guard).
+            # Expire any active turn decision whose deadline has passed for
+            # connected players as well as offline ones. This runs
+            # independently of the reconnect window above.
             deadline = doc.get("turn_deadline_at")
-            current_player = (doc.get("state") or {}).get("current_player_id")
             if not deadline or not current_player:
                 continue
             if not self._is_decision_expired(doc, current):
                 continue
             try:
-                await self._action(
-                    match_id=match_id,
-                    actor_player_id=SYSTEM_ACTOR,
-                    client_action_id=f"auto-turn-timeout:{match_id}:{doc.get('state_version', 0)}",
-                    action="skip_turn",
-                    payload={"reason": "DECISION_TIMEOUT"},
-                    expected_version=None,
-                    apply_fn=lambda state: self.engine.skip_turn(
-                        state, SYSTEM_ACTOR, reason="DECISION_TIMEOUT"
-                    ),
-                    audit_action="TURN_TIMEOUT",
-                    audit_details={"player_id": current_player, "source": "APPLICATION_CLOCK"},
-                    system=True,
-                )
-                skipped.append(match_id)
+                expired_doc = await self._expire_current_decision(match_id, doc, current)
+                if expired_doc is not None:
+                    skipped.append(match_id)
             except MatchServiceError as exc:
                 if exc.code != "MATCH_COMPLETE":
                     logger.warning("Turn timeout sweep failed for %s: %s", match_id, exc)

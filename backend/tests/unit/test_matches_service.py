@@ -27,6 +27,7 @@ from app.modules.matches import (
     MatchValidationError,
 )
 from app.modules.matches.schemas import CreateMatchRequest, EnqueueRequest
+from app.core.config import settings
 
 T0 = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -762,7 +763,9 @@ async def test_time_limit_termination_uses_application_clock():
     assert (await service.sweep())["time_limit_terminated"] == []
 
 
-async def test_unlimited_match_stays_active_after_120_minutes_and_reconnects():
+async def test_unlimited_match_stays_active_after_120_minutes_and_reconnects(monkeypatch):
+    # Isolate the unlimited-time-limit rule from the 60 s turn decision timer.
+    monkeypatch.setattr(settings, "turn_timeout_seconds", 100_000)
     service, repo, clock_box = await make_started(dice=[6])
     match_id = (await service.list_matches("alice"))[0]["match_id"]
     assert (await repo.get_match(match_id))["config"]["time_limit_seconds"] == 0
@@ -778,7 +781,10 @@ async def test_unlimited_match_stays_active_after_120_minutes_and_reconnects():
     assert (await repo.get_match(match_id))["status"] == "IN_PROGRESS"
 
 
-async def test_disconnect_window_auto_skip_and_reconnect_resets():
+async def test_disconnect_window_auto_skip_and_reconnect_resets(monkeypatch):
+    # Isolate the reconnect window from the 60 s turn decision timer so this
+    # test continues to verify DISCONNECT_TIMEOUT semantics specifically.
+    monkeypatch.setattr(settings, "turn_timeout_seconds", 100_000)
     service, repo, clock_box = await make_started(dice=[6, 2, 3, 4, 5, 1], time_limit_seconds=5400)
     match_id = (await service.list_matches("alice"))[0]["match_id"]
 
@@ -838,7 +844,8 @@ async def test_disconnect_window_auto_skip_and_reconnect_resets():
     assert (await repo.get_match(match_id))["state"]["current_player_id"] == "alice"
 
 
-async def test_reconnect_before_window_prevents_skip():
+async def test_reconnect_before_window_prevents_skip(monkeypatch):
+    monkeypatch.setattr(settings, "turn_timeout_seconds", 100_000)
     service, repo, clock_box = await make_started(dice=[1, 2, 3, 4])
     match_id = (await service.list_matches("alice"))[0]["match_id"]
     await service.mark_offline(match_id, "alice", now=T0 + timedelta(seconds=5))
@@ -849,6 +856,106 @@ async def test_reconnect_before_window_prevents_skip():
     doc = await repo.get_match(match_id)
     assert doc["state_version"] == 1
     assert doc["offline_since"] == {}
+
+
+async def test_turn_timeout_skips_connected_player_and_starts_fresh_deadline():
+    service, repo, clock_box = await make_started(dice=[6, 2], time_limit_seconds=5400)
+    match_id = (await service.list_matches("alice"))[0]["match_id"]
+    initial = await repo.get_match(match_id)
+    assert initial["state"]["current_player_id"] == "alice"
+    assert initial["turn_deadline_at"] == T0 + timedelta(seconds=60)
+    assert initial["decision_type"] == "ROLL_DICE"
+    assert initial["active_decision_id"]
+
+    clock_box["now"] = T0 + timedelta(seconds=59)
+    assert await service.sweep() == {"time_limit_terminated": [], "disconnect_skipped": []}
+    assert (await repo.get_match(match_id))["state_version"] == 1
+
+    clock_box["now"] = T0 + timedelta(seconds=60)
+    result = await service.sweep()
+    assert result["disconnect_skipped"] == [match_id]
+
+    doc = await repo.get_match(match_id)
+    assert doc["state"]["current_player_id"] == "bob"
+    assert doc["state"]["phase"] == "AWAITING_ROLL"
+    assert doc["state_version"] == 2
+    assert doc["turn_started_at"] == clock_box["now"]
+    assert doc["turn_deadline_at"] == clock_box["now"] + timedelta(seconds=60)
+    assert doc["decision_type"] == "ROLL_DICE"
+    assert doc["active_decision_id"] != initial["active_decision_id"]
+
+    events = await repo.get_events(match_id)
+    assert any(
+        e["type"] == "PlayerSkipped" and e["payload"]["reason"] == "DECISION_TIMEOUT"
+        for e in events
+    )
+    audit = await repo.list_audit(match_id)
+    timeout_audit = [a for a in audit if a["action"] == "TURN_TIMEOUT"]
+    assert len(timeout_audit) == 1
+    assert timeout_audit[0]["actor_id"] == "system"
+    assert timeout_audit[0]["details"]["player_id"] == "alice"
+    assert timeout_audit[0]["details"]["source"] == "APPLICATION_CLOCK"
+
+    # The next player now owns the turn and can act immediately.
+    rolled = await service.roll_dice(match_id, "bob", "bob-after-timeout")
+    assert rolled["dice_value"] == 6
+    assert rolled["match"]["state"]["current_player_id"] == "bob"
+    assert rolled["match"]["state"]["phase"] == "AWAITING_MOVE"
+
+    # Sweeping again before the new deadline is a no-op.
+    clock_box["now"] = T0 + timedelta(seconds=119)
+    assert (await service.sweep())["disconnect_skipped"] == []
+
+
+async def test_turn_timeout_after_roll_skips_move_decisions():
+    service, repo, clock_box = await make_started(dice=[6, 2], time_limit_seconds=5400)
+    match_id = (await service.list_matches("alice"))[0]["match_id"]
+
+    before = await repo.get_match(match_id)
+    await service.roll_dice(match_id, "alice", "alice-roll")
+    rolled = await repo.get_match(match_id)
+    assert rolled["state"]["phase"] == "AWAITING_MOVE"
+    assert rolled["decision_type"] == "SELECT_TOKEN"
+    assert rolled["active_decision_id"] != before["active_decision_id"]
+    assert rolled["turn_deadline_at"] == T0 + timedelta(seconds=60)
+
+    clock_box["now"] = T0 + timedelta(seconds=60)
+    result = await service.sweep()
+    assert result["disconnect_skipped"] == [match_id]
+    doc = await repo.get_match(match_id)
+    assert doc["state"]["current_player_id"] == "bob"
+    assert doc["state"]["phase"] == "AWAITING_ROLL"
+    assert doc["decision_type"] == "ROLL_DICE"
+    assert doc["turn_deadline_at"] == clock_box["now"] + timedelta(seconds=60)
+    events = await repo.get_events(match_id)
+    skipped = [e for e in events if e["type"] == "PlayerSkipped"]
+    assert len(skipped) == 1
+    assert skipped[0]["payload"]["reason"] == "DECISION_TIMEOUT"
+    assert skipped[0]["payload"]["dice_value"] == 6
+
+
+async def test_late_player_action_rejected_but_system_sweep_still_applies():
+    service, repo, clock_box = await make_started(dice=[6], time_limit_seconds=5400)
+    match_id = (await service.list_matches("alice"))[0]["match_id"]
+
+    clock_box["now"] = T0 + timedelta(seconds=60)
+    with pytest.raises(MatchValidationError) as exc:
+        await service.roll_dice(match_id, "alice", "late-roll")
+    assert exc.value.code == "DECISION_EXPIRED"
+    assert (await repo.get_match(match_id))["state_version"] == 1
+
+    # A system-owned skip is still accepted after expiry and advances the turn.
+    await service.mark_offline(match_id, "alice", now=T0 + timedelta(seconds=10))
+    clock_box["now"] = T0 + timedelta(seconds=70)
+    result = await service.sweep()
+    assert result["disconnect_skipped"] == [match_id]
+    doc = await repo.get_match(match_id)
+    assert doc["state"]["current_player_id"] == "bob"
+    events = await repo.get_events(match_id)
+    assert any(
+        e["type"] == "PlayerSkipped" and e["payload"]["reason"] == "DISCONNECT_TIMEOUT"
+        for e in events
+    )
 
 
 # ---------------------------------------------------------------------------

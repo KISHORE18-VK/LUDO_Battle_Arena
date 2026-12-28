@@ -28,6 +28,7 @@ from app.modules.matches.repository import (
     MATCHMAKING_QUEUE,
 )
 from app.modules.matches.schemas import CreateMatchRequest, EnqueueRequest
+from app.core.config import settings
 
 MONGO_URL = "mongodb://127.0.0.1:27017"
 T0 = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)
@@ -336,7 +337,9 @@ async def test_service_persists_end_to_end_and_resumes_after_restart(mongo_db):
     assert after["state"]["roll_count"] == 3
 
 
-async def test_mongo_sweeper_time_limit_and_disconnect_persist(mongo_db):
+async def test_mongo_sweeper_time_limit_and_disconnect_persist(mongo_db, monkeypatch):
+    # Isolate time-limit + reconnect persistence from the 60 s turn timeout.
+    monkeypatch.setattr(settings, "turn_timeout_seconds", 100_000)
     repo = MongoMatchRepository(mongo_db)
     clock_box = {"now": T0}
     engine = ArenaEngine(dice=ScriptedDice([6, 2, 4, 1]))

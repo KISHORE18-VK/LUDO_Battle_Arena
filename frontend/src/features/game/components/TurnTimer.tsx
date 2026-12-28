@@ -1,32 +1,36 @@
-/* TurnTimer — display-only countdown for the active turn decision.
+/* TurnTimer — countdown for the active turn decision.
  *
- * The backend is the authoritative source of time. This component only reads
- * the server-provided absolute deadline and renders a local countdown. It
- * never decides whether a turn has expired; the backend does that and pushes
- * the updated state over WebSockets.
+ * The backend is the authoritative source of online time: this component
+ * renders a smooth local countdown from the server-provided absolute deadline
+ * and never sends gameplay actions on its own. Online expiration is applied
+ * by the backend sweeper and pushed to clients as a state sync.
+ *
+ * In local pass-and-play the same deadline is maintained by the offline
+ * engine, and `onExpired` lets the parent advance the turn when it elapses.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MatchView } from "@/types";
 
 interface TurnTimerProps {
   match: MatchView;
   className?: string;
+  /** Fired once when the local countdown reaches zero (pass-and-play auto-skip). */
+  onExpired?: () => void;
 }
 
-/** Milliseconds between local countdown ticks. */
-const TICK_MS = 1000;
+/** How often the local countdown checks the wall clock. */
+const TICK_MS = 250;
 
 /** Warning thresholds in seconds. */
 const ORANGE_THRESHOLD = 15;
 const RED_THRESHOLD = 5;
 
-function remainingSeconds(deadlineAt: string | null, serverTime: string | null): number {
+function remainingSeconds(deadlineAt: string | null, nowMs: number): number {
   if (!deadlineAt) return 0;
   const deadline = Date.parse(deadlineAt);
-  const now = serverTime ? Date.parse(serverTime) : Date.now();
-  if (!Number.isFinite(deadline) || !Number.isFinite(now)) return 0;
-  return Math.max(0, Math.ceil((deadline - now) / 1000));
+  if (!Number.isFinite(deadline) || !Number.isFinite(nowMs)) return 0;
+  return Math.max(0, Math.ceil((deadline - nowMs) / 1000));
 }
 
 function formatRemaining(seconds: number): string {
@@ -42,58 +46,95 @@ function appearance(seconds: number): "green" | "orange" | "red" | "expired" {
   return "green";
 }
 
-export default function TurnTimer({ match, className }: TurnTimerProps) {
+export default function TurnTimer({ match, className, onExpired }: TurnTimerProps) {
   const state = match.state;
-  const [remaining, setRemaining] = useState(
-    state ? remainingSeconds(state.turn_deadline_at ?? match.turn_deadline_at, match.server_time) : 0
-  );
-  const [appearanceState, setAppearanceState] = useState<"green" | "orange" | "red" | "expired">("green");
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const activePlayerId = state?.current_player_id ?? null;
   const deadlineAt = state?.turn_deadline_at ?? match.turn_deadline_at ?? null;
   const decisionType = state?.decision_type ?? match.decision_type ?? null;
+  const activePlayerId = state?.current_player_id ?? null;
   const isMyTurn = state
     ? activePlayerId !== null && activePlayerId === (match.viewer_player_id ?? null)
     : false;
+  const inProgress = state?.status === "IN_PROGRESS";
+  const visible = Boolean(deadlineAt && inProgress);
 
-  // Recalculate remaining time whenever the authoritative snapshot changes.
-  useEffect(() => {
-    const next = state
-      ? remainingSeconds(state.turn_deadline_at ?? match.turn_deadline_at, match.server_time)
-      : 0;
-    setRemaining(next);
-    setAppearanceState(appearance(next));
-  }, [match, state]);
+  // Capture the server/client clock skew once per snapshot, then advance with
+  // the live wall clock. Using a static snapshot timestamp as "now" would
+  // freeze the countdown forever.
+  const serverOffset = useMemo(() => {
+    const parsed = match.server_time ? Date.parse(match.server_time) : NaN;
+    return Number.isFinite(parsed) ? parsed - Date.now() : 0;
+  }, [match.server_time]);
 
-  // Local display-only tick. The backend deadline is authoritative; this only
-  // keeps the UI countdown smooth between snapshots.
+  const decisionKey = [
+    state?.match_id ?? match.match_id ?? "",
+    state?.active_decision_id ?? match.active_decision_id ?? "",
+    deadlineAt ?? "",
+    activePlayerId ?? "",
+    String(state?.opportunity_number ?? ""),
+    String(state?.version ?? ""),
+  ].join("|");
+
+  const computeRemaining = () => remainingSeconds(deadlineAt, Date.now() + serverOffset);
+
+  const [tick, setTick] = useState<{ key: string; remaining: number }>(() => ({
+    key: decisionKey,
+    remaining: visible ? computeRemaining() : 0,
+  }));
+  const firedDecisionRef = useRef<string | null>(null);
+
+  // If the decision changed this render, derive immediately from the new
+  // deadline instead of showing the previous turn's remaining value.
+  const remaining = visible
+    ? tick.key === decisionKey
+      ? tick.remaining
+      : computeRemaining()
+    : 0;
+
   useEffect(() => {
-    if (!deadlineAt || state?.status !== "IN_PROGRESS") {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      return;
+    if (!visible) {
+      setTick((previous) =>
+        previous.key === decisionKey && previous.remaining === 0
+          ? previous
+          : { key: decisionKey, remaining: 0 },
+      );
+      return undefined;
     }
-    intervalRef.current = setInterval(() => {
-      const next = remainingSeconds(deadlineAt, match.server_time);
-      setRemaining(next);
-      setAppearanceState(appearance(next));
-    }, TICK_MS);
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
+    const update = () => {
+      const next = computeRemaining();
+      setTick((previous) =>
+        previous.key === decisionKey && previous.remaining === next
+          ? previous
+          : { key: decisionKey, remaining: next },
+      );
     };
-  }, [deadlineAt, match.server_time, state?.status]);
+    update();
+    const handle = setInterval(update, TICK_MS);
+    return () => clearInterval(handle);
+    // computeRemaining is derived from deadlineAt and serverOffset.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, deadlineAt, serverOffset, decisionKey]);
 
-  if (!deadlineAt || state?.status !== "IN_PROGRESS") return null;
+  const isExpired = visible && remaining <= 0;
 
+  // Fire onExpired once per decision when the local countdown reaches zero.
+  // Local pass-and-play uses this to auto-skip; online passes no callback and
+  // lets the authoritative backend sweeper advance the turn.
+  useEffect(() => {
+    if (!isExpired || typeof onExpired !== "function") return;
+    if (firedDecisionRef.current === decisionKey) return;
+    // Guard against a stale render from the previous decision firing for a
+    // freshly started turn with a live deadline.
+    if (remainingSeconds(deadlineAt, Date.now() + serverOffset) > 0) return;
+    firedDecisionRef.current = decisionKey;
+    onExpired();
+  }, [isExpired, decisionKey, deadlineAt, serverOffset, onExpired]);
+
+  // Every hook above runs unconditionally; only now decide whether to render.
+  if (!visible) return null;
+
+  const appearanceState = appearance(remaining);
   const isWarning = appearanceState === "orange" || appearanceState === "red";
   const isCritical = appearanceState === "red";
-  const isExpired = appearanceState === "expired";
 
   let actionLabel: ReactNode;
   if (isExpired) {

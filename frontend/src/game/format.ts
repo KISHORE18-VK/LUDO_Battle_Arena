@@ -1,11 +1,19 @@
 /* Human-friendly formatting for events, clocks and labels. */
 
-import type { EventView, LegalMove, MatchView, PlacementRecord, TeamView } from "@/types";
+import type { EventView, HouseId, LegalMove, MatchView, PlacementRecord, TeamView } from "@/types";
 import { HOUSES, HOUSE_BY_ID } from "./board";
+import { characterForToken } from "@/animations/coins/characterRegistry";
+import {
+  selectCaptureLine,
+  selectFriendlyFireLine,
+} from "@/animations/coins/cinematics/captureDialogue";
+import { tokenIndexFromTokenId } from "@/animations/coins/cinematics/cinematicTriggers";
 
 export interface EventContext {
   playerName: (playerId: string | null | undefined) => string;
   teamName: (teamId: string | null | undefined) => string;
+  /** Optional house lookup; when present, capture log lines quote the speaker. */
+  teamHouseId?: (teamId: string | null | undefined) => HouseId | null;
 }
 
 export function createEventContext(
@@ -13,6 +21,18 @@ export function createEventContext(
 ): EventContext {
   const players = new Map(match.players.map((p) => [p.player_id, p.display_name]));
   const teams = new Map(match.teams.map((t) => [t.id, t.name]));
+  const teamHouses = new Map<string, HouseId>();
+  for (const team of match.teams) {
+    const direct = typeof team.house_id === "string" ? team.house_id : "";
+    if (Object.prototype.hasOwnProperty.call(HOUSE_BY_ID, direct)) {
+      teamHouses.set(team.id, direct as HouseId);
+      continue;
+    }
+    if (typeof team.house_index === "number" && Number.isFinite(team.house_index)) {
+      const house = HOUSES.find((candidate) => candidate.index === team.house_index);
+      if (house) teamHouses.set(team.id, house.id);
+    }
+  }
   return {
     playerName: (id) => {
       if (!id) return "System";
@@ -24,6 +44,7 @@ export function createEventContext(
       if (!id) return "Unknown house";
       return teams.get(id) ?? id;
     },
+    teamHouseId: (id) => (id ? teamHouses.get(id) ?? null : null),
   };
 }
 
@@ -31,6 +52,7 @@ const REASON_LABELS: Record<string, string> = {
   NO_LEGAL_MOVE: "no legal move",
   THREE_CONSECUTIVE_SIXES: "three sixes in a row",
   DISCONNECT_TIMEOUT: "reconnect window expired",
+  DECISION_TIMEOUT: "turn timer expired",
   TEAM_ABANDONED: "team abandoned",
   SKIP: "turn passed",
   SKIPPED: "turn passed",
@@ -70,6 +92,75 @@ function asNumber(value: unknown): number | null {
 
 function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function readCaptureTokenIndex(
+  payload: Record<string, unknown>,
+  indexKeys: readonly string[],
+  idKeys: readonly string[],
+): number | null {
+  for (const key of indexKeys) {
+    const value = asNumber(payload[key]);
+    if (value !== null) return Math.max(0, Math.trunc(value));
+  }
+  for (const key of idKeys) {
+    const derived = tokenIndexFromTokenId(payload[key]);
+    if (derived !== null) return Math.max(0, derived);
+  }
+  return null;
+}
+
+/**
+ * Concise quoted character line appended to a capture's battle-log sentence
+ * when the event carries token identity (capturer/victim token id or index).
+ * Legacy payloads without token identity keep the exact historical sentence.
+ */
+function captureDialogueSuffix(
+  event: EventView,
+  ctx: EventContext,
+  friendly: boolean,
+): string {
+  const payload = event.payload ?? {};
+  const capturerIndex = readCaptureTokenIndex(
+    payload,
+    ["captured_by_token_index"],
+    ["captured_by_token_id"],
+  );
+  const victimIndex = readCaptureTokenIndex(
+    payload,
+    ["captured_token_index", "token_index"],
+    ["captured_token_id", "token_id"],
+  );
+  if (capturerIndex === null && victimIndex === null) return "";
+  if (!ctx.teamHouseId) return "";
+
+  const victimTeamId = asString(payload.captured_team_id ?? payload.team_id);
+  const capturerTeamId =
+    asString(payload.captured_by_team_id) ??
+    (friendly ? victimTeamId : null);
+  const capturerHouse = ctx.teamHouseId(capturerTeamId);
+  if (!capturerHouse) return "";
+  const victimHouse =
+    (friendly ? capturerHouse : ctx.teamHouseId(victimTeamId)) ?? capturerHouse;
+
+  const capturer = characterForToken(capturerHouse, capturerIndex ?? 0);
+  const victim = characterForToken(victimHouse, victimIndex ?? 0);
+  const seq =
+    typeof event.seq === "number" && Number.isFinite(event.seq) ? event.seq : 0;
+  const line = friendly
+    ? selectFriendlyFireLine({
+        houseId: capturerHouse,
+        role: capturer.role,
+        seq,
+      })
+    : selectCaptureLine({
+        houseId: capturerHouse,
+        role: capturer.role,
+        victimRole: victim.role,
+        victimHouseId: victimHouse,
+        seq,
+      });
+  return ` “${line.text}” — ${line.speaker.displayName} (${line.speaker.houseName} ${line.speaker.roleLabel}).`;
 }
 
 /**
@@ -133,12 +224,16 @@ export function describeEvent(event: EventView, ctx: EventContext): string | nul
       const victim = ctx.teamName(asString(p.captured_team_id ?? p.team_id));
       const hunter = ctx.teamName(asString(p.captured_by_team_id));
       const cell = asNumber(p.cell);
-      return `${hunter} captures a ${victim} token${cell !== null ? ` on cell ${cell}` : ""} and sends it back to base.`;
+      const sentence = `${hunter} captures a ${victim} token${
+        cell !== null ? ` on cell ${cell}` : ""
+      } and sends it back to base.`;
+      return `${sentence}${captureDialogueSuffix(event, ctx, false)}`;
     }
     case "FriendlyFireCapture": {
       const victim = ctx.teamName(asString(p.captured_team_id ?? p.team_id));
       const hunter = ctx.teamName(asString(p.captured_by_team_id));
-      return `${hunter} turns on a teammate — a ${victim} token is sent back to base!`;
+      const sentence = `${hunter} turns on a teammate — a ${victim} token is sent back to base!`;
+      return `${sentence}${captureDialogueSuffix(event, ctx, true)}`;
     }
     case "BonusGranted": {
       const sources = Array.isArray(p.sources) ? (p.sources as string[]) : [];

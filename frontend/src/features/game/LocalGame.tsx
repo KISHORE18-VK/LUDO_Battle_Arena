@@ -4,7 +4,16 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import GameScreen from "@/features/game/GameScreen";
 import { BALANCED_HOUSES, HOUSES } from "@/game/board";
 import { mergeEvents } from "@/game/events";
-import { createLocalMatch, localEvents, localMove, localRoll, localSkip, mulberry32, type LocalTeamInput } from "@/game/localEngine";
+import {
+  createLocalMatch,
+  isLocalDecisionExpired,
+  localEvents,
+  localMove,
+  localRoll,
+  localSkip,
+  mulberry32,
+  type LocalTeamInput,
+} from "@/game/localEngine";
 import type { EventView, HouseId, LocalMatchView, MoveRoute } from "@/types";
 
 export interface LocalGameProps {
@@ -139,10 +148,20 @@ export default function LocalGame({ onExit }: LocalGameProps) {
     setEvents((previous) => mergeEvents(previous, newEvents));
   };
 
+  /** Advance an expired local turn instead of trapping the player on it. */
+  const expireIfNeeded = (current: LocalMatchView): boolean => {
+    if (!isLocalDecisionExpired(current)) return false;
+    const outcome = localSkip(current, "DECISION_TIMEOUT");
+    applyOutcome(outcome.match, outcome.events);
+    setError(null);
+    return true;
+  };
+
   const handleRoll = () => {
     const current = matchRef.current;
     if (!current) return;
     try {
+      if (expireIfNeeded(current)) return;
       const outcome = localRoll(current, rngRef.current);
       applyOutcome(outcome.match, outcome.events);
       setError(null);
@@ -155,6 +174,7 @@ export default function LocalGame({ onExit }: LocalGameProps) {
     const current = matchRef.current;
     if (!current) return;
     try {
+      if (expireIfNeeded(current)) return;
       const outcome = localMove(current, tokenIndex, route);
       applyOutcome(outcome.match, outcome.events);
       setError(null);
@@ -167,7 +187,8 @@ export default function LocalGame({ onExit }: LocalGameProps) {
     const current = matchRef.current;
     if (!current) return;
     try {
-      const outcome = localSkip(current);
+      const reason = isLocalDecisionExpired(current) ? "DECISION_TIMEOUT" : "SKIP";
+      const outcome = localSkip(current, reason);
       applyOutcome(outcome.match, outcome.events);
       setError(null);
     } catch (cause) {

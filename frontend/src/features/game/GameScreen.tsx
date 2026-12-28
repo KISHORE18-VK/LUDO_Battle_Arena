@@ -11,6 +11,10 @@ import TurnTimer from "@/features/game/components/TurnTimer";
 import Dice3D from "@/animations/dice/components/Dice3D";
 import { useAuthoritativeDiceAnimation } from "@/animations/dice/hooks/useAuthoritativeDiceAnimation";
 import { useAuthoritativeCoinMovement } from "@/animations/coins";
+import {
+  CinematicOverlayHost,
+  useCinematicDirector,
+} from "@/animations/coins/cinematics";
 import type {
   EventView,
   LegalMove,
@@ -162,6 +166,16 @@ export default function GameScreen({
     connection,
   });
   const coinsAnimating = coinMovement.isAnimating;
+
+  // Capture / friendly-fire / victory cinematics: driven purely by new
+  // authoritative event sequences, baselined on mount and resynced cleanly.
+  const cinematics = useCinematicDirector({
+    state,
+    events,
+    matchId: match.match_id ?? null,
+    completed,
+    connection,
+  });
 
   const stateVersion = state?.version ?? 0;
   useEffect(() => {
@@ -409,7 +423,7 @@ export default function GameScreen({
         <section className="board-stage" aria-label="Game board">
           {state?.status === "IN_PROGRESS" && (
             <div className="board-turn-timer">
-              <TurnTimer match={match} />
+              <TurnTimer match={match} onExpired={localMode ? onSkip : undefined} />
             </div>
           )}
           <div className="board-surface">
@@ -440,6 +454,13 @@ export default function GameScreen({
                 label={diceBoardValue ? `Die showing ${diceBoardValue}` : "Die awaiting roll"}
               />
             </div>
+            <CinematicOverlayHost
+              current={cinematics.current}
+              reducedMotion={cinematics.reducedMotion}
+              muted={cinematics.muted}
+              onToggleMuted={cinematics.toggleMuted}
+              onSkip={cinematics.skip}
+            />
           </div>
           <div className="board-legend" aria-hidden="true">
             <span><i className="legend-dot legend-dot--safe" /> Safe cell</span>

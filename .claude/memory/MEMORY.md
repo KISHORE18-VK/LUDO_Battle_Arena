@@ -52,3 +52,16 @@ Index of working memory files:
   `docs/architecture/PHASE_2_GEOMETRY_AND_DECISION_PACKAGE.md`,
   `docs/game-design/PHASE_3_PRODUCT_DECISION_REGISTER.md`,
   `docs/architecture/PHASE_3_IMPLEMENTATION_PLAN.md`.
+- **Capture & victory cinematics (2026-12-28):** presentation-only module in
+  `frontend/src/animations/coins/cinematics/` wired through `GameScreen.tsx`
+  and `.board-surface` (DOM/SVG/CSS overlay host, synthetic WebAudio optional,
+  mute preference, reduced-motion variant, live region, skip). Pure trigger
+  resolver consumes authoritative `TokenCaptured`, `FriendlyFireCapture`,
+  `TeamCompleted`, `TeamPlaced`, `MatchFinished` events with seq dedupe.
+  Authored dialogue: 24 characters × 6 contexts = 144 lines + 6 house victory
+  declarations; battle-log lines append quoted dialogue via `format.ts`.
+  61 new tests (34 unit + 27 RTL); focused 73 passed (incl. format 12); full
+  suite 310 passed / 37 pre-existing failures (unchanged baseline +61); `tsc`
+  + `vite build` pass. Real-Chrome QA screenshots in
+  `docs/screenshots/cinematics/` via dev-only `frontend/cinematics-preview.html`
+  harness. See `.claude/knowledge/frontend-cinematics.md`.
