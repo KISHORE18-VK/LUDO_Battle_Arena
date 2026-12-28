@@ -32,6 +32,8 @@ export const VISIBLE_ANIMATION_PHASES: readonly AnimationPhase[] = [
 
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-/** Cap device pixel ratio so the 3D scene stays sharp without over-rendering. */
-export const MAX_DEVICE_PIXEL_RATIO = 1.75;
-export const LOW_END_DEVICE_PIXEL_RATIO = 1;
+/** Cap device pixel ratio at native 3x density so the 3D board layer stays as
+ *  crisp as the SVG board on HiDPI laptops and phones without unbounded
+ *  over-rendering. Low-end devices use the smaller cap below. */
+export const MAX_DEVICE_PIXEL_RATIO = 3;
+export const LOW_END_DEVICE_PIXEL_RATIO = 1.5;

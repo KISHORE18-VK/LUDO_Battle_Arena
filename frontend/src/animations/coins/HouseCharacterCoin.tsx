@@ -43,6 +43,8 @@ export interface HouseCharacterCoinProps {
   /** True only when movable AND an activation handler exists. */
   interactive?: boolean;
   onActivate?: () => void;
+  /** Dynamic display scale from the token layout (1.0 = full size). */
+  scale?: number;
   /** Optional explicit definition; defaults to registry lookup by house + index. */
   character?: CharacterDefinition;
 }
@@ -69,11 +71,18 @@ export default function HouseCharacterCoin({
   moved = false,
   interactive = false,
   onActivate,
+  scale = 1,
   character,
 }: HouseCharacterCoinProps) {
   const resolved = character ?? characterForHouseIndex(houseIndex, token.index);
   const stateLabel = TOKEN_STATE_LABELS[token.state] ?? token.state.toLowerCase().replace("_", " ");
   const finished = kind === "finished" || token.state === "FINISHED";
+
+  // Scale every visible footprint with the layout so neighbouring coins,
+  // their rings and their hit targets stay inside their own slot.
+  const ringRadius = CHARACTER_COIN_RING_RADIUS * scale;
+  const haloStroke = Math.max(0.45, (selected ? 2.4 : 1.6) * scale);
+  const finishedStroke = Math.max(0.45, 1.7 * scale);
 
   const classes = [
     "token",
@@ -127,45 +136,48 @@ export default function HouseCharacterCoin({
     >
       {/* Invisible hit target over the 3D miniature's footprint. */}
       <circle
-        r={CHARACTER_COIN_RING_RADIUS}
-        className="character-coin__hit"
+        r={ringRadius}
+        className={`character-coin__hit${canActivate ? " character-coin__hit--active" : ""}`}
         fill="transparent"
-        pointerEvents="all"
       />
       {(movable || selected) && (
         <circle
-          r={CHARACTER_COIN_RING_RADIUS}
+          r={ringRadius}
           className={selected ? "token-halo token-halo--selected" : "token-halo"}
           fill="none"
           stroke={selected ? "#ffe9b0" : colourHex}
-          strokeWidth={selected ? 2.4 : 1.6}
+          strokeWidth={haloStroke}
           pointerEvents="none"
         />
       )}
       {finished && (
         <circle
-          r={CHARACTER_COIN_RING_RADIUS}
+          r={ringRadius}
           className="character-coin__finished-ring"
           fill="none"
           stroke="#f7d67a"
-          strokeWidth={1.7}
+          strokeWidth={finishedStroke}
           pointerEvents="none"
         />
       )}
       {/* Existing token number / finished star kept as a compact badge. */}
-      <g className="character-coin__badge" pointerEvents="none">
+      <g
+        className="character-coin__badge"
+        pointerEvents="none"
+        transform={`translate(${9.6 * scale} ${9.6 * scale}) scale(${scale})`}
+      >
         <circle
-          cx={9.6}
-          cy={9.6}
+          cx={0}
+          cy={0}
           r={4.9}
           fill={colourHex}
           stroke="#fff8e7"
           strokeWidth={1.1}
         />
-        <circle cx={9.6} cy={9.6} r={4.9} fill="rgba(8,7,20,.16)" />
+        <circle cx={0} cy={0} r={4.9} fill="rgba(8,7,20,.16)" />
         <text
-          x={9.6}
-          y={11.3}
+          x={0}
+          y={1.7}
           textAnchor="middle"
           className={
             finished

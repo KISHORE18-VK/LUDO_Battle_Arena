@@ -94,6 +94,7 @@ vi.mock("@/animations/coins/components/CharacterCoinCanvas", () => ({
       kind: actor.kind,
       x: actor.x,
       y: actor.y,
+      scale: actor.scale,
       movable: actor.movable,
       selected: actor.selected,
       moved: actor.moved,
@@ -1507,6 +1508,53 @@ describe("HouseCharacterCoin board integration", () => {
     });
     expect(actors.find((actor) => actor.tokenId === "team_2:token:1")?.captured).toBe(true);
     expect(actors.filter((actor) => actor.movable)).toHaveLength(4);
+  });
+
+  it("lays out tokens sharing one start/star cell with distinct scaled anchors and hit targets", () => {
+    const teams = makeTeams();
+    // Share Valkyrie start cell 0 between team_1 (two tokens) and team_2.
+    teams[0].tokens[0] = {
+      ...teams[0].tokens[0],
+      state: "MAIN_TRACK",
+      progress: 0,
+      cell: 0,
+    };
+    teams[0].tokens[1] = {
+      ...teams[0].tokens[1],
+      state: "MAIN_TRACK",
+      progress: 0,
+      cell: 0,
+    };
+    teams[1].tokens[0] = {
+      ...teams[1].tokens[0],
+      state: "MAIN_TRACK",
+      progress: (0 - HOUSES[1].startCell + TRACK_CELL_COUNT) % TRACK_CELL_COUNT,
+      cell: 0,
+    };
+    render(<Board teams={teams} />);
+
+    const tokens = screen.getAllByTestId("token");
+    const shared = tokens.filter((token) => token.getAttribute("data-cell") === "0");
+    expect(shared).toHaveLength(3);
+    expect(new Set(shared.map((token) => token.getAttribute("transform"))).size).toBe(3);
+
+    const canvas = screen.getByTestId("mock-coin-canvas");
+    const actors = JSON.parse(canvas.getAttribute("data-actors") ?? "[]") as CharacterCoinActor[];
+    for (const token of shared) {
+      const tokenId = token.getAttribute("data-token-id")!;
+      const actor = actors.find((candidate) => candidate.tokenId === tokenId)!;
+      expect(actor.scale).toBeLessThan(1);
+      expect(actor.x).toBeCloseTo(translation(token.getAttribute("transform")).x, 6);
+      expect(actor.y).toBeCloseTo(translation(token.getAttribute("transform")).y, 6);
+      const hit = token.querySelector(".character-coin__hit");
+      expect(Number(hit?.getAttribute("r"))).toBeCloseTo(
+        CHARACTER_COIN_RING_RADIUS * actor.scale,
+        6,
+      );
+      expect(
+        token.querySelector(".character-coin__badge")?.getAttribute("transform"),
+      ).toContain("scale(");
+    }
   });
 
   it("renders the overlay only when WebGL is available and never substitutes placeholder art", () => {

@@ -1427,7 +1427,9 @@ select option {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: fadeUp 0.3s ease both;
+  /* `backwards` (not `both`) drops the animated transform once it finishes so
+   * the WebGL board overlay is never left inside a composited transform layer. */
+  animation: fadeUp 0.3s ease backwards;
 }
 
 .game-header {

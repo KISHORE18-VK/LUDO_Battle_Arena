@@ -130,13 +130,13 @@ export function describeEvent(event: EventView, ctx: EventContext): string | nul
       }.`.replace(/\s+/g, " ");
     }
     case "TokenCaptured": {
-      const victim = ctx.teamName(asString(p.team_id));
+      const victim = ctx.teamName(asString(p.captured_team_id ?? p.team_id));
       const hunter = ctx.teamName(asString(p.captured_by_team_id));
       const cell = asNumber(p.cell);
       return `${hunter} captures a ${victim} token${cell !== null ? ` on cell ${cell}` : ""} and sends it back to base.`;
     }
     case "FriendlyFireCapture": {
-      const victim = ctx.teamName(asString(p.team_id));
+      const victim = ctx.teamName(asString(p.captured_team_id ?? p.team_id));
       const hunter = ctx.teamName(asString(p.captured_by_team_id));
       return `${hunter} turns on a teammate — a ${victim} token is sent back to base!`;
     }

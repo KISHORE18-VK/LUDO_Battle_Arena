@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     default_time_limit_seconds: int = Field(default=0, env="DEFAULT_TIME_LIMIT_SECONDS")
     reconnect_window_seconds: int = Field(default=60, env="RECONNECT_WINDOW_SECONDS")
     sweeper_interval_seconds: float = Field(default=1.0, env="SWEEPER_INTERVAL_SECONDS")
+    turn_timeout_seconds: int = Field(default=60, env="TURN_TIMEOUT_SECONDS")
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":

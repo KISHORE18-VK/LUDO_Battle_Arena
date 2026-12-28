@@ -591,8 +591,8 @@ describe("gateway stop and private home lane", () => {
   });
 });
 
-describe("stacking, safe cells, blocking and captures", () => {
-  it("stacks same-team tokens on the start cell and blocks base exit for opponents", () => {
+describe("stacking, shared safe cells, blocking and captures", () => {
+  it("shares start cells across teams without blocking base exit or capturing", () => {
     const match = makeMatch();
     setToken(match, "team_1", 0, tokenPatch("MAIN_TRACK", 0, 0));
     const rolled = localRoll(match, die(1));
@@ -608,16 +608,31 @@ describe("stacking, safe cells, blocking and captures", () => {
     expect(onStart).toHaveLength(2);
     expect(stacked.captures).toBe(0);
 
-    // Opponent token on Valkyrie's start blocks every base exit.
-    const blocked = makeMatch();
-    setToken(blocked, "team_2", 0, tokenPatch("MAIN_TRACK", 50, 0)); // Drakonis start 10 + 50 = 0
-    const blockedRoll = localRoll(blocked, die(1));
-    expect(blockedRoll.match.legal_moves).toHaveLength(0);
-    expect(blockedRoll.events.find((event) => event.type === "OpportunityEnded")?.payload).toMatchObject({
-      reason: "NO_LEGAL_MOVE",
+    // An opponent token on Valkyrie's start (cell 0) never blocks base exit
+    // and is not captured: both teams share the start cell.
+    const shared = makeMatch();
+    setToken(shared, "team_2", 0, tokenPatch("MAIN_TRACK", 65, 0)); // Drakonis start 13 + 65 = 0 (mod 78)
+    const sharedRoll = localRoll(shared, die(1));
+    expect(sharedRoll.match.legal_moves).toHaveLength(4);
+    expect(
+      sharedRoll.match.legal_moves.every(
+        (move) => move.route === "BASE_EXIT" && move.to_cell === 0 && move.captures.length === 0,
+      ),
+    ).toBe(true);
+    const sharedMove = localMove(sharedRoll.match, 0, "BASE_EXIT");
+    expect(sharedMove.captures).toBe(0);
+    expect(sharedMove.match.state!.teams[0].tokens[0]).toMatchObject({
+      state: "MAIN_TRACK",
+      progress: 0,
+      cell: 0,
     });
-    expect(blockedRoll.match.state?.current_team_id).toBe("team_2");
-    expect(blockedRoll.match.state!.teams[0].tokens.every((token) => token.state === "BASE")).toBe(true);
+    expect(sharedMove.match.state!.teams[1].tokens[0]).toMatchObject({
+      state: "MAIN_TRACK",
+      progress: 65,
+      cell: 0,
+    });
+    expect(sharedMove.events.some((event) => event.type === "TokenCaptured")).toBe(false);
+    expect(sharedMove.match.state?.current_team_id).toBe("team_2");
   });
 
   it("captures all opponent tokens on a non-safe cell and grants one capture bonus", () => {
@@ -670,33 +685,54 @@ describe("stacking, safe cells, blocking and captures", () => {
     });
   });
 
-  it("blocks landing on an opponent-occupied safe cell but allows own stacking there", () => {
+  it("shares star cells with opponents, blocks them on home-safe gateways, and allows own stacking", () => {
+    // Star cell 8: team_1 token 0 is on cell 7 (progress 7); team_2 token 0
+    // is already on star cell 8 (Drakonis start 13 + 73 = 8 mod 78).
     const match = makeMatch();
-    // team_1 token 0 on cell 4 (progress 4); team_2 token 0 on safe cell 5 (progress 55).
-    setToken(match, "team_1", 0, tokenPatch("MAIN_TRACK", 4, 4));
-    setToken(match, "team_2", 0, tokenPatch("MAIN_TRACK", 55, 5));
-    const teams = match.state!.teams;
-    expect(
-      computeLocalLegalMoves(teams, "team_1", 1, "AWAITING_MOVE").filter(
-        (move) => move.route === "MAIN_TRACK",
-      ),
-    ).toHaveLength(0);
-    // On a 1, base exits are still legal, but the blocked token is not offered.
+    setToken(match, "team_1", 0, tokenPatch("MAIN_TRACK", 7, 7));
+    setToken(match, "team_2", 0, tokenPatch("MAIN_TRACK", 73, 8));
     const rolled = localRoll(match, die(1));
-    expect(rolled.match.legal_moves.filter((move) => move.token_index === 0)).toHaveLength(0);
-    expect(rolled.match.legal_moves.filter((move) => move.token_index > 0)).toHaveLength(3);
+    const sharedMove = moveFor(rolled.match.legal_moves, 0, "MAIN_TRACK");
+    expect(sharedMove).toMatchObject({ to_cell: 8, captures: [] });
+    const moved = localMove(rolled.match, 0, "MAIN_TRACK");
+    expect(moved.captures).toBe(0);
+    expect(moved.match.state!.teams[0].tokens[0]).toMatchObject({ state: "MAIN_TRACK", cell: 8 });
+    expect(moved.match.state!.teams[1].tokens[0]).toMatchObject({
+      state: "MAIN_TRACK",
+      progress: 73,
+      cell: 8,
+    });
+    expect(moved.events.some((event) => event.type === "TokenCaptured")).toBe(false);
 
-    // Own teammate on the safe cell: landing is legal and capture-free.
+    // Own teammate on the star cell: landing is legal and capture-free.
     const own = makeMatch();
-    setToken(own, "team_1", 0, tokenPatch("MAIN_TRACK", 4, 4));
-    setToken(own, "team_1", 1, tokenPatch("MAIN_TRACK", 5, 5));
+    setToken(own, "team_1", 0, tokenPatch("MAIN_TRACK", 7, 7));
+    setToken(own, "team_1", 1, tokenPatch("MAIN_TRACK", 8, 8));
     const ownRoll = localRoll(own, die(1));
     const safeMove = moveFor(ownRoll.match.legal_moves, 0, "MAIN_TRACK");
-    expect(safeMove).toMatchObject({ to_cell: 5, captures: [] });
-    const moved = localMove(ownRoll.match, 0, "MAIN_TRACK");
-    expect(moved.match.state!.teams[0].tokens[0]).toMatchObject({ cell: 5 });
-    expect(moved.match.state!.teams[0].tokens[1]).toMatchObject({ cell: 5, state: "MAIN_TRACK" });
-    expect(moved.match.state?.current_team_id).toBe("team_2");
+    expect(safeMove).toMatchObject({ to_cell: 8, captures: [] });
+    const ownMoved = localMove(ownRoll.match, 0, "MAIN_TRACK");
+    expect(ownMoved.match.state!.teams[0].tokens[0]).toMatchObject({ cell: 8 });
+    expect(ownMoved.match.state!.teams[0].tokens[1]).toMatchObject({ cell: 8, state: "MAIN_TRACK" });
+
+    // Home-safe gateway cell 74 is not shared: an opponent blocks landing.
+    // team_1 token 0 is on progress 73; team_2 token 0 is on cell 74
+    // (Drakonis start 13 + 61 = 74 mod 78).
+    const gateway = makeMatch();
+    setToken(gateway, "team_1", 0, tokenPatch("MAIN_TRACK", 73, 73));
+    setToken(gateway, "team_2", 0, tokenPatch("MAIN_TRACK", 61, 74));
+    const gatewayRoll = localRoll(gateway, die(1));
+    expect(moveFor(gatewayRoll.match.legal_moves, 0, "MAIN_TRACK")).toBeUndefined();
+
+    // Own teammate on the gateway cell: landing is legal and capture-free.
+    const gatewayOwn = makeMatch();
+    setToken(gatewayOwn, "team_1", 0, tokenPatch("MAIN_TRACK", 73, 73));
+    setToken(gatewayOwn, "team_1", 1, tokenPatch("MAIN_TRACK", 74, 74));
+    const gatewayOwnRoll = localRoll(gatewayOwn, die(1));
+    expect(moveFor(gatewayOwnRoll.match.legal_moves, 0, "MAIN_TRACK")).toMatchObject({
+      to_cell: 74,
+      captures: [],
+    });
   });
 
   it("captures opponents while sparing teammates when Friendly Fire is off", () => {
@@ -753,16 +789,16 @@ describe("stacking, safe cells, blocking and captures", () => {
     expect(result.match.state?.bonus_pending).toBe(true);
   });
 
-  it("protects teammates on safe cells from Friendly Fire", () => {
+  it("protects teammates on shared safe cells from Friendly Fire", () => {
     const match = makeMatch({ friendlyFire: true });
-    setToken(match, "team_1", 0, tokenPatch("MAIN_TRACK", 4, 4));
-    setToken(match, "team_1", 1, tokenPatch("MAIN_TRACK", 5, 5));
+    setToken(match, "team_1", 0, tokenPatch("MAIN_TRACK", 7, 7));
+    setToken(match, "team_1", 1, tokenPatch("MAIN_TRACK", 8, 8));
     const rolled = localRoll(match, die(1));
     const move = moveFor(rolled.match.legal_moves, 0, "MAIN_TRACK");
-    expect(move?.to_cell).toBe(5);
+    expect(move?.to_cell).toBe(8);
     expect(move?.captures).toEqual([]);
     const moved = localMove(rolled.match, 0, "MAIN_TRACK");
-    expect(moved.match.state!.teams[0].tokens[1]).toMatchObject({ state: "MAIN_TRACK", cell: 5 });
+    expect(moved.match.state!.teams[0].tokens[1]).toMatchObject({ state: "MAIN_TRACK", cell: 8 });
     expect(moved.events.some((event) => event.type === "FriendlyFireCapture")).toBe(false);
   });
 

@@ -28,6 +28,10 @@
 }
 
 .character-coin__hit {
+  pointer-events: none;
+}
+
+.character-coin__hit--active {
   pointer-events: all;
 }
 

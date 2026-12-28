@@ -39,7 +39,7 @@ export default function BoardHouses({
           <g key={house.id} data-house={house.id}>
             <polygon
               points={toSvgPoints(geometry.polygon)}
-              fill={houseColour}
+              fill={BOARD_PALETTE.houseBase}
               fillOpacity={active ? 1 : 0.35}
               stroke={current ? "#e8c67a" : BOARD_PALETTE.ink}
               strokeWidth={current ? 2.8 : 1.6}

@@ -115,6 +115,12 @@ describe("describeEvent", () => {
     ).toBe("Valkyrie brings token 3 home (3/4 finished).");
     expect(
       describeEvent(
+        event("TokenCaptured", { captured_team_id: "t2", captured_by_team_id: "t1", cell: 7 }),
+        ctx,
+      ),
+    ).toBe("Valkyrie captures a Drakonis token on cell 7 and sends it back to base.");
+    expect(
+      describeEvent(
         event("TokenCaptured", { team_id: "t2", captured_by_team_id: "t1", cell: 7 }),
         ctx,
       ),
@@ -122,6 +128,15 @@ describe("describeEvent", () => {
     expect(
       describeEvent(
         event("FriendlyFireCapture", { team_id: "t1", captured_by_team_id: "t1" }),
+        ctx,
+      ),
+    ).toBe("Valkyrie turns on a teammate — a Valkyrie token is sent back to base!");
+    expect(
+      describeEvent(
+        event("FriendlyFireCapture", {
+          captured_team_id: "t1",
+          captured_by_team_id: "t1",
+        }),
         ctx,
       ),
     ).toBe("Valkyrie turns on a teammate — a Valkyrie token is sent back to base!");

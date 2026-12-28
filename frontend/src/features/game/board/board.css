@@ -62,3 +62,91 @@
   0%, 100% { opacity: 0.95; }
   50% { opacity: 0.45; }
 }
+
+/* Turn timer countdown UI. */
+.turn-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(10, 8, 20, 0.55);
+  border: 1px solid rgba(232, 198, 122, 0.35);
+  color: #e8c67a;
+  font-family: var(--font-body);
+  min-width: 150px;
+}
+
+.turn-timer--warning { border-color: rgba(245, 166, 35, 0.6); }
+.turn-timer--critical { border-color: rgba(239, 68, 68, 0.7); }
+
+.turn-timer__who {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.turn-timer__display {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.turn-timer__value {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.turn-timer__value--critical { color: #f87171; }
+.turn-timer__label {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.turn-timer__bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.turn-timer__fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 1s linear, background-color 0.2s ease;
+}
+
+.turn-timer__fill--green { background: #4ade80; }
+.turn-timer__fill--orange { background: #fbbf24; }
+.turn-timer__fill--red { background: #f87171; }
+
+.turn-timer__action {
+  font-size: 10px;
+  opacity: 0.7;
+  font-weight: 600;
+}
+
+.turn-timer--expired .turn-timer__action { color: #f87171; }
+
+@keyframes turnPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* Container for the turn timer above the board. */
+.board-turn-timer {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px 0;
+  pointer-events: none;
+}
+
+.board-turn-timer > * {
+  pointer-events: auto;
+}

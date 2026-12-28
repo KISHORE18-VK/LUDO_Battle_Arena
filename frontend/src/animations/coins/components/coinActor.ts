@@ -17,6 +17,8 @@ export interface CharacterCoinActor {
   readonly kind: TokenPositionKind;
   readonly x: number;
   readonly y: number;
+  /** Dynamic display scale returned by the token layout calculator (1.0 = full size). */
+  readonly scale: number;
   readonly movable: boolean;
   readonly selected: boolean;
   readonly moved: boolean;

@@ -160,6 +160,11 @@ export interface PublicState {
   active_house_indices: number[];
   team_order: string[];
   roll_count: number;
+  turn_timeout_seconds: number;
+  turn_started_at: string | null;
+  turn_deadline_at: string | null;
+  active_decision_id: string | null;
+  decision_type: string | null;
 }
 
 export interface PresenceEntry {
@@ -208,6 +213,11 @@ export interface MatchView {
   presence: Record<string, PresenceEntry>;
   opportunity_started_at: string | null;
   server_time: string;
+  turn_timeout_seconds: number;
+  turn_started_at: string | null;
+  turn_deadline_at: string | null;
+  active_decision_id: string | null;
+  decision_type: string | null;
 }
 
 export interface EventView {

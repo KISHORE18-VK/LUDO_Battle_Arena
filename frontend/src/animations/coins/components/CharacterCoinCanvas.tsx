@@ -209,7 +209,7 @@ function CoinActor({
   );
 
   const applyPose = useCallback(
-    (pose: CoinMovePose) => {
+    (pose: CoinMovePose, scale: number) => {
       const root = rootRef.current;
       const model = modelRef.current;
       const shadow = shadowRef.current;
@@ -220,11 +220,11 @@ function CoinActor({
         model.position.y = pose.lift;
         const scaleY = Math.max(0.5, 1 + pose.stretch - pose.squash);
         const scaleXZ = 1 + pose.squash * 0.5 - pose.stretch * 0.25;
-        model.scale.set(scaleXZ, scaleY, scaleXZ);
+        model.scale.set(scaleXZ * scale, scaleY * scale, scaleXZ * scale);
       }
       if (shadow) {
         const shadowScale = 1 + pose.lift * 0.85;
-        shadow.scale.set(shadowScale, shadowScale, 1);
+        shadow.scale.set(shadowScale * scale, shadowScale * scale, 1);
         const material = shadow.material as { opacity: number };
         material.opacity = Math.max(0.1, 0.46 - pose.lift * 0.95);
       }
@@ -235,11 +235,11 @@ function CoinActor({
   const applyCurrent = useCallback(() => {
     if (sequence && path) {
       const elapsed = wallNow() - sequence.startedAt;
-      applyPose(evaluateCoinMove(path, elapsed, overrides));
+      applyPose(evaluateCoinMove(path, elapsed, overrides), actor.scale);
       return;
     }
-    applyPose({ ...REST_POSE, x: actor.x, y: actor.y });
-  }, [actor.x, actor.y, applyPose, overrides, path, sequence]);
+    applyPose({ ...REST_POSE, x: actor.x, y: actor.y }, actor.scale);
+  }, [actor.scale, actor.x, actor.y, applyPose, overrides, path, sequence]);
 
   useLayoutEffect(() => {
     applyCurrent();
@@ -276,6 +276,7 @@ function CoinActor({
         movable={actor.movable}
         selected={actor.selected}
         finished={actor.finished}
+        scale={actor.scale}
       />
       <group ref={modelRef}>
         <CharacterModel url={character.assetPath} />

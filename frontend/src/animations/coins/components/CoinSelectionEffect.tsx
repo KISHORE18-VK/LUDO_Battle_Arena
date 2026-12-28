@@ -12,6 +12,8 @@ export interface CoinSelectionEffectProps {
   movable?: boolean;
   selected?: boolean;
   finished?: boolean;
+  /** Per-token display scale from the layout (defaults to full size). */
+  scale?: number;
 }
 
 export default function CoinSelectionEffect({
@@ -19,6 +21,7 @@ export default function CoinSelectionEffect({
   movable = false,
   selected = false,
   finished = false,
+  scale = 1,
 }: CoinSelectionEffectProps) {
   const showSelection = movable || selected;
   const inner = finished
@@ -40,6 +43,7 @@ export default function CoinSelectionEffect({
     <mesh
       rotation={[-Math.PI / 2, 0, 0]}
       position={[0, COIN_LAYOUT.groundDecalY, 0]}
+      scale={[scale, scale, 1]}
       renderOrder={2}
     >
       <ringGeometry args={[inner, outer, 48]} />

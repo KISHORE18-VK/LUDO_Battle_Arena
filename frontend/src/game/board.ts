@@ -72,6 +72,21 @@ export function isHomeSafeCell(cell: number): boolean {
   return HOME_SAFE_CELLS.has(cell);
 }
 
+/** True when ``cell`` is a house's starting-position track cell. */
+export function isStartCell(cell: number): boolean {
+  return HOUSES.some((house) => house.startCell === cell);
+}
+
+/** True when ``cell`` is a shared star cell (a safe cell that is not a start). */
+export function isStarCell(cell: number): boolean {
+  return SAFE_CELLS.has(cell) && !isStartCell(cell);
+}
+
+/** True when ``cell`` is a shared safe cell (start or star). */
+export function isSharedSafeCell(cell: number): boolean {
+  return isStartCell(cell) || isStarCell(cell);
+}
+
 /** Balanced H-1 house selections by the permanent clockwise slot index. */
 export const BALANCED_HOUSES: Record<number, HouseId[]> = {
   2: ["VALKYRIE", "ELDERGROVE"],

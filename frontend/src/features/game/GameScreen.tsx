@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Board from "@/features/game/board/Board";
+import TurnTimer from "@/features/game/components/TurnTimer";
 import Dice3D from "@/animations/dice/components/Dice3D";
 import { useAuthoritativeDiceAnimation } from "@/animations/dice/hooks/useAuthoritativeDiceAnimation";
 import { useAuthoritativeCoinMovement } from "@/animations/coins";
@@ -406,6 +407,11 @@ export default function GameScreen({
 
       <div className="game-layout">
         <section className="board-stage" aria-label="Game board">
+          {state?.status === "IN_PROGRESS" && (
+            <div className="board-turn-timer">
+              <TurnTimer match={match} />
+            </div>
+          )}
           <div className="board-surface">
             <Board
               teams={teams}

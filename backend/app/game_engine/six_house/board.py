@@ -340,6 +340,38 @@ class BoardConfiguration:
         """Compatibility alias for the centralized position safety check."""
         return self.is_safe_position(cell)
 
+    def is_start_cell(self, cell: int) -> bool:
+        """True if ``cell`` is a house's starting-position track cell.
+
+        Starting-position cells live on the shared main track (one per house,
+        at ``house.start_cell``).  They are distinct from the private starting
+        yards (tokens in ``BASE`` state) and from each house's private home
+        lane.  Original team ownership never restricts entry to a
+        starting-position cell.
+        """
+        return any(house.start_cell == cell for house in self.houses)
+
+    def is_star_cell(self, cell: int) -> bool:
+        """True if ``cell`` is a shared star cell.
+
+        Star cells are the safe cells that are not house starting positions
+        (each house's ``start + 8`` cell).  Every team may enter and share a
+        star cell, no opponent capture is allowed there, and existing
+        occupants never block movement.
+        """
+        return cell in self.safe_cells and not self.is_start_cell(cell)
+
+    def is_shared_safe_cell(self, cell: int) -> bool:
+        """True if ``cell`` is a shared safe cell.
+
+        Shared safe cells are exactly the starting-position track cells
+        and the star cells.  All teams may enter and share them, no
+        opponent capture is allowed, and existing occupants never block
+        movement.  Private base positions, home lanes and finish
+        positions are not shared safe cells.
+        """
+        return self.is_start_cell(cell) or self.is_star_cell(cell)
+
     # ------------------------------------------------------------------
     # geometry helpers
     # ------------------------------------------------------------------

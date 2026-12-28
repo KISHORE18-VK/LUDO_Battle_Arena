@@ -32,6 +32,7 @@ import {
   LANE_PROGRESS_OFFSET,
   TRACK_CELL_COUNT,
   isSafePosition,
+  isSharedSafeCell,
 } from "./board";
 
 export interface LocalPlayerInput {
@@ -157,8 +158,7 @@ export function computeLocalLegalMoves(
   for (const token of team.tokens) {
     if (token.state === "BASE") {
       if (dice !== 1 && dice !== 6) continue;
-      const startOccupants = occupantsOnCell(teams, start);
-      if (startOccupants.some((occupant) => occupant.team.id !== team.id)) continue; // blocked start
+      // Shared start/star cells never block a base exit or capture occupants.
       moves.push({
         token_index: token.index,
         token_id: token.id,
@@ -241,11 +241,14 @@ export function computeLocalLegalMoves(
     const landingCell = (start + destination) % TRACK_CELL_COUNT;
     const fromCell = (start + progress) % TRACK_CELL_COUNT;
     const occupants = occupantsOnCell(teams, landingCell);
+    const sharedSafe = isSharedSafeCell(landingCell);
     const safe = isSafePosition(landingCell, team.id);
     const opponents = occupants.filter((occupant) => occupant.team.id !== team.id);
-    if (safe && opponents.length > 0) continue; // occupied safe cell blocks landing
+    // Shared start/star cells are shareable: no blocking and no captures.
+    // Remaining protected cells (home-safe) still block opponents.
+    if (!sharedSafe && safe && opponents.length > 0) continue;
     const captures: LegalMove["captures"] = [];
-    if (!safe) {
+    if (!sharedSafe && !safe) {
       for (const occupant of occupants) {
         if (occupant.token.id === token.id) continue;
         if (occupant.team.id !== team.id) {
@@ -774,6 +777,11 @@ export function createLocalMatch(config: LocalMatchConfig): LocalMatchView {
     active_house_indices: teams.map((team) => team.house_index),
     team_order: teams.map((team) => team.id),
     roll_count: 0,
+    turn_timeout_seconds: 60,
+    turn_started_at: now,
+    turn_deadline_at: null,
+    active_decision_id: null,
+    decision_type: "ROLL_DICE",
   };
 
   const template: MatchView = {
@@ -803,6 +811,11 @@ export function createLocalMatch(config: LocalMatchConfig): LocalMatchView {
     presence: {},
     opportunity_started_at: now,
     server_time: now,
+    turn_timeout_seconds: 60,
+    turn_started_at: now,
+    turn_deadline_at: null,
+    active_decision_id: null,
+    decision_type: "ROLL_DICE",
   };
 
   const events: EventView[] = [

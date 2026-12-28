@@ -1,110 +1,254 @@
+/* Six premium 3D fantasy miniature dioramas, one per house, rendered inside the
+ * shared character-coin Three.js scene.
+ *
+ * Each diorama is built procedurally as a handful of merged BufferGeometries
+ * (one per material) by pure deterministic generators. Placement comes from
+ * the real house polygon, so the model always sits between the four coins,
+ * clears every track cell, faces the gameplay camera and stays within the
+ * validated screen-space height budget. */
+
 import { useEffect, useMemo } from "react";
-import { CanvasTexture, Vector3 } from "three";
+import { CanvasTexture, RepeatWrapping, type Material, type Texture } from "three";
 import {
-  BOARD_SIZE,
   HOUSE_GEOMETRIES,
   HOUSE_SLOT_RADIUS,
 } from "@/features/game/board/boardGeometry";
 import type { BoardProjection } from "@/animations/dice/utils/boardProjection";
+import type { HouseId } from "@/types";
+import { HOUSE_MINIATURE_CONFIGS } from "../environment/houseMiniatureConfig";
+import { createHouseBiomeLayout } from "../environment/houseMiniatureBiomeLayout";
+import { createBiomeTerrainTexture } from "../environment/biomeTerrainTexture";
+import {
+  calculateHouseMiniatureTransform,
+  type HouseMiniatureTransform,
+} from "../environment/houseMiniatureTransform";
+import type {
+  HouseBiomeLayout,
+  HouseMiniatureConfig,
+  MiniatureBumpKind,
+  MiniaturePart,
+} from "../environment/houseMiniatureTypes";
+import {
+  createHouseMiniatureMaterials,
+  type MiniatureBumpTextures,
+} from "../environment/miniatureMaterials";
 import { calculateHouseMiniaturePlacement } from "../utils/houseMiniaturePlacement";
-import DrakonisCitadel from "./DrakonisCitadel";
+import { buildMiniatureParts } from "./miniatures";
 
 interface HouseEnvironment3DProps {
   projection: BoardProjection;
-  enableTerrain?: boolean;
-  enableFeatures?: boolean;
 }
 
-/** Drakonis volcanic citadel, positioned from its real house polygon. */
-export default function HouseEnvironment3D({ projection, enableTerrain = true, enableFeatures = true }: HouseEnvironment3DProps) {
-  const stoneBump = useMemo(() => {
-    if (typeof document === "undefined") return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = 96;
-    canvas.height = 96;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    let seed = 19;
-    const random = () => {
-      seed = (seed * 48271) % 2147483647;
-      return seed / 2147483647;
-    };
-    const image = context.createImageData(canvas.width, canvas.height);
-    for (let index = 0; index < image.data.length; index += 4) {
-      const value = Math.round(72 + random() * 142);
-      image.data[index] = value;
-      image.data[index + 1] = value;
-      image.data[index + 2] = value;
-      image.data[index + 3] = 255;
+interface ResolvedHouse {
+  readonly houseId: HouseId;
+  readonly config: HouseMiniatureConfig;
+  readonly transform: HouseMiniatureTransform;
+  readonly layout: HouseBiomeLayout;
+}
+
+interface BuiltHouse {
+  readonly houseId: HouseId;
+  readonly config: HouseMiniatureConfig;
+  readonly transform: HouseMiniatureTransform;
+  readonly parts: readonly MiniaturePart[];
+  readonly materials: Readonly<Record<string, Material>>;
+  readonly textures: readonly Texture[];
+}
+
+/* --------------------------- procedural bump maps -------------------------- */
+
+function makeNoiseBump(
+  size: number,
+  seed: number,
+  fill: (context: CanvasRenderingContext2D, random: () => number) => void,
+): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  let state = seed;
+  const random = () => {
+    state = (state * 48271) % 2147483647;
+    return state / 2147483647;
+  };
+  const image = context.createImageData(size, size);
+  for (let index = 0; index < image.data.length; index += 4) {
+    const value = Math.round(88 + random() * 120);
+    image.data[index] = value;
+    image.data[index + 1] = value;
+    image.data[index + 2] = value;
+    image.data[index + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  fill(context, random);
+  const texture = new CanvasTexture(canvas);
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.repeat.set(2, 2);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function createBumpTextures(): MiniatureBumpTextures {
+  const stone = makeNoiseBump(128, 19, (context) => {
+    context.strokeStyle = "rgba(18, 18, 18, .8)";
+    context.lineWidth = 1.6;
+    for (let row = 0; row < 4; row += 1) {
+      context.beginPath();
+      const y = row * 32 + 16;
+      context.moveTo(0, y);
+      for (let x = 0; x <= 128; x += 16) {
+        context.lineTo(x, y + (((row + x / 16) % 2) - 0.5) * 6);
+      }
+      context.stroke();
     }
-    context.putImageData(image, 0, 0);
-    context.strokeStyle = "rgba(20, 20, 20, .82)";
+    for (let col = 0; col < 4; col += 1) {
+      for (let row = 0; row < 4; row += 1) {
+        const x = col * 32 + (row % 2) * 16;
+        const y = row * 32;
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(x + ((col + row) % 3 - 1) * 5, y + 32);
+        context.stroke();
+      }
+    }
+  });
+  const fine = makeNoiseBump(96, 733, (context, random) => {
+    context.strokeStyle = "rgba(30, 30, 30, .35)";
+    context.lineWidth = 1;
+    for (let index = 0; index < 36; index += 1) {
+      const x = random() * 96;
+      const y = random() * 96;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x + (random() - 0.5) * 18, y + (random() - 0.5) * 18);
+      context.stroke();
+    }
+  });
+  const wood = makeNoiseBump(128, 4099, (context) => {
+    context.strokeStyle = "rgba(22, 16, 10, .72)";
+    context.lineWidth = 2;
+    for (let line = 0; line < 22; line += 1) {
+      context.beginPath();
+      const y = line * 6 + 3;
+      context.moveTo(0, y);
+      for (let x = 0; x <= 128; x += 16) {
+        context.lineTo(x, y + Math.sin(x * 0.15 + line) * 2.4);
+      }
+      context.stroke();
+    }
+  });
+  const ice = makeNoiseBump(128, 2039, (context, random) => {
+    context.strokeStyle = "rgba(30, 40, 60, .4)";
     context.lineWidth = 1.2;
-    context.beginPath();
-    context.moveTo(13, 0); context.lineTo(9, 23); context.lineTo(16, 38);
-    context.moveTo(68, 7); context.lineTo(61, 18); context.lineTo(66, 33);
-    context.moveTo(37, 52); context.lineTo(42, 67); context.lineTo(35, 91);
-    context.stroke();
-    const texture = new CanvasTexture(canvas);
-    texture.repeat.set(2, 2);
-    return texture;
-  }, []);
-  useEffect(() => () => stoneBump?.dispose(), [stoneBump]);
-
-  const placement = useMemo(() => {
-    const house = HOUSE_GEOMETRIES.find((entry) => entry.houseId === "DRAKONIS");
-    if (!house) return null;
-    return calculateHouseMiniaturePlacement(house.polygon, { coinRadius: HOUSE_SLOT_RADIUS });
-  }, []);
-
-  const miniature = useMemo(() => {
-    if (!placement) return null;
-    const { center, maxFootprintRadius } = placement;
-    const ground = projection.boardToGround(center.x, center.y);
-    const onePixel = projection.boardToGround(center.x + 1, center.y);
-    const worldPerPixel = Math.hypot(onePixel.x - ground.x, onePixel.z - ground.z);
-    // Aim the actual gateway toward the shared gameplay camera so its opening
-    // and stairs remain visible at the normal board view.
-    const cameraFacing = new Vector3(
-      projection.camera.position.x - ground.x,
-      0,
-      projection.camera.position.z - ground.z,
-    );
-    const screenY = (worldY: number) => {
-      const ndcY = new Vector3(ground.x, worldY, ground.z).project(projection.camera).y;
-      return (1 - ndcY) * (BOARD_SIZE / 2);
-    };
-    const baseline = screenY(0);
-    let low = 0;
-    let high = 1;
-    while (Math.abs(screenY(high) - baseline) < 44 && high < 8) high *= 2;
-    for (let index = 0; index < 20; index += 1) {
-      const candidate = (low + high) * 0.5;
-      if (Math.abs(screenY(candidate) - baseline) < 44) low = candidate;
-      else high = candidate;
+    for (let index = 0; index < 26; index += 1) {
+      const x = random() * 128;
+      const y = random() * 128;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x + (random() - 0.5) * 60, y + (random() - 0.5) * 60);
+      context.stroke();
     }
-    return {
-      position: [ground.x, 0, ground.z] as [number, number, number],
-      yaw: Math.atan2(cameraFacing.x, cameraFacing.z),
-      width: worldPerPixel * maxFootprintRadius * 1.72,
-      depth: worldPerPixel * maxFootprintRadius * 1.56,
-      height: (low + high) * 0.5,
-      unit: worldPerPixel,
-    };
-  }, [placement, projection]);
+  });
+  const textures: Partial<Record<MiniatureBumpKind, Texture>> = {};
+  if (stone) textures.stone = stone;
+  if (fine) textures.fine = fine;
+  if (wood) textures.wood = wood;
+  if (ice) textures.ice = ice;
+  return textures;
+}
 
-  if (!miniature) return null;
+/* ------------------------------- scene part -------------------------------- */
+
+export default function HouseEnvironment3D({ projection }: HouseEnvironment3DProps) {
+  const textures = useMemo(() => createBumpTextures(), []);
+  useEffect(
+    () => () => {
+      Object.values(textures).forEach((texture) => texture?.dispose());
+    },
+    [textures],
+  );
+
+  const resolved = useMemo<ResolvedHouse[]>(() => {
+    const houses: ResolvedHouse[] = [];
+    for (const entry of HOUSE_GEOMETRIES) {
+      const config = HOUSE_MINIATURE_CONFIGS[entry.houseId as HouseId];
+      if (!config) continue;
+      try {
+        const placement = calculateHouseMiniaturePlacement(entry.polygon, {
+          coinRadius: HOUSE_SLOT_RADIUS,
+        });
+        const transform = calculateHouseMiniatureTransform(placement, config, projection);
+        const layout = createHouseBiomeLayout(
+          entry.polygon,
+          placement,
+          transform,
+          projection,
+          HOUSE_SLOT_RADIUS,
+        );
+        houses.push({ houseId: config.houseId, config, transform, layout });
+      } catch (error) {
+        // A single invalid placement must never take down the board scene.
+        console.error(`House miniature skipped for ${entry.houseId}`, error);
+      }
+    }
+    return houses;
+  }, [projection]);
+
+  const built = useMemo<BuiltHouse[]>(() =>
+    resolved.map(({ houseId, config, transform, layout }) => {
+      const dims = {
+        width: transform.width,
+        depth: transform.depth,
+        height: transform.height,
+        unit: transform.unit,
+      };
+      const parts = buildMiniatureParts(config.model, dims, layout);
+      const terrainTexture = createBiomeTerrainTexture(houseId, layout, dims);
+      const biomeTextures: Texture[] = terrainTexture ? [terrainTexture] : [];
+      const biomeMaps: Record<string, Texture> = terrainTexture ? { terrain: terrainTexture } : {};
+      const materials = createHouseMiniatureMaterials(config, textures, biomeMaps);
+      return { houseId, config, transform, parts, materials, textures: biomeTextures };
+    }), [resolved, textures]);
+
+  useEffect(
+    () => () => {
+      for (const house of built) {
+        for (const part of house.parts) part.geometry.dispose();
+        for (const material of Object.values(house.materials)) material.dispose();
+        for (const texture of house.textures) texture.dispose();
+      }
+    },
+    [built],
+  );
+
   return (
-    <group position={miniature.position} rotation={[0, miniature.yaw, 0]}>
-      <DrakonisCitadel
-        width={miniature.width}
-        depth={miniature.depth}
-        height={miniature.height}
-        unit={miniature.unit}
-        stoneBump={stoneBump}
-        enableTerrain={enableTerrain}
-        enableFeatures={enableFeatures}
-      />
-    </group>
+    <>
+      {built.map((house) => (
+        <group
+          key={house.houseId}
+          name={`house-miniature-${house.houseId}`}
+          position={[house.transform.position[0], house.transform.position[1], house.transform.position[2]]}
+          rotation={[0, house.transform.yaw, 0]}
+        >
+          {house.parts.map((part) => {
+            const material = house.materials[part.key];
+            if (!material) return null;
+            return (
+              <mesh
+                key={part.key}
+                name={`house-miniature-${house.houseId}-${part.key}`}
+                geometry={part.geometry}
+                material={material}
+                castShadow={!material.transparent}
+                receiveShadow
+              />
+            );
+          })}
+        </group>
+      ))}
+    </>
   );
 }

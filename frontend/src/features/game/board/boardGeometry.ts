@@ -182,6 +182,9 @@ export const CORRIDOR_TRACK_SLOTS: readonly CorridorTrackSlot[] = [
   { offset: -1, row: 0, column: 2 },
   { offset: 0, row: 1, column: 2 },
   { offset: 1, row: 2, column: 2 },
+  { offset: 2, row: 3, column: 2 },
+  { offset: 3, row: 4, column: 2 },
+  { offset: 4, row: 5, column: 2 },
 ];
 
 export type CorridorCellKind = "buffer" | "track" | "lane";

@@ -78,7 +78,8 @@ export default function CharacterCoinLayer({
     disposeCharacterModelCache();
   }, []);
 
-  const active = webglAvailable && !rendererFailed && actors.length > 0;
+  // The 3D house environments render even when no token actor is on the board.
+  const active = webglAvailable && !rendererFailed;
   if (!active) return null;
 
   const animating =

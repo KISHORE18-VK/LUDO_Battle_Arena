@@ -144,13 +144,10 @@ def _base_exit_option(
     if dice not in (1, 6):
         return MoveEvaluation(False, "A token may leave base only on a roll of 1 or 6")
     start_cell = board.start_cell(team.house_index)
-    occupants = main_track_occupants(board, state, start_cell)
-    opponents = [(t, tok) for t, tok in occupants if t.id != team.id]
-    if opponents:
-        # Start cells are safe on G-2: opponents cannot be captured there and
-        # opponents can never share an occupied cell, so the exit is blocked.
-        return MoveEvaluation(False, "Start cell is occupied by an opponent")
-    # Own/team tokens already on the start allow stacking; there is no capture.
+    # Starting-position track cells are shared track cells: every team may
+    # enter, original team ownership never restricts entry, and capture follows
+    # the cell-safety rules (start cells are protected, so no capture).
+    # Occupancy by another team never blocks the exit.
     option = MoveOption(
         token_index=token.index,
         token_id=token.id,
@@ -185,43 +182,71 @@ def _main_track_landing(
     occupants = main_track_occupants(board, state, cell)
     captures: list[CapturePrediction] = []
 
+    if board.is_shared_safe_cell(cell):
+        # Shared safe cell (start or star): every team may enter and share
+        # occupancy, no opponent capture is allowed, and existing occupants
+        # never block movement.  Original house ownership does not restrict
+        # entry and opponents are not rejected merely because another team's
+        # coin is present.
+        return _landing_option(
+            board, state, team, mover, destination_progress, dice, route, cell, captures
+        )
     if board.is_safe_position(cell, team.id):
-        # Star safe cells and designated home-safe cells protect every token
-        # from every capture (including FF).  Opponents cannot share a cell,
-        # so an opponent-occupied protected position blocks landing.
-        # Same-team stacking is allowed.
+        # Home-safe / otherwise protected track cells: no capture, but
+        # opponents cannot share an occupied protected cell.
         if any(occ_team.id != team.id for occ_team, _ in occupants):
             return MoveEvaluation(False, "Safe cell is occupied by an opponent")
-    else:
-        for occ_team, occ_token in occupants:
-            if occ_token.id == mover.id:
-                continue
-            if occ_team.id != team.id:
-                captures.append(
-                    CapturePrediction(
-                        kind=CaptureKind.OPPONENT,
-                        team_id=occ_team.id,
-                        token_id=occ_token.id,
-                        token_index=occ_token.index,
-                        cell=cell,
-                        from_progress=occ_token.progress or 0,
-                    )
+        return _landing_option(
+            board, state, team, mover, destination_progress, dice, route, cell, captures
+        )
+    # Normal cell: same-team stacking is allowed, opposing occupants are
+    # captured, and same-team coins are never captured.
+    for occ_team, occ_token in occupants:
+        if occ_token.id == mover.id:
+            continue
+        if occ_team.id != team.id:
+            captures.append(
+                CapturePrediction(
+                    kind=CaptureKind.OPPONENT,
+                    team_id=occ_team.id,
+                    token_id=occ_token.id,
+                    token_index=occ_token.index,
+                    cell=cell,
+                    from_progress=occ_token.progress or 0,
                 )
-            elif state.config.friendly_fire:
-                # Friendly Fire enabled: all other teammate tokens on this
-                # non-safe destination are captured together with the mover
-                # excluded (the mover can never capture itself).
-                captures.append(
-                    CapturePrediction(
-                        kind=CaptureKind.FRIENDLY_FIRE,
-                        team_id=occ_team.id,
-                        token_id=occ_token.id,
-                        token_index=occ_token.index,
-                        cell=cell,
-                        from_progress=occ_token.progress or 0,
-                    )
+            )
+        elif state.config.friendly_fire:
+            # Friendly Fire enabled: all other teammate tokens on this
+            # non-safe destination are captured together with the mover
+            # excluded (the mover can never capture itself).
+            captures.append(
+                CapturePrediction(
+                    kind=CaptureKind.FRIENDLY_FIRE,
+                    team_id=occ_team.id,
+                    token_id=occ_token.id,
+                    token_index=occ_token.index,
+                    cell=cell,
+                    from_progress=occ_token.progress or 0,
                 )
+            )
 
+    return _landing_option(
+        board, state, team, mover, destination_progress, dice, route, cell, captures
+    )
+
+
+def _landing_option(
+    board: BoardConfiguration,
+    state: GameState,
+    team: Team,
+    mover: Token,
+    destination_progress: int,
+    dice: int,
+    route: MoveRoute,
+    cell: int,
+    captures: list[CapturePrediction],
+) -> MoveEvaluation:
+    """Build the shared :class:`MoveEvaluation` for a main-track landing."""
     option = MoveOption(
         token_index=mover.index,
         token_id=mover.id,

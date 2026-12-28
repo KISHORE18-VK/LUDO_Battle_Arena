@@ -11,6 +11,8 @@ export const BOARD_PALETTE = {
   cell: "#ffffff",
   ink: "#000000",
   star: "#666666",
+  /** Neutral dark base under the 3D biome terrain (house colour lives in slots). */
+  houseBase: "#26221f",
 } as const;
 
 export const BOARD_HOUSE_COLOURS: Readonly<Record<HouseId, string>> = {

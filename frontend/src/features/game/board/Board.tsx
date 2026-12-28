@@ -1,10 +1,15 @@
 import { useMemo } from "react";
 import type { LegalMove, TokenView } from "@/types";
 import { HOUSES, HOME_LANE_LENGTH } from "@/game/board";
-import { BOARD_SIZE } from "./boardGeometry";
+import { BOARD_SIZE, CELL_SIZE } from "./boardGeometry";
 import { laneCellAt } from "./homeLaneLayout";
 import { trackCellAt } from "./boardLayout";
-import { stackOffset, tokenPosition, type TokenPositionKind } from "./tokenPosition";
+import { tokenPosition, type TokenPositionKind } from "./tokenPosition";
+import {
+  computeTokenLayout,
+  cellKindForTrackCell,
+  type CellKind,
+} from "./tokenLayout";
 import {
   CharacterCoinLayer,
   HouseCharacterCoin,
@@ -49,6 +54,10 @@ interface PlacedToken {
   y: number;
   kind: TokenPositionKind;
   groupSize: number;
+  /** Shared-cell layout category used for dynamic positioning. */
+  cellKind: CellKind;
+  /** Dynamic scale returned by the layout calculator. */
+  scale: number;
 }
 
 export default function Board({
@@ -118,6 +127,7 @@ export default function Board({
       kind: TokenPositionKind;
       x: number;
       y: number;
+      groupKey: string;
     }>>();
 
     for (const team of teams) {
@@ -133,6 +143,7 @@ export default function Board({
           kind: position.kind,
           x: position.x,
           y: position.y,
+          groupKey: position.groupKey,
         });
         groups.set(position.groupKey, bucket);
       }
@@ -140,10 +151,42 @@ export default function Board({
 
     const placed: PlacedToken[] = [];
     for (const bucket of groups.values()) {
-      bucket.forEach((entry, ordinal) => {
-        const stacked = bucket.length > 1 && (entry.kind === "track" || entry.kind === "lane" || entry.kind === "finished");
-        const offset = stacked ? stackOffset(ordinal, bucket.length, 5) : { x: 0, y: 0 };
-        placed.push({ ...entry, x: entry.x + offset.x, y: entry.y + offset.y, groupSize: bucket.length });
+      const baseX = bucket[0].x;
+      const baseY = bucket[0].y;
+
+      let cellKind: CellKind = "base";
+      if (bucket[0].groupKey.startsWith("track:")) {
+        const cell = Number(bucket[0].groupKey.slice("track:".length));
+        cellKind = cellKindForTrackCell(cell);
+      } else if (bucket[0].groupKey.startsWith("lane:")) {
+        cellKind = "lane";
+      } else if (bucket[0].groupKey.startsWith("finished:")) {
+        cellKind = "finish";
+      }
+
+      const occupants = bucket.map((entry) => ({
+        tokenId: entry.token.id,
+        teamId: entry.teamId,
+        index: entry.token.index,
+      }));
+      const layout = computeTokenLayout({ cellKind, tokens: occupants, cellSize: CELL_SIZE });
+      const layoutByToken = new Map(layout.map((entry) => [entry.tokenId, entry]));
+
+      bucket.forEach((entry) => {
+        const lay = layoutByToken.get(entry.token.id) ?? { x: 0, y: 0, scale: 1 };
+        placed.push({
+          token: entry.token,
+          teamId: entry.teamId,
+          teamName: entry.teamName,
+          houseIndex: entry.houseIndex,
+          colourHex: entry.colourHex,
+          kind: entry.kind,
+          x: baseX + lay.x,
+          y: baseY + lay.y,
+          groupSize: bucket.length,
+          cellKind,
+          scale: lay.scale,
+        });
       });
     }
     return placed;
@@ -167,6 +210,7 @@ export default function Board({
         kind: placed.kind,
         x: placed.x,
         y: placed.y,
+        scale: placed.scale,
         movable: movableTokenIds.has(placed.token.id),
         selected: selectedTokenId === placed.token.id,
         moved: lastMovedTokenId === placed.token.id,
@@ -217,6 +261,7 @@ export default function Board({
             colourHex={colourHex}
             x={x}
             y={y}
+            scale={placed.scale}
             kind={kind}
             movable={movable}
             selected={selectedTokenId === token.id}

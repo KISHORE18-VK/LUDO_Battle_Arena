@@ -1,6 +1,101 @@
 # Current Task
 
-## Latest task (2026-12-27): character-based coin visual upgrade — DONE
+## Latest task (2026-12-28): shared safe start/star cells + dynamic token layout — DONE (verified, white-screen clear)
+- Backend (present on disk, verified): `board.py` shared-safe predicates
+  (`is_start_cell`, `is_star_cell`, `is_shared_safe_cell`); `movement.py`
+  shared start/star = shareable/no capture/no block, base exit never blocked by
+  opponents, home-safe gateway still blocks opponents, normal cells capture
+  opponents (and teammates under FF) excluding the mover. Added
+  `tests/unit/test_arena_shared_safe_cells.py` (6 tests, all pass).
+- Frontend parity: `localEngine.ts` now uses `isSharedSafeCell` — base exit
+  ignores opponent occupants, shared start/star never block/capture, gateway
+  still blocks opponents, own stacking/capture logic unchanged. Updated the 3
+  old-rule localEngine tests; all 3 pass.
+- Fixed capture log key mismatch: `format.ts` reads
+  `captured_team_id ?? team_id` for `TokenCaptured`/`FriendlyFireCapture`
+  (was showing "Unknown house"); format tests 12 pass incl. new key.
+- Dynamic per-token layout (`tokenLayout.ts`) wired in `Board.tsx`; scaled
+  hit target/halo/finished ring/badge by token `scale`, 3D selection effect
+  scaled by `actor.scale`; non-interactive hit circles are `pointer-events:
+  none` so they cannot intercept clicks. New `tokenLayout.test.ts` (6 pass,
+  no-overlap/inside-cell/24-token 6x4 shared grid) and
+  `HouseCharacterCoin.test.tsx` (2 pass); shared-cell layout test added to
+  `characterCoins.test.tsx`.
+- Verification: `tsc --noEmit` clean; `vite build` completes (existing
+  chunk-size warning only). Full vitest: 249 passed / 37 failed (286), with
+  remaining failures pre-existing stale 60-cell geometry/fixture tests
+  (`board*`, `ui`, `safeCellLayout`, `tokenPosition`, stale localEngine finish
+  tests, etc.) — no failures in the new/updated shared-cell, format, layout,
+  coin-scale tests. Backend targeted 6 files: 52 passed / 40 failed out of 92
+  (all 40 failures are pre-existing stale 60-cell/old-rule expectations).
+  Real Chrome 1440x1000 DPR 2 (`verify-final.png`): 24 tokens, 1 canvas,
+  18 rolls / 8 moves, 0 runtime errors, no white screen, log has no
+  "Unknown house" text (0 captures occurred in that 18-roll run, so capture
+  wording is covered by unit tests).
+
+## Previous task (2026-12-28): VALKYRIE/NORTHWOLF terrain retheme + WebGL sharpness — DONE
+- VALKYRIE ground is now a clear light-blue celestial sky with defined white
+  cumulus cloud banks, wind swirls, golden orbit rings and stardust (base
+  `#2f6fbe`, centre `#8fc4f4`).
+- NORTHWOLF ground is now alpine grass green with irregular ragged snow sheets
+  (multi-harmonic outlines, cool blue drop shadows, white/ice gradients) and
+  green grass lanes showing between; 3D snow-drift props reduced to 2+3 low
+  ridges so painted snow/grass reads clearly.
+- Blur fixes: raised `MAX_DEVICE_PIXEL_RATIO` 1.75 -> 3 and
+  `LOW_END_DEVICE_PIXEL_RATIO` 1 -> 1.5 (native HiDPI backing store for the
+  3D canvas); `.game-screen` fadeUp now `backwards` fill so no lingering
+  transform layer wraps the WebGL canvas; biome terrain map now uses mipmaps +
+  anisotropy 8 and bump maps anisotropy 8.
+- Verified: `tsc --noEmit` and `vite build` pass; focused 5 test files 44/47
+  (3 pre-existing stale lane/fixture failures in characterCoins/diceIntegration);
+  full vitest 237 passed / 40 failed (same pre-existing stale geometry/fixture
+  failures as baseline 234/40, plus the 3 terrain/biome tests); real Chrome at
+  1440x1000 dpr 2 showed canvas backing 1452px for 726 CSS px (ratio 2.0) and
+  `.game-screen` transform `none`; screenshots `v3-valkyrie.png`,
+  `v6-northwolf.png`, `v6-board.png`.
+
+## Previous task (2026-12-28): full-polygon themed biome fill for all six houses — DONE
+- Added `houseMiniatureBiomeLayout.ts` (real wedge + coin anchors mapped into
+  each miniature's local ground plane) and `biomeTerrain.ts` (triangulated
+  full-polygon terrain mesh + deterministic `BiomeSitePlanner` that keeps props
+  inside the wedge, outside the centrepiece footprint and clear of all four
+  coin markers on screen).
+- Added runtime canvas biome ground maps (`biomeTerrainTexture.ts`) painted per
+  house and UV-mapped over the wedge with coin cut-outs (`alphaTest`), so flat
+  SVG house color is gone. `BoardHouses.tsx` now fills sectors with neutral
+  `BOARD_PALETTE.houseBase`; house identity remains on slot circles/strokes.
+- Added per-house biome prop generators under `components/miniatures/biomes/`:
+  VALKYRIE cloud banks/shrines/prayer spires/golden sky-galley (centrepiece
+  enlarged to 0.81/0.79/0.86); DRAKONIS lava-moat map + basalt bridge, broken
+  watchtowers, spires, pines, braziers, crystals; NORTHWOLF snow drifts, igloos,
+  snowmen, snow pines, ice spires, lanterns; ELDERGROVE mushroom houses, extra
+  trees, berry bushes, flowers, mossy stones, spirit lanterns; ARCANUM portal
+  shrines, orrery pedestals, rune monoliths, crystal clusters, lamps; IRONCLAD
+  skiffs, buoys, sea stacks, coral gardens, kelp beds, treasure chests, crates.
+- `houseMiniatures.test.ts` expanded to 7 tests (terrain area coverage,
+  prop clearance/inside-wedge, neutral SVG sector fill). Verified: focused 3
+  files 11 passed; `tsc --noEmit` and `vite build` pass (existing chunk-size
+  warning); full vitest 237 passed / 40 failed (same pre-existing stale
+  geometry/fixture failures as baseline 234/40); browser-verified all six
+  houses in real Chrome with per-house close-ups + full board.
+
+## Previous task (2026-12-28): six 3D house miniature dioramas — DONE
+- Added six unique procedural Three.js dioramas rendered inside the existing
+  character-coin Canvas via `HouseEnvironment3D.tsx` (VALKYRIE celestial
+  cathedral, DRAKONIS volcanic citadel, NORTHWOLF frozen keep, ELDERGROVE
+  living tree sanctuary, ARCANUM crystal fortress, IRONCLAD ocean bastion).
+- Pure deterministic generators under `components/miniatures/` merge geometry
+  per PBR material; placement/transform come from real house polygons and the
+  shared camera projection. Silhouettes stay clear of all four coins.
+- Added `houseMiniatures.test.ts` (config uniqueness, finite/material-complete
+  geometry, projected coin clearance). `tsc --noEmit` + `vite build` pass;
+  focused tests 6 passed; full suite 234 passed / 40 failed (pre-existing stale
+  60-cell expectations; no new failures). Browser-verified all six houses with
+  full-board + per-house screenshots.
+- Retired old `DrakonisCitadel.tsx`; restored missing corridor slots in
+  `boardGeometry.ts` (white-screen fix).
+
+## Previous task (2026-12-27): character-based coin visual upgrade — DONE — DONE
 - Visual-only character upgrade: 24 unique fantasy characters (6 houses x 4
   fixed roles: token index 0 fighter, 1 wise, 2 ruler, 3 healer). House IDs,
   names, colours, token IDs, movement/capture rules, geometry, API/DB sync
