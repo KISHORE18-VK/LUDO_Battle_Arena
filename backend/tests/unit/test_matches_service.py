@@ -871,9 +871,28 @@ async def test_turn_timeout_skips_connected_player_and_starts_fresh_deadline():
     assert await service.sweep() == {"time_limit_terminated": [], "disconnect_skipped": []}
     assert (await repo.get_match(match_id))["state_version"] == 1
 
+    notifications: list[tuple] = []
+
+    async def listener(mid, doc, events, cause):
+        notifications.append((mid, doc, events, cause))
+
+    service.add_listener(listener)
+
     clock_box["now"] = T0 + timedelta(seconds=60)
     result = await service.sweep()
     assert result["disconnect_skipped"] == [match_id]
+
+    # Connected clients are notified through the same realtime push path used
+    # for player actions, with a turn_timeout cause so the UI can reconcile.
+    assert len(notifications) == 1
+    n_mid, n_doc, n_events, n_cause = notifications[0]
+    assert n_mid == match_id
+    assert n_cause == "turn_timeout"
+    assert n_doc["turn_deadline_at"] == clock_box["now"] + timedelta(seconds=60)
+    assert any(
+        e["type"] == "PlayerSkipped" and e["payload"]["reason"] == "DECISION_TIMEOUT"
+        for e in n_events
+    )
 
     doc = await repo.get_match(match_id)
     assert doc["state"]["current_player_id"] == "bob"
