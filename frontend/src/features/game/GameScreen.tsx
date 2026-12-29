@@ -266,6 +266,9 @@ export default function GameScreen({
     state.current_player_id !== null &&
     state.current_player_id === viewerPlayerId;
   const diceAnimating = dice.isAnimating;
+  // The six-streak notice is part of the roll result, so hold it back until
+  // the die has finished rolling, just like the rolled value itself.
+  const showSixStreak = state.consecutive_sixes > 0 && !diceAnimating;
   const diceDisplayValue = dice.displayValue;
   const diceBoardValue =
     diceDisplayValue ??
@@ -571,7 +574,7 @@ export default function GameScreen({
                       <p>
                         {state.bonus_pending
                           ? "Bonus roll earned — same player rolls again."
-                          : state.consecutive_sixes > 0
+                          : showSixStreak
                             ? `Six streak ${state.consecutive_sixes}/3 — a third six forfeits the turn.`
                             : localMode
                               ? `${currentPlayerName}, take the device and roll.`
@@ -599,7 +602,7 @@ export default function GameScreen({
                       <p>Resolving the action…</p>
                     )}
                     {state.bonus_pending && <span className="pill pill--gold">Bonus roll ready</span>}
-                    {state.consecutive_sixes > 0 && (
+                    {showSixStreak && (
                       <span className="pill pill--warning">Six streak {state.consecutive_sixes}/3</span>
                     )}
                   </div>

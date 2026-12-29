@@ -128,6 +128,10 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(die).toHaveAttribute("data-value", "6");
     expect(die).toHaveClass("dice", "dice--lg", "dice--3d", "dice--rolling");
     expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "6");
+    // The six-streak notice is part of the roll result: it must wait until the
+    // die has finished rolling instead of showing up before the roll settles.
+    expect(screen.queryByText("Six streak 1/3")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Six streak/)).not.toBeInTheDocument();
 
     const locked = screen.getAllByTestId("move-option");
     expect(locked).toHaveLength(4);
@@ -152,6 +156,7 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(screen.getByTestId("dice")).not.toHaveClass("dice--rolling");
     expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "6");
     expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
+    expect(screen.getByText("Six streak 1/3")).toBeInTheDocument();
 
     // Settled result stays visible briefly; moves unlock immediately.
     act(() => {
@@ -209,6 +214,25 @@ describe("GameScreen 3D dice lifecycle", () => {
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "HIDDEN");
     expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
+  });
+
+  it("reveals the six-streak notice only after the die has settled on six", () => {
+    vi.useFakeTimers();
+    const { rerenderWith } = renderScreen();
+    rerenderWith({
+      match: views.rolled.match,
+      events: eventsUpTo(views.rolled.match.last_event_seq),
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "ROLLING");
+    expect(screen.queryByText("Six streak 1/3")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Six streak/)).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.totalMs);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
+    expect(screen.getByText("Six streak 1/3")).toBeInTheDocument();
   });
 
   it("animates a no-legal-move roll from its event, blocks the next roll until settled, then hides", () => {

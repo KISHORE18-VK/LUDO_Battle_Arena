@@ -2,6 +2,7 @@
  * online arena (authentication, hub, lobby and realtime battle screen). */
 
 import { useState } from "react";
+import Starfield from "@/components/Starfield";
 import LocalGame from "@/features/game/LocalGame";
 import OnlineArea from "@/features/online/OnlineArea";
 import { clearSession, loadSession } from "@/features/online/session";
@@ -50,10 +51,10 @@ export default function App() {
   return (
     <div className="app-shell">
       <div className="app-backdrop" aria-hidden="true">
-        <span className="app-backdrop__orb app-backdrop__orb--one" />
-        <span className="app-backdrop__orb app-backdrop__orb--two" />
-        <span className="app-backdrop__orb app-backdrop__orb--three" />
+        {/* Old orb elements removed - no longer needed */}
       </div>
+
+      <Starfield />
 
       <header className="app-header">
         <button
