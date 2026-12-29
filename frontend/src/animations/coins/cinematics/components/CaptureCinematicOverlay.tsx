@@ -24,6 +24,8 @@ import { buildCaptureParticles, houseStyleVars } from "../cinematicEffects";
 import CinematicCharacter from "./CinematicCharacter";
 import { HouseRealm, HouseSigil, RoleProp } from "./CinematicArt";
 import { CinematicControls } from "./CinematicControls";
+import { CaptureImpactFx } from "./CinematicFx";
+import { characterFlavourFor } from "../characterFlavour";
 
 export interface CaptureCinematicOverlayProps {
   readonly descriptor: CaptureCinematicDescriptor;
@@ -109,6 +111,7 @@ export default function CaptureCinematicOverlay({
       ? "Royal Force"
       : "Telekinesis";
   const wailText = friendly ? "Oww!" : "Waaah!";
+  const attackerFlavour = characterFlavourFor(house.houseId, capturer.role);
 
   const style = {
     ...houseStyleVars(house, victimHouse),
@@ -373,6 +376,12 @@ export default function CaptureCinematicOverlay({
             </div>
           </div>
 
+          <CaptureImpactFx
+            eventSeq={descriptor.eventSeq}
+            victimHouse={victimHouse}
+            friendly={friendly}
+          />
+
           <div
             className="cine-jail"
             data-testid="cinematic-jail"
@@ -439,6 +448,9 @@ export default function CaptureCinematicOverlay({
             </span>
           </span>
           <span className="cine-card__tag">{signature.verb}</span>
+          <span className="cine-card__class" title={`${attackerFlavour.passiveName}: ${attackerFlavour.passiveText}`}>
+            {attackerFlavour.className} · {attackerFlavour.ancestry}
+          </span>
         </article>
 
         <article

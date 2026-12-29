@@ -1,3 +1,53 @@
+/* ------------------------------- board stage ------------------------------ *
+ * Flat, Ludo King-style presentation: no panel behind the board, no skew. The
+ * 3D coins give the depth; the board itself is a clean top-down plate with a
+ * thin wooden rim and a soft drop shadow. */
+
+/* Scoped under .game-layout so it outranks the shared .board-stage rules in
+ * app.css, which load after this file. */
+.game-layout .board-stage {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Board fills the column width and is never taller than the screen allows
+ * (header, compact turn chip and legend take the rest). */
+.board-stage .board-surface {
+  --table-tilt: 0deg;
+  /* Fits the window without scrolling: the square is limited by the column and
+   * by the height left under the game header (legend and margins reserved). */
+  width: min(100%, 1100px, max(280px, 100dvh - 232px));
+  margin: 0 auto;
+  border-radius: 10px;
+  transform: rotateX(var(--table-tilt));
+  transition: transform 0.5s ease;
+  box-shadow: 0 2px 0 #2a180c, 0 18px 36px -8px rgba(0, 0, 0, 0.7);
+}
+
+/* Thin wooden rim with a brass line, sitting just behind the artwork. */
+.board-stage .board-surface::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 14px;
+  z-index: -1;
+  background:
+    repeating-linear-gradient(92deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 11px),
+    linear-gradient(135deg, #5a3620 0%, #2c180b 38%, #6a4226 62%, #2a170a 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(232, 198, 122, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-stage .board-surface {
+    transition: none;
+  }
+}
+
 .arena-board {
   display: block;
   width: 100%;
@@ -172,4 +222,52 @@
 
 .board-turn-timer > * {
   pointer-events: auto;
+}
+
+/* Compact turn chip: one line above the board instead of a tall card. The
+ * countdown, the who-is-playing label and the bar stay; the long action hint
+ * is hidden to keep the board as large as possible. */
+/* Sits inside the board square's empty top-left corner (outside the
+ * hexagon), inset to the same margin as the board's rim, so it takes no
+ * vertical space and aligns with the board's left edge. */
+.game-layout .board-stage .board-turn-timer {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 4;
+  padding: 0;
+  margin: 0;
+  width: max-content;
+}
+
+.board-turn-timer .turn-timer {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(10, 8, 20, 0.7);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.board-turn-timer .turn-timer__who,
+.board-turn-timer .turn-timer__action {
+  display: none;
+}
+
+.board-turn-timer .turn-timer__display {
+  gap: 6px;
+  align-items: center;
+}
+
+.board-turn-timer .turn-timer__value {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.board-turn-timer .turn-timer__bar {
+  width: 56px;
+  height: 4px;
 }

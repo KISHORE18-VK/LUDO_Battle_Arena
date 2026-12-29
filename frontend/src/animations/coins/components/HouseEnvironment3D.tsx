@@ -38,6 +38,13 @@ import {
 } from "../environment/miniatureMaterials";
 import { calculateHouseMiniaturePlacement } from "../utils/houseMiniaturePlacement";
 import { buildMiniatureParts } from "./miniatures";
+import HouseAmbientEffects3D from "./HouseAmbientEffects3D";
+import HouseBeacon3D from "./HouseBeacon3D";
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 interface HouseEnvironment3DProps {
   projection: BoardProjection;
@@ -56,6 +63,7 @@ interface BuiltHouse {
   readonly houseId: HouseId;
   readonly config: HouseMiniatureConfig;
   readonly transform: HouseMiniatureTransform;
+  readonly layout: HouseBiomeLayout;
   readonly parts: readonly MiniaturePart[];
   readonly materials: Readonly<Record<string, Material>>;
   readonly textures: readonly Texture[];
@@ -173,6 +181,7 @@ export default function HouseEnvironment3D({
   rotationDegrees = 0,
 }: HouseEnvironment3DProps) {
   const rotation = normalizeDegrees(rotationDegrees);
+  const reducedMotion = useMemo(prefersReducedMotion, []);
   const textures = useMemo(() => createBumpTextures(), []);
   useEffect(
     () => () => {
@@ -223,7 +232,7 @@ export default function HouseEnvironment3D({
       const biomeTextures: Texture[] = terrainTexture ? [terrainTexture] : [];
       const biomeMaps: Record<string, Texture> = terrainTexture ? { terrain: terrainTexture } : {};
       const materials = createHouseMiniatureMaterials(config, textures, biomeMaps);
-      return { houseId, config, transform, parts, materials, textures: biomeTextures };
+      return { houseId, config, transform, layout, parts, materials, textures: biomeTextures };
     }), [resolved, textures]);
 
   useEffect(
@@ -260,6 +269,27 @@ export default function HouseEnvironment3D({
               />
             );
           })}
+          <HouseBeacon3D
+            houseId={house.houseId}
+            layout={house.layout}
+            dims={{
+              width: house.transform.width,
+              depth: house.transform.depth,
+              height: house.transform.height,
+              unit: house.transform.unit,
+            }}
+            reduced={reducedMotion}
+          />
+          <HouseAmbientEffects3D
+            houseId={house.houseId}
+            layout={house.layout}
+            dims={{
+              width: house.transform.width,
+              depth: house.transform.depth,
+              height: house.transform.height,
+              unit: house.transform.unit,
+            }}
+          />
         </group>
       ))}
     </>

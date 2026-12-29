@@ -1,0 +1,200 @@
+/* Extra cinematic beats: capture impact burst and victory accents.
+ * Timed off `--cine-duration` so every beat lands with the choreography. */
+
+/* ----------------------------- capture impact ----------------------------- */
+
+.cine-impact-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.cine-impact-fx__flash {
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(var(--cine-victim-glow-rgb), 0.4) 30%,
+    transparent 62%
+  );
+  opacity: 0;
+  animation: cineFxFlash calc(var(--cine-duration) * 0.14) ease-out
+    calc(var(--cine-duration) * 0.34) both;
+}
+
+.cine-impact-fx__ring {
+  position: absolute;
+  width: 34cqi;
+  max-width: 300px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2.5px solid rgba(var(--cine-victim-glow-rgb), 0.95);
+  box-shadow:
+    0 0 22px rgba(var(--cine-victim-glow-rgb), 0.75),
+    inset 0 0 14px rgba(var(--cine-victim-glow-rgb), 0.45);
+  opacity: 0;
+  animation: cineFxRing calc(var(--cine-duration) * 0.42) cubic-bezier(0.16, 0.84, 0.3, 1)
+    calc(var(--cine-duration) * 0.34) both;
+}
+
+.cine-impact-fx__ring--late {
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.8);
+  animation-delay: calc(var(--cine-duration) * 0.4);
+  animation-duration: calc(var(--cine-duration) * 0.5);
+}
+
+.cine-shard {
+  position: absolute;
+  width: var(--shard-size, 9px);
+  height: var(--shard-size, 9px);
+  background: linear-gradient(
+    135deg,
+    rgb(var(--cine-victim-rgb)),
+    var(--cine-victim-glow) 60%,
+    #ffffff
+  );
+  box-shadow: 0 0 6px rgba(var(--cine-victim-glow-rgb), 0.8);
+  opacity: 0;
+  animation: cineFxShard calc(var(--cine-duration) * 0.52) cubic-bezier(0.2, 0.7, 0.3, 1)
+    calc(var(--cine-duration) * 0.35) both;
+}
+
+.cine-shard--a { clip-path: polygon(0 0, 100% 20%, 40% 100%); }
+.cine-shard--b { clip-path: polygon(20% 0, 100% 0, 60% 100%); }
+.cine-shard--c { clip-path: polygon(0 40%, 100% 0, 70% 100%); }
+.cine-shard--d { clip-path: polygon(0 0, 60% 0, 100% 100%, 20% 80%); }
+
+@keyframes cineFxFlash {
+  0% { opacity: 0; }
+  25% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes cineFxRing {
+  0% { transform: scale(0.2); opacity: 0; }
+  14% { opacity: 1; }
+  100% { transform: scale(2.7); opacity: 0; }
+}
+
+@keyframes cineFxShard {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  65% { opacity: 1; }
+  100% {
+    transform: translate(var(--shard-dx), var(--shard-dy)) rotate(var(--shard-rot)) scale(0.4);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------ victory accents --------------------------- */
+
+.cine-victory-accent {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.cine-victory-bloom {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 32%,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(var(--cine-primary-rgb), 0.28) 38%,
+    transparent 70%
+  );
+  opacity: 0;
+  animation: cineFxFlash calc(var(--cine-duration) * 0.22) ease-out 0s both;
+}
+
+.cine-rune-ring {
+  position: absolute;
+  left: 50%;
+  top: 21%;
+  width: 0;
+  height: 0;
+  animation: cineRuneSpin 22s linear infinite;
+}
+
+.cine-rune {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: clamp(20px, 4cqi, 32px);
+  line-height: 1;
+  color: rgba(var(--cine-glow-rgb), 1);
+  text-shadow: 0 0 10px rgba(var(--cine-glow-rgb), 0.95), 0 0 2px #fff;
+  transform: rotate(var(--rune-angle)) translateY(calc(-1 * clamp(70px, 13cqi, 112px)))
+    rotate(calc(-1 * var(--rune-angle)));
+  opacity: 0;
+  animation: cineFxRuneIn calc(var(--cine-duration) * 0.3) ease-out
+    calc(var(--cine-duration) * 0.2) both;
+}
+
+.cine-heading-sheen {
+  position: absolute;
+  inset: -4% -10%;
+  background: linear-gradient(
+    105deg,
+    transparent 36%,
+    rgba(255, 255, 255, 0.85) 50%,
+    transparent 64%
+  );
+  background-size: 260% 100%;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  animation: cineFxSheen 2.2s ease-in-out 0.9s 1 both;
+}
+
+.cine-victory-house {
+  position: relative;
+}
+
+@keyframes cineRuneSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cineFxRuneIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes cineFxSheen {
+  0% { background-position: 130% 0; }
+  100% { background-position: -30% 0; }
+}
+
+/* Attacker/victim card flavour line (D&D class and ancestry). */
+.cine-card__class {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.7em;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+.cine-victory-role__class {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68em;
+  letter-spacing: 0.05em;
+  color: rgba(var(--cine-glow-rgb), 0.95);
+  border: 1px solid rgba(var(--cine-glow-rgb), 0.45);
+  white-space: nowrap;
+}
+
+/* Reduced motion: keep the static tableau, drop the extra motion beats. */
+.cinematic-layer--reduced .cine-impact-fx,
+.cinematic-layer--reduced .cine-victory-accent,
+.cinematic-layer--reduced .cine-heading-sheen {
+  display: none;
+}

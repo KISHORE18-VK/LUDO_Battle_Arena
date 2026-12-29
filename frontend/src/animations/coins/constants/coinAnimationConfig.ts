@@ -10,6 +10,9 @@ import { BOARD_SIZE } from "@/features/game/board/boardGeometry";
 
 export const COIN_CAMERA = {
   fov: 40,
+  // Kept at ~18° from vertical. Steeper tilts (tested 30°, 42°, 49°) bring the
+  // Valkyrie house diorama within 18px of a coin anchor and fail
+  // houseMiniatures.test.ts. Raising the tilt needs the diorama re-laid out first.
   position: [0, 3.0, 1.0] as const,
   target: [0, 0, 0.05] as const,
   near: 0.1,
@@ -36,7 +39,7 @@ export const COIN_LAYOUT = {
   /** Small model-unit lift of ground decals to avoid z-fighting. */
   groundDecalY: 0.004,
   /** Shadow map resolution for the character key light. */
-  shadowMapSize: 1024,
+  shadowMapSize: 2048,
 } as const;
 
 /**

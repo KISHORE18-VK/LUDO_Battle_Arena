@@ -277,10 +277,22 @@ function paintCloudBank(
   }
 }
 
+/** Sample a point whose distance to the wedge outline lies in [margin, maxDepth]. */
+function edgePoint(painter: Painter, margin: number, maxDepth: number): MiniatureLocalPoint | null {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const x = painter.minX + painter.rng() * (painter.maxX - painter.minX);
+    const z = painter.minZ + painter.rng() * (painter.maxZ - painter.minZ);
+    const distance = signedDistanceToConvexPolygon({ x, z }, painter.layout.groundPolygon);
+    if (distance >= margin && distance <= maxDepth) return { x, z };
+  }
+  return null;
+}
+
 function paintValkyrie(painter: Painter): void {
   const { ctx } = painter;
-  // Crisp celestial sky floor: lighter overhead, richer blue toward the rim.
-  fillGlow(painter, ctx, "#8fc4f4", "#2f6fbe", 150);
+  // Clear sky-blue floor so the white cumulus banks stand out; the gradient
+  // stays in one blue family so the rim does not read as a separate colour.
+  fillGlow(painter, ctx, "#3ec8ff", "#0a8be0", 150);
   // Faint wind swirls breathing across the sky.
   drawWindCurves(painter, ctx, 16, ["rgba(255,255,255,.6)", "rgba(198,225,250,.55)"], 4.5);
   // Fluffy cumulus cloud banks drifting all around the citadel, kept compact
@@ -296,6 +308,14 @@ function paintValkyrie(painter: Painter): void {
       4.2 + painter.rng() * 5.4,
       index % 2 === 0 ? "rgba(70,124,188,.62)" : "rgba(96,148,206,.5)",
     );
+  }
+  // Extra cloud banks hugging the wedge outline so the lower/outer edge is
+  // also a cloud sea rather than a flat coloured strip.
+  for (let index = 0; index < 14; index += 1) {
+    const point = edgePoint(painter, 0.004, 0.05);
+    if (!point) continue;
+    const board = project(painter, point.x, point.z);
+    paintCloudBank(ctx, board.x, board.y, 4 + painter.rng() * 4.5, "rgba(40,110,184,.45)");
   }
   // A few tiny isolated puffs between the banks.
   for (let index = 0; index < 10; index += 1) {
@@ -779,7 +799,7 @@ const PAINTERS: Readonly<
 
 /** Base terrain colours shared with the SVG fallback and texture painter. */
 export const BIOME_TERRAIN_BASES: Readonly<Record<HouseId, string>> = {
-  VALKYRIE: "#2f6fbe",
+  VALKYRIE: "#0a8be0",
   DRAKONIS: "#231612",
   NORTHWOLF: "#24543a",
   ELDERGROVE: "#284d2f",

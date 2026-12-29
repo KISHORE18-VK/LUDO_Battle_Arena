@@ -15,6 +15,8 @@ import {
 } from "../cinematicEffects";
 import { HouseSigil, RoleProp } from "./CinematicArt";
 import { CinematicControls } from "./CinematicControls";
+import { HeadingSheen, VictoryAccentFx } from "./CinematicFx";
+import { characterFlavourFor } from "../characterFlavour";
 
 export interface VictoryCinematicOverlayProps {
   readonly descriptor: VictoryCinematicDescriptor;
@@ -91,6 +93,7 @@ export default function VictoryCinematicOverlay({
     >
       <div className="cinematic-scrim" aria-hidden="true" />
       <div className="cine-victory-rays" aria-hidden="true" />
+      <VictoryAccentFx house={house} eventSeq={descriptor.eventSeq} />
       <div
         className={`cinematic-atmosphere cinematic-atmosphere--${house.atmosphere}`}
         aria-hidden="true"
@@ -119,6 +122,7 @@ export default function VictoryCinematicOverlay({
           data-testid="cinematic-victory-house"
         >
           {house.name}
+          <HeadingSheen />
         </h3>
         <p className="cine-victory-sub">
           <span data-testid="cinematic-victory-team">{teamName}</span>
@@ -167,6 +171,13 @@ export default function VictoryCinematicOverlay({
                   <strong>{entry.character.displayName}</strong>
                   <span>
                     {house.name} {entry.character.roleLabel}
+                  </span>
+                  <span
+                    className="cine-victory-role__class"
+                    title={`${characterFlavourFor(house.houseId, entry.role).passiveName}: ${characterFlavourFor(house.houseId, entry.role).passiveText}`}
+                  >
+                    {characterFlavourFor(house.houseId, entry.role).className} ·{" "}
+                    {characterFlavourFor(house.houseId, entry.role).ancestry}
                   </span>
                 </div>
                 <p

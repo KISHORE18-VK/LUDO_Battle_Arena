@@ -69,9 +69,10 @@ export default function CinematicOverlayHost({
       playCaptureCue(descriptor.house.houseId, descriptor.capturer.role, {
         friendly: descriptor.friendly,
         muted: mutedRef.current,
+        victimHouseId: descriptor.victimHouse.houseId,
       });
     } else {
-      playVictoryCue(descriptor.house.houseId, mutedRef.current);
+      playVictoryCue(descriptor.house.houseId, mutedRef.current, descriptor.tier);
     }
     return () => {
       stopCinematicAudio();

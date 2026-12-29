@@ -1,0 +1,284 @@
+/* Ludo Battle Arena — home screen layout.
+ * Sits above the Starfield layer; all panels are translucent so the space
+ * background stays visible behind the content. */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding: 36px 0 24px;
+}
+
+/* ---------------------------------- hero ---------------------------------- */
+
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr);
+  align-items: center;
+  gap: 40px;
+}
+
+.home-hero .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.78rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.home-hero .eyebrow::before {
+  content: "";
+  width: 44px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold));
+}
+
+.home-hero h1 {
+  margin-top: 16px;
+  font-size: clamp(2.6rem, 5.4vw, 4.4rem);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 55%, var(--gold-deep) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 6px 30px rgba(232, 198, 122, 0.12);
+}
+
+.home-hero__sub {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--font-font);
+  font-style: italic;
+  font-size: clamp(1.1rem, 2vw, 1.5rem);
+  color: var(--ink-soft);
+  -webkit-text-fill-color: var(--ink-soft);
+}
+
+.home-hero__lead {
+  margin-top: 22px;
+  max-width: 58ch;
+  font-size: 1.02rem;
+  color: var(--ink-soft);
+}
+
+.home-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 30px;
+}
+
+.home-hero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.home-hero__chips li {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+  background: rgba(10, 8, 24, 0.55);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* ------------------------------- emblem ring ------------------------------ */
+
+.home-hero__emblem {
+  position: relative;
+  width: min(340px, 80vw);
+  aspect-ratio: 1;
+  justify-self: center;
+}
+
+.emblem-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+
+.emblem-ring--outer { inset: 0; border-style: dashed; animation: spin-slow 90s linear infinite; }
+.emblem-ring--middle { inset: 14%; border-color: rgba(232, 198, 122, 0.3); }
+.emblem-ring--inner {
+  inset: 30%;
+  border-color: rgba(232, 198, 122, 0.45);
+  box-shadow: 0 0 60px rgba(232, 198, 122, 0.12), inset 0 0 40px rgba(125, 92, 224, 0.18);
+}
+
+.emblem-core {
+  position: absolute;
+  inset: 36%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: clamp(2rem, 4vw, 3rem);
+  color: var(--gold-bright);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 230, 168, 0.25), rgba(12, 10, 28, 0.92) 70%);
+  box-shadow: 0 0 40px rgba(232, 198, 122, 0.25);
+}
+
+/* Six house gems sit on the outer ring at 60° spacing. Their colour comes from
+ * the house palette through --gem-color, set inline per gem. */
+.emblem-gem {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--gem-color) 60%);
+  box-shadow: 0 0 16px var(--gem-color);
+  transform: rotate(var(--gem-angle)) translateY(calc(var(--emblem-radius, 165px) * -1)) rotate(calc(var(--gem-angle) * -1));
+}
+
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+/* ------------------------------ section titles ---------------------------- */
+
+.home-section__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.home-section__head .eyebrow {
+  font-size: 0.74rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.home-section__head h2 {
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+}
+
+.home-section__head p {
+  color: var(--ink-muted);
+  max-width: 62ch;
+}
+
+/* ------------------------------ feature cards ----------------------------- */
+
+.home-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+
+.feature-card {
+  position: relative;
+  padding: 26px 24px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line-soft);
+  background: rgba(14, 11, 30, 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.feature-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--feature-accent);
+}
+
+.feature-card__mark {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin-bottom: 18px;
+  border-radius: 4px;
+  background: var(--feature-accent);
+  box-shadow: 0 0 14px var(--feature-accent);
+}
+
+.feature-card h2 {
+  font-size: 1.2rem;
+  margin-bottom: 10px;
+}
+
+.feature-card p {
+  color: var(--ink-muted);
+  font-size: 0.94rem;
+}
+
+/* ------------------------------- rules panel ------------------------------ */
+
+.home-rules {
+  padding: 30px 32px;
+  border-radius: var(--radius-lg);
+  background: rgba(10, 8, 24, 0.6);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.home-rules h2 {
+  font-size: 1.5rem;
+  margin-bottom: 20px;
+}
+
+.rules-list {
+  counter-reset: rule;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px 26px;
+}
+
+.rules-list li {
+  counter-increment: rule;
+  position: relative;
+  padding-left: 52px;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.rules-list li::before {
+  content: counter(rule);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-family: var(--font-font);
+  font-weight: 700;
+  color: var(--gold-bright);
+  border: 1px solid var(--line);
+  background: rgba(232, 198, 122, 0.08);
+}
+
+.rules-list strong {
+  color: var(--ink);
+}
+
+/* ---------------------------------- responsive ----------------------------- */
+
+@media (max-width: 900px) {
+  .home-hero {
+    grid-template-columns: 1fr;
+    text-align: left;
+  }
+  .home-hero__emblem {
+    order: -1;
+    width: min(240px, 60vw);
+    --emblem-radius: 116px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emblem-ring--outer { animation: none; }
+}

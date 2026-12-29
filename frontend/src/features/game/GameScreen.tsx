@@ -448,12 +448,14 @@ export default function GameScreen({
               : String(orientation.viewerHouseIndex)
           }
         >
-          {state?.status === "IN_PROGRESS" && (
-            <div className="board-turn-timer">
-              <TurnTimer match={match} onExpired={localMode ? onSkip : undefined} />
-            </div>
-          )}
           <div className="board-surface">
+            {/* Inside the square so the chip sits in the board's empty corner and
+                shares its left edge, instead of floating beside the board. */}
+            {state?.status === "IN_PROGRESS" && (
+              <div className="board-turn-timer">
+                <TurnTimer match={match} onExpired={localMode ? onSkip : undefined} />
+              </div>
+            )}
             <Board
               teams={teams}
               activeHouseIndices={state.active_house_indices}
