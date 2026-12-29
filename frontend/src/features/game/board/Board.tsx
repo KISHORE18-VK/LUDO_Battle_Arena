@@ -22,7 +22,9 @@ import {
   type CharacterCoinActor,
   type CoinMovementPhase,
   type CoinMovementSequence,
+  type HouseFlashEvent,
 } from "@/animations/coins";
+import type { HouseId } from "@/types";
 import BoardCells from "./BoardCells";
 import BoardCenter from "./BoardCenter";
 import BoardHouses from "./BoardHouses";
@@ -56,6 +58,8 @@ export interface BoardProps {
   rotationDegrees?: number;
   /** Resolved local viewer house index (0..5), or null for canonical view. */
   viewerHouseIndex?: number | null;
+  /** Most recent capture/finish flashes for the 3D house dioramas, keyed by house. */
+  houseFlashes?: Readonly<Partial<Record<HouseId, HouseFlashEvent>>>;
 }
 
 interface PlacedToken {
@@ -86,6 +90,7 @@ export default function Board({
   coinMovement,
   rotationDegrees,
   viewerHouseIndex = null,
+  houseFlashes,
 }: BoardProps) {
   const rotation =
     rotationDegrees === undefined
@@ -110,6 +115,13 @@ export default function Board({
     () => new Map(teams.map((team) => [team.id, team.house_index])),
     [teams],
   );
+
+  // The house whose turn it currently is, for the 3D diorama's turn-reactive beacon.
+  const activeHouseId = useMemo<HouseId | null>(() => {
+    const team = teams.find((candidate) => candidate.id === currentTeamId);
+    if (!team) return null;
+    return HOUSES.find((house) => house.index === team.house_index)?.id ?? null;
+  }, [currentTeamId, teams]);
 
   const targets = useMemo(() => {
     const seen = new Set<string>();
@@ -333,6 +345,8 @@ export default function Board({
       sequence={visualSequence}
       phase={coinMovement?.phase ?? "IDLE"}
       rotationDegrees={rotation}
+      activeHouseId={activeHouseId}
+      houseFlashes={houseFlashes}
     />
     </>
   );

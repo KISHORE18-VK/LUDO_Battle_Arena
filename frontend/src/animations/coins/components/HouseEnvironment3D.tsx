@@ -40,6 +40,7 @@ import { calculateHouseMiniaturePlacement } from "../utils/houseMiniaturePlaceme
 import { buildMiniatureParts } from "./miniatures";
 import HouseAmbientEffects3D from "./HouseAmbientEffects3D";
 import HouseBeacon3D from "./HouseBeacon3D";
+import type { HouseFlashEvent } from "../environment/houseActivity";
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
@@ -50,6 +51,10 @@ interface HouseEnvironment3DProps {
   projection: BoardProjection;
   /** Viewer-anchored rotation around the board centre (clockwise degrees). */
   rotationDegrees?: number;
+  /** The house whose turn it currently is, if any. */
+  activeHouseId?: HouseId | null;
+  /** Most recent capture/finish flashes, keyed by the house they target. */
+  houseFlashes?: Readonly<Partial<Record<HouseId, HouseFlashEvent>>>;
 }
 
 interface ResolvedHouse {
@@ -179,6 +184,8 @@ function createBumpTextures(): MiniatureBumpTextures {
 export default function HouseEnvironment3D({
   projection,
   rotationDegrees = 0,
+  activeHouseId = null,
+  houseFlashes,
 }: HouseEnvironment3DProps) {
   const rotation = normalizeDegrees(rotationDegrees);
   const reducedMotion = useMemo(prefersReducedMotion, []);
@@ -279,6 +286,8 @@ export default function HouseEnvironment3D({
               unit: house.transform.unit,
             }}
             reduced={reducedMotion}
+            isActiveTurn={house.houseId === activeHouseId}
+            flash={houseFlashes?.[house.houseId] ?? null}
           />
           <HouseAmbientEffects3D
             houseId={house.houseId}

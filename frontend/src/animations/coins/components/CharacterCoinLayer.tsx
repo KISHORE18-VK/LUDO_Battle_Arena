@@ -23,6 +23,8 @@ import { disposeCharacterModelCache } from "../utils/characterAssetCache";
 import type { CharacterCoinActor } from "./coinActor";
 import CharacterCoinCanvas from "./CharacterCoinCanvas";
 import "../styles/coinAnimations.css";
+import type { HouseFlashEvent } from "../environment/houseActivity";
+import type { HouseId } from "@/types";
 
 export interface CharacterCoinLayerProps {
   actors: readonly CharacterCoinActor[];
@@ -30,6 +32,10 @@ export interface CharacterCoinLayerProps {
   phase?: CoinMovementPhase;
   /** Viewer-anchored board rotation applied consistently to actors and houses. */
   rotationDegrees?: number;
+  /** The house whose turn it currently is, if any. */
+  activeHouseId?: HouseId | null;
+  /** Most recent capture/finish flashes, keyed by the house they target. */
+  houseFlashes?: Readonly<Partial<Record<HouseId, HouseFlashEvent>>>;
 }
 
 interface CoinRenderBoundaryProps {
@@ -63,6 +69,8 @@ export default function CharacterCoinLayer({
   sequence = null,
   phase = "IDLE",
   rotationDegrees = 0,
+  activeHouseId = null,
+  houseFlashes,
 }: CharacterCoinLayerProps) {
   const webglAvailable = useMemo(() => isWebGLAvailable(), []);
   const maxDpr = useMemo(() => getAdaptiveDpr(), []);
@@ -107,6 +115,8 @@ export default function CharacterCoinLayer({
           phase={phase}
           maxDpr={maxDpr}
           rotationDegrees={rotationDegrees}
+          activeHouseId={activeHouseId}
+          houseFlashes={houseFlashes}
           onContextLost={handleRendererFailure}
         />
       </CoinRenderBoundary>

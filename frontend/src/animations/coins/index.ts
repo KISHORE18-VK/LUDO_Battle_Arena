@@ -33,6 +33,10 @@ export {
   type AuthoritativeCoinMovement,
   type UseAuthoritativeCoinMovementOptions,
 } from "./hooks/useAuthoritativeCoinMovement";
+export type {
+  HouseFlashEvent,
+  HouseFlashKind,
+} from "./environment/houseActivity";
 export * from "./utils/characterTransform";
 export * from "./utils/coinPathAnimator";
 export * from "./utils/coinMovePlan";

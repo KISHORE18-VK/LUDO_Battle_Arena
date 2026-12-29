@@ -45,6 +45,8 @@ import HouseEnvironment3D from "./HouseEnvironment3D";
 import type { CharacterCoinActor } from "./coinActor";
 import CharacterModel from "./CharacterModel";
 import CoinSelectionEffect from "./CoinSelectionEffect";
+import type { HouseFlashEvent } from "../environment/houseActivity";
+import type { HouseId } from "@/types";
 
 export interface CharacterCoinCanvasProps {
   actors: readonly CharacterCoinActor[];
@@ -53,6 +55,10 @@ export interface CharacterCoinCanvasProps {
   maxDpr: number;
   /** Viewer-anchored rotation around the board centre (clockwise degrees). */
   rotationDegrees?: number;
+  /** The house whose turn it currently is, if any. */
+  activeHouseId?: HouseId | null;
+  /** Most recent capture/finish flashes, keyed by the house they target. */
+  houseFlashes?: Readonly<Partial<Record<HouseId, HouseFlashEvent>>>;
   onContextLost?: () => void;
 }
 
@@ -296,9 +302,18 @@ interface CoinSceneProps {
   sequence: CoinMovementSequence | null;
   phase: CoinMovementPhase;
   rotationDegrees: number;
+  activeHouseId?: HouseId | null;
+  houseFlashes?: Readonly<Partial<Record<HouseId, HouseFlashEvent>>>;
 }
 
-function CoinScene({ actors, sequence, phase, rotationDegrees }: CoinSceneProps) {
+function CoinScene({
+  actors,
+  sequence,
+  phase,
+  rotationDegrees,
+  activeHouseId,
+  houseFlashes,
+}: CoinSceneProps) {
   const invalidate = useThree((state) => state.invalidate);
   const projection = useMemo(() => createCoinBoardProjection(), []);
   const worldScale = coinModelScale();
@@ -394,7 +409,12 @@ function CoinScene({ actors, sequence, phase, rotationDegrees }: CoinSceneProps)
         <shadowMaterial transparent opacity={0.24} depthWrite={false} />
       </mesh>
 
-      <HouseEnvironment3D projection={projection} rotationDegrees={rotationDegrees} />
+      <HouseEnvironment3D
+        projection={projection}
+        rotationDegrees={rotationDegrees}
+        activeHouseId={activeHouseId}
+        houseFlashes={houseFlashes}
+      />
 
       {actors.map((actor) => {
         const moving = movingTokenId === actor.tokenId && sequence !== null;
@@ -424,6 +444,8 @@ export default function CharacterCoinCanvas({
   phase,
   maxDpr,
   rotationDegrees = 0,
+  activeHouseId = null,
+  houseFlashes,
   onContextLost,
 }: CharacterCoinCanvasProps) {
   const rotation = normalizeDegrees(rotationDegrees);
@@ -474,6 +496,8 @@ export default function CharacterCoinCanvas({
         sequence={activeSequence}
         phase={phase}
         rotationDegrees={rotation}
+        activeHouseId={activeHouseId}
+        houseFlashes={houseFlashes}
       />
     </Canvas>
   );

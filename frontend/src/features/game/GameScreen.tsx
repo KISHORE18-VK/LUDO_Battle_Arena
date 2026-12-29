@@ -10,13 +10,15 @@ import Board from "@/features/game/board/Board";
 import TurnTimer from "@/features/game/components/TurnTimer";
 import Dice3D from "@/animations/dice/components/Dice3D";
 import { useAuthoritativeDiceAnimation } from "@/animations/dice/hooks/useAuthoritativeDiceAnimation";
-import { useAuthoritativeCoinMovement } from "@/animations/coins";
+import { useAuthoritativeCoinMovement, type HouseFlashEvent } from "@/animations/coins";
+import { HOUSES } from "@/game/board";
 import {
   CinematicOverlayHost,
   useCinematicDirector,
 } from "@/animations/coins/cinematics";
 import type {
   EventView,
+  HouseId,
   LegalMove,
   MatchView,
   PlacementRecord,
@@ -147,6 +149,7 @@ export default function GameScreen({
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [confirmTerminate, setConfirmTerminate] = useState(false);
   const [flashTokenIds, setFlashTokenIds] = useState<string[]>([]);
+  const [houseFlashes, setHouseFlashes] = useState<Partial<Record<HouseId, HouseFlashEvent>>>({});
   const prevTeamsRef = useRef<Map<string, string>>(new Map());
 
   // The backend (or local engine) owns every dice result. This controller
@@ -197,17 +200,27 @@ export default function GameScreen({
     if (!state) return;
     const previous = prevTeamsRef.current;
     const flashed: string[] = [];
+    const houseEvents: Partial<Record<HouseId, HouseFlashEvent>> = {};
     for (const team of state.teams) {
+      const houseId = HOUSES.find((house) => house.index === team.house_index)?.id;
       for (const token of team.tokens) {
         const was = previous.get(token.id);
         if (was && was !== token.state && (token.state === "BASE" || token.state === "FINISHED")) {
           flashed.push(token.id);
+          if (houseId) {
+            houseEvents[houseId] = {
+              id: `${token.id}-${token.state}-${Date.now()}`,
+              houseId,
+              kind: token.state === "BASE" ? "capture" : "finish",
+            };
+          }
         }
         previous.set(token.id, token.state);
       }
     }
     if (flashed.length > 0) {
       setFlashTokenIds(flashed);
+      setHouseFlashes((current) => ({ ...current, ...houseEvents }));
       const handle = setTimeout(() => setFlashTokenIds([]), 1400);
       return () => clearTimeout(handle);
     }
@@ -475,6 +488,7 @@ export default function GameScreen({
               }}
               rotationDegrees={rotationDegrees}
               viewerHouseIndex={orientation.viewerHouseIndex}
+              houseFlashes={houseFlashes}
             />
             <div className="board-dice-layer">
               <Dice3D
