@@ -117,12 +117,12 @@ export const AMBIENT_EFFECTS: Readonly<Record<HouseId, HouseAmbientSpec>> = {
     label: "Rising sea bubbles and spray glints",
     emitters: [
       {
-        motion: "rise", sprite: "dot", blending: "normal", count: 56, size: 0.026,
-        colors: ["#d7f5ff", "#a6e3ff", "#ffffff"], speed: 0.09, amplitude: 0.02,
+        motion: "rise", sprite: "dot", blending: "normal", count: 24, size: 0.065,
+        colors: ["#d7f5ff", "#a6e3ff", "#ffffff"], speed: 0.08, amplitude: 0.03,
       },
       {
-        motion: "twinkle", sprite: "star", blending: "additive", count: 16, size: 0.035,
-        colors: ["#e0faff", "#7fd4ff"], speed: 1.0, amplitude: 0,
+        motion: "twinkle", sprite: "star", blending: "additive", count: 8, size: 0.09,
+        colors: ["#e0faff", "#7fd4ff"], speed: 0.95, amplitude: 0,
       },
     ],
   },

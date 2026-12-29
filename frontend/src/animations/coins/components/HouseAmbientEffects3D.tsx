@@ -37,9 +37,10 @@ import {
 } from "../environment/houseAmbientEffects";
 import type { HouseBiomeLayout, MiniatureDimensions } from "../environment/houseMiniatureTypes";
 
-/** Miniature footprints are only a fraction of a world unit, so effect scale is tuned relative to them. */
-const POINT_SIZE_SCALE = 4;
-const RAINBOW_RADIUS_FACTOR = 0.6;
+/** Miniature footprints are only a fraction of a world unit, so effect scale is tuned relative to them.
+ * Pushed higher than it looks like it should need: at board zoom a "correctly" sized mote reads as noise. */
+const POINT_SIZE_SCALE = 7;
+const RAINBOW_RADIUS_FACTOR = 0.78;
 
 interface HouseAmbientEffects3DProps {
   houseId: HouseId;
@@ -214,9 +215,10 @@ interface RainbowProps {
 /** Concentric half-torus bands standing on the ground, facing the camera. */
 function Rainbow({ bands, centre, radius, reduced }: RainbowProps) {
   const meshes = useMemo(() => {
-    const tube = radius * 0.028;
+    // A thin ring reads as a wire at board zoom; a bold band reads as a rainbow.
+    const tube = radius * 0.05;
     return bands.map((hex, index) => {
-      const geometry = new TorusGeometry(radius - index * tube * 2.1, tube, 8, 72, Math.PI);
+      const geometry = new TorusGeometry(radius - index * tube * 2.05, tube, 10, 72, Math.PI);
       const material = new MeshBasicMaterial({
         color: hex,
         transparent: true,
