@@ -1,10 +1,13 @@
 import {
   CELLS_PER_SECTOR,
+  HOME_EXTRA_LANE_INDICES,
+  HOME_LANE_CORRIDOR_CELLS,
   HOME_LANE_LENGTH,
   HOUSES,
   LANE_PROGRESS_OFFSET,
   SAFE_CELLS,
   TRACK_CELL_COUNT,
+  homeLaneCellId,
 } from "@/game/board";
 import { calculateHouseMiniaturePlacement } from "@/animations/coins/utils/houseMiniaturePlacement";
 
@@ -14,6 +17,9 @@ export {
   CELLS_PER_SECTOR,
   FINISH_PROGRESS,
   HOME_ENTRY_PROGRESS,
+  HOME_EXTRA_CELL_COUNT,
+  HOME_EXTRA_LANE_INDICES,
+  HOME_LANE_CORRIDOR_CELLS,
   HOME_LANE_LENGTH,
   HOME_SAFE_CELLS,
   LANE_PROGRESS_OFFSET,
@@ -22,6 +28,7 @@ export {
   SAFE_STAR_OFFSET,
   SKIPPED_HOME_STRETCH_CELLS,
   TRACK_CELL_COUNT,
+  homeLaneCellId,
   isHomeSafeCell,
   isSafePosition,
 } from "@/game/board";
@@ -52,6 +59,33 @@ export const CENTRAL_TRIANGLE_RADIUS =
 /** Outer hexagon side offset chosen so 6 rows + central triangle fit exactly. */
 export const OUTER_HEX_APOTHEM = CENTRAL_TRIANGLE_RADIUS + CORRIDOR_LENGTH;
 export const OUTER_HEX_RADIUS = OUTER_HEX_APOTHEM / Math.cos(Math.PI / 6);
+
+/**
+ * Two extra square home-path cells fit symmetrically inside each house's
+ * 60-degree central triangle between the last corridor lane cell H4 and the
+ * finish anchor. They are deliberately smaller than a corridor cell because a
+ * full 29.5x29.5 pair cannot be placed radially inside the 60-degree wedge
+ * without overlapping each other or crossing into a neighbouring house.
+ */
+export const HOME_EXTRA_CELL_SIZE = 16.5;
+/** Clear radial gap on each side of the extra pair (H4 and the finish token). */
+export const HOME_EXTRA_GAP = 0.9;
+/**
+ * Finish anchor radius. It keeps the 13.4 board-unit finished-token ring
+ * inside the house wedge and apart from the five neighbouring finish anchors.
+ */
+export const FINISH_ANCHOR_RADIUS = 27.5;
+/** Radial centre of *_HOME_EXTRA_1 (outer extra, next after H4). */
+export const HOME_EXTRA_1_RADIUS =
+  CENTRAL_TRIANGLE_RADIUS - HOME_EXTRA_GAP - HOME_EXTRA_CELL_SIZE / 2;
+/** Radial centre of *_HOME_EXTRA_2 (inner extra, next before the finish). */
+export const HOME_EXTRA_2_RADIUS =
+  HOME_EXTRA_1_RADIUS - HOME_EXTRA_CELL_SIZE - HOME_EXTRA_GAP;
+/** Ordered radial centres of the two extra cells, outer -> inner. */
+export const HOME_EXTRA_RADII: readonly number[] = [
+  HOME_EXTRA_1_RADIUS,
+  HOME_EXTRA_2_RADIUS,
+];
 
 export interface Point {
   x: number;
@@ -295,15 +329,20 @@ function centralTriangleForHouse(houseIndex: number): BoardPolygon {
 }
 
 /** Centre point for a finished token inside its coloured central triangle. */
-function finishPointForHouse(houseIndex: number): Point {
-  const axisAngle = HOUSE_CORRIDOR_ANGLES[houseIndex];
-  const outward = unitVector(axisAngle);
-  return addPoint(
+export function finishPointForHouse(houseIndex: number): Point {
+  return pointOnRay(
     BOARD_CENTER,
-    outward,
-    (CENTRAL_TRIANGLE_RADIUS * 2) / 3,
-    { x: 1, y: 0 },
-    0,
+    FINISH_ANCHOR_RADIUS,
+    HOUSE_CORRIDOR_ANGLES[houseIndex],
+  );
+}
+
+/** Centre point for one inserted extra home-path cell (extraIndex 1 or 2). */
+export function homeExtraPointForHouse(houseIndex: number, extraIndex: 1 | 2): Point {
+  return pointOnRay(
+    BOARD_CENTER,
+    HOME_EXTRA_RADII[extraIndex - 1],
+    HOUSE_CORRIDOR_ANGLES[houseIndex],
   );
 }
 
@@ -473,19 +512,62 @@ export const GATEWAY_COORDINATES: readonly Point[] = HOUSES.map(
 );
 
 /**
- * Shared six-cell private lane coordinates indexed [houseIndex][laneIndex].
- * Lanes 0..4 are the five coloured middle-column cells running inward from the
- * home-entry connection; lane 5 is the finish point inside that house's central triangle.
+ * Shared eight-position private home-path coordinates indexed
+ * [houseIndex][laneIndex]. Lanes 0..4 are the five coloured middle-column cells
+ * running inward from the home-entry connection, lanes 5 and 6 are the two
+ * inserted extra cells (*_HOME_EXTRA_1 / *_HOME_EXTRA_2), and lane 7 is the
+ * finish anchor inside that house's central triangle.
  */
 export const HOME_LANE_COORDINATES: readonly (readonly Point[])[] = HOUSES.map(
   (_house, houseIndex) =>
     Array.from({ length: HOME_LANE_LENGTH }, (_, laneIndex) => {
-      if (laneIndex < HOME_LANE_LENGTH - 1) {
+      if (laneIndex < HOME_LANE_CORRIDOR_CELLS) {
         return corridorCellCenter(houseIndex, laneIndex + 1, 1);
+      }
+      if (HOME_EXTRA_LANE_INDICES.includes(laneIndex)) {
+        const extraIndex = (laneIndex - HOME_LANE_CORRIDOR_CELLS + 1) as 1 | 2;
+        return homeExtraPointForHouse(houseIndex, extraIndex);
       }
       return finishPointForHouse(houseIndex);
     }),
 );
+
+export interface HomeExtraCellGeometry {
+  houseIndex: number;
+  houseId: string;
+  colour: string;
+  cellId: string;
+  extraIndex: 1 | 2;
+  laneIndex: number;
+  progress: number;
+  center: Point;
+  size: number;
+  radius: number;
+  rotationDegrees: number;
+}
+
+/** Ordered extra home-path cell geometry for all six houses. */
+export const HOME_EXTRA_CELL_GEOMETRY: readonly HomeExtraCellGeometry[] =
+  HOUSES.flatMap((house, houseIndex) =>
+    ([1, 2] as const).map((extraIndex) => {
+      const laneIndex = HOME_LANE_CORRIDOR_CELLS + extraIndex - 1;
+      return {
+        houseIndex,
+        houseId: house.id,
+        colour: house.colour,
+        cellId: homeLaneCellId(house.id, laneIndex),
+        extraIndex,
+        laneIndex,
+        progress: LANE_PROGRESS_OFFSET + laneIndex,
+        center: HOME_LANE_COORDINATES[houseIndex][laneIndex],
+        size: HOME_EXTRA_CELL_SIZE,
+        radius: HOME_EXTRA_RADII[extraIndex - 1],
+        rotationDegrees: normalizeDegrees(
+          HOUSE_CORRIDOR_ANGLES[houseIndex] - CANONICAL_CORRIDOR_AXIS,
+        ),
+      };
+    }),
+  );
 
 /** Shared safe-cell coordinates keyed by logical cell index. */
 export const SAFE_CELL_COORDINATES: ReadonlyMap<number, Point> = new Map(

@@ -8,7 +8,9 @@ route math are derived here from one continuous clockwise track:
 * six sectors of ``13`` cells / ``60`` degrees (3 x 6 corridor U-path),
 * house ``h`` start ``s_h = 13 * h`` = ``{0, 13, 26, 39, 52, 65}``,
 * home-entry cell ``e_h = (s_h + 74) mod 78`` (the track cell beside lane 0),
-* private home lane ``H_h(0)..H_h(5)`` with ``H_h(5)`` the finish cell,
+* private home path ``H_h(0)..H_h(7)``: five corridor home-lane cells
+  (``H_h(0)..H_h(4)``), two extra home-path cells (``H_h(5)=*_HOME_EXTRA_1``
+  and ``H_h(6)=*_HOME_EXTRA_2``) and the finish at ``H_h(7)``,
 * 12 star/start safe cells ``{s_h, s_h + 8}`` = ``{0, 8, 13, 21, ..., 73}``,
 * six protected home-safe cells at the designated home entries
   ``e_h = (s_h + 74) mod 78`` = ``{74, 9, 22, 35, 48, 61}``.
@@ -22,13 +24,15 @@ all 78 cells.
 Route progress model (continuous home-entry, no extra outer loop)::
 
     q = 0  .. 74   MAIN_TRACK      cell = (start_h + q) mod 78
-    q = 75 .. 79   HOME_LANE       H_h(0) .. H_h(4)
-    q = 80         FINISHED        H_h(5)
+    q = 75 .. 81   HOME_LANE       H_h(0)..H_h(4), H_h(5)=HOME_EXTRA_1,
+                                   H_h(6)=HOME_EXTRA_2
+    q = 82         FINISHED        H_h(7)
 
-From the start cell to the finish is 80 steps and there are 81 route
+From the start cell to the finish is 82 steps and there are 83 route
 positions.  A main-track move whose destination passes the home-entry cell
-continues directly into the lane (``q = 75 + lane_index``); exact dice are
-required to finish and overshooting the finish remains illegal.
+continues directly into the lane (``q = 75 + lane_index``); the two extra
+home-path cells are real route positions, so exact dice are required to
+finish and overshooting the finish remains illegal.
 """
 
 from __future__ import annotations
@@ -41,7 +45,17 @@ BOARD_VERSION = "g2-balanced-78-v2"
 TRACK_LENGTH = 78
 HOUSE_COUNT = 6
 CELLS_PER_SECTOR = 13
-HOME_LANE_LENGTH = 6
+#: Existing coloured middle-column home-lane cells (corridor rows 1..5).
+HOME_LANE_CORRIDOR_CELLS = 5
+#: Additional real home-path cells inserted between H_h(4) and the finish.
+HOME_EXTRA_CELL_COUNT = 2
+HOME_LANE_EXTRA_COUNT = HOME_EXTRA_CELL_COUNT
+#: Total private home-path positions including the finish anchor.
+HOME_LANE_LENGTH = HOME_LANE_CORRIDOR_CELLS + HOME_EXTRA_CELL_COUNT + 1  # 8
+#: Lane indices occupied by the two extra home-path cells.
+HOME_EXTRA_LANE_INDICES = tuple(
+    range(HOME_LANE_CORRIDOR_CELLS, HOME_LANE_CORRIDOR_CELLS + HOME_EXTRA_CELL_COUNT)
+)  # (5, 6)
 TOKENS_PER_TEAM = 4
 DEGREES_PER_SECTOR = 60
 DEGREES_PER_CELL = 360 / TRACK_LENGTH
@@ -53,13 +67,13 @@ HOME_ENTRY_PROGRESS = TRACK_LENGTH - SKIPPED_HOME_STRETCH_CELLS - 1  # 74
 #: Progress value of private lane cell ``H_h(0)``; main track ends at 74.
 LANE_PROGRESS_OFFSET = HOME_ENTRY_PROGRESS + 1  # 75
 #: Number of physical route positions from the start through the finish.
-TOTAL_ROUTE_POSITIONS = LANE_PROGRESS_OFFSET + HOME_LANE_LENGTH  # 81
-#: Relative progress value of the finish cell ``H_h(5)``.
-FINISH_PROGRESS = TOTAL_ROUTE_POSITIONS - 1  # 80
+TOTAL_ROUTE_POSITIONS = LANE_PROGRESS_OFFSET + HOME_LANE_LENGTH  # 83
+#: Relative progress value of the finish cell ``H_h(7)``.
+FINISH_PROGRESS = TOTAL_ROUTE_POSITIONS - 1  # 82
 #: Number of steps from the start cell to the finish cell (exact finish).
-STEPS_START_TO_FINISH = FINISH_PROGRESS  # 80
-#: Highest rounded (HOME_LANE) progress value before the finish.
-LAST_LANE_PROGRESS = FINISH_PROGRESS - 1  # 79
+STEPS_START_TO_FINISH = FINISH_PROGRESS  # 82
+#: Highest rounded (HOME_LANE) progress value before the finish (extra 2).
+LAST_LANE_PROGRESS = FINISH_PROGRESS - 1  # 81
 #: Safe star cell offset from each house start (fourth box of next col0 lane).
 SAFE_STAR_OFFSET = 8
 
@@ -177,7 +191,9 @@ class BoardConfiguration:
         if self.track_length != TRACK_LENGTH:
             raise BoardConfigurationError("The six-house main track must have 78 cells")
         if self.home_lane_length != HOME_LANE_LENGTH:
-            raise BoardConfigurationError("Home lanes must have six route positions")
+            raise BoardConfigurationError(
+                "Home paths must have eight route positions (five lane cells, two extra cells and finish)"
+            )
         if self.tokens_per_team != TOKENS_PER_TEAM:
             raise BoardConfigurationError("Each team must own exactly four shared tokens")
         if len(self.houses) != HOUSE_COUNT:
@@ -259,6 +275,26 @@ class BoardConfiguration:
     @property
     def finish_lane_index(self) -> int:
         return self.home_lane_length - 1
+
+    @property
+    def home_extra_cell_count(self) -> int:
+        return HOME_EXTRA_CELL_COUNT
+
+    @property
+    def home_lane_corridor_cells(self) -> int:
+        return HOME_LANE_CORRIDOR_CELLS
+
+    @property
+    def home_extra_lane_indices(self) -> tuple[int, ...]:
+        return HOME_EXTRA_LANE_INDICES
+
+    @property
+    def home_extra_lane_index_1(self) -> int:
+        return HOME_LANE_CORRIDOR_CELLS
+
+    @property
+    def home_extra_lane_index_2(self) -> int:
+        return HOME_LANE_CORRIDOR_CELLS + 1
 
     @property
     def max_players(self) -> int:
@@ -413,6 +449,73 @@ class BoardConfiguration:
             raise ValueError("Progress is not a home-lane position")
         return progress - self.lane_progress_offset
 
+    def home_lane_cell_id(self, house: Union[int, str], lane_index: int) -> str:
+        """Stable cell identifier for one ordered home-path position.
+
+        Lane indices 0..4 are the existing coloured corridor cells, indices
+        5 and 6 are the two inserted extra cells (``*_HOME_EXTRA_1`` and
+        ``*_HOME_EXTRA_2``), and index 7 is the finish anchor.
+        """
+        if not isinstance(lane_index, int) or isinstance(lane_index, bool):
+            raise ValueError("lane_index must be an integer")
+        if not 0 <= lane_index < self.home_lane_length:
+            raise ValueError("lane_index out of range")
+        house_def = self.house(house)
+        if lane_index < HOME_LANE_CORRIDOR_CELLS:
+            return f"{house_def.id}_HOME_LANE_{lane_index}"
+        if lane_index == self.finish_lane_index:
+            return f"{house_def.id}_HOME_FINISH"
+        extra_number = lane_index - HOME_LANE_CORRIDOR_CELLS + 1
+        return f"{house_def.id}_HOME_EXTRA_{extra_number}"
+
+    def home_lane_cell_ids(self, house: Union[int, str]) -> tuple[str, ...]:
+        """Ordered stable ids H_h(0)..H_h(7) for a house's private path."""
+        return tuple(
+            self.home_lane_cell_id(house, lane_index)
+            for lane_index in range(self.home_lane_length)
+        )
+
+    def home_extra_cell_ids(self, house: Union[int, str]) -> tuple[str, str]:
+        """Ordered ids of the two inserted extra cells for a house."""
+        return (
+            self.home_lane_cell_id(house, self.home_extra_lane_index_1),
+            self.home_lane_cell_id(house, self.home_extra_lane_index_2),
+        )
+
+    def home_path_cell_id_for_progress(
+        self, house: Union[int, str], progress: int
+    ) -> str:
+        """Stable id of any private home-path position (lane, extra or finish)."""
+        if not isinstance(progress, int) or isinstance(progress, bool):
+            raise ValueError("progress must be an integer")
+        if progress == self.finish_progress:
+            lane_index = self.finish_lane_index
+        else:
+            lane_index = self.lane_index(progress)
+        return self.home_lane_cell_id(house, lane_index)
+
+    def home_path_cells(self, house: Union[int, str]) -> tuple[dict, ...]:
+        """Ordered home-path descriptor rows for geometry/serialization."""
+        house_def = self.house(house)
+        rows: list[dict] = []
+        for lane_index in range(self.home_lane_length):
+            is_finish = lane_index == self.finish_lane_index
+            is_extra = lane_index in HOME_EXTRA_LANE_INDICES
+            rows.append(
+                {
+                    "cell_id": self.home_lane_cell_id(house_def.id, lane_index),
+                    "house_id": house_def.id,
+                    "lane_index": lane_index,
+                    "progress": self.lane_progress(lane_index),
+                    "is_extra": is_extra,
+                    "extra_index": (
+                        lane_index - HOME_LANE_CORRIDOR_CELLS + 1 if is_extra else None
+                    ),
+                    "is_finish": is_finish,
+                }
+            )
+        return tuple(rows)
+
     def is_gateway(self, house: Union[int, str], progress: int) -> bool:
         """Compatibility helper: true when a main-track token is on its entry."""
         return progress == self.home_entry_progress
@@ -439,6 +542,9 @@ class BoardConfiguration:
             "cells_per_sector": self.cells_per_sector,
             "degrees_per_cell": self.degrees_per_cell,
             "home_lane_length": self.home_lane_length,
+            "home_lane_corridor_cells": HOME_LANE_CORRIDOR_CELLS,
+            "home_extra_cell_count": HOME_EXTRA_CELL_COUNT,
+            "home_extra_lane_indices": list(HOME_EXTRA_LANE_INDICES),
             "tokens_per_team": self.tokens_per_team,
             "home_entry_progress": self.home_entry_progress,
             "lane_progress_offset": self.lane_progress_offset,
@@ -447,6 +553,16 @@ class BoardConfiguration:
             "steps_start_to_finish": self.steps_start_to_finish,
             "safe_star_offset": SAFE_STAR_OFFSET,
             "houses": [h.to_dict() for h in self.houses],
+            "home_lane_cell_ids": {
+                h.id: list(self.home_lane_cell_ids(h.id)) for h in self.houses
+            },
+            "home_extra_cell_ids": {
+                h.id: list(self.home_extra_cell_ids(h.id)) for h in self.houses
+            },
+            "home_path_cells": {
+                h.id: [dict(row) for row in self.home_path_cells(h.id)]
+                for h in self.houses
+            },
             "safe_cells": sorted(self.safe_cells),
             "home_safe_cells": sorted(self.home_safe_cells),
             "protected_cells": sorted(self.protected_cells),

@@ -293,11 +293,12 @@ def token_progress_score(token: Token, board: BoardConfiguration = DEFAULT_BOARD
 
     * ``BASE`` -> ``0``
     * ``MAIN_TRACK`` at progress ``q`` -> ``q + 1`` (1..75)
-    * ``HOME_LANE`` at progress ``q`` -> ``q + 1`` (76..80), i.e. ``N + 1 + j``
-    * ``FINISHED`` -> ``finish_progress + 2`` (82)
+    * ``HOME_LANE`` at progress ``q`` -> ``q + 1`` (76..82), i.e. ``N + 1 + j``
+      including the two inserted extra home-path cells at progress 80 and 81
+    * ``FINISHED`` -> ``finish_progress + 2`` (84)
 
-    A finished token is intentionally worth one point more than the last
-    lane cell (81) to reward completion, matching the documented D.5 formula.
+    A finished token is intentionally worth more than the last home-path
+    position (82) to reward completion, matching the documented D.5 formula.
     """
     if token.state == TokenState.BASE:
         return 0

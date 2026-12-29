@@ -11,6 +11,9 @@ export interface TokenPosition {
   x: number;
   y: number;
   groupKey: string;
+  /** Visual square size of the occupied cell when it differs from CELL_SIZE. */
+  cellSize?: number;
+  isExtra?: boolean;
 }
 
 export function tokenPosition(houseIndex: number, token: TokenView): TokenPosition {
@@ -27,7 +30,14 @@ export function tokenPosition(houseIndex: number, token: TokenView): TokenPositi
     const rawIndex = (token.progress ?? LANE_PROGRESS_OFFSET) - LANE_PROGRESS_OFFSET;
     const index = Math.max(0, Math.min(HOME_LANE_LENGTH - 2, Number.isFinite(rawIndex) ? rawIndex : 0));
     const cell = laneCellAt(houseIndex, index);
-    return { kind: "lane", x: cell.center.x, y: cell.center.y, groupKey: `lane:${houseIndex}:${index}` };
+    return {
+      kind: "lane",
+      x: cell.center.x,
+      y: cell.center.y,
+      groupKey: `lane:${houseIndex}:${index}`,
+      cellSize: cell.cellSize,
+      isExtra: cell.isExtra,
+    };
   }
 
   const houseStart = HOUSES[houseIndex]?.startCell ?? HOUSES[0].startCell;

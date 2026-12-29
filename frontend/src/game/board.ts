@@ -4,7 +4,22 @@ import type { HouseId, HouseInfo } from "@/types";
 export const BOARD_VERSION = "g2-balanced-78-v2";
 export const TRACK_CELL_COUNT = 78;
 export const CELLS_PER_SECTOR = 13;
-export const HOME_LANE_LENGTH = 6;
+/** Existing coloured middle-column home-lane cells (corridor rows 1..5). */
+export const HOME_LANE_CORRIDOR_CELLS = 5;
+/** Two additional real route cells inserted between lane H4 and the finish. */
+export const HOME_EXTRA_CELL_COUNT = 2;
+export const HOME_LANE_EXTRA_COUNT = HOME_EXTRA_CELL_COUNT;
+/** Lane indices occupied by the two inserted extra home-path cells. */
+export const HOME_EXTRA_LANE_INDICES: readonly number[] = Array.from(
+  { length: HOME_EXTRA_CELL_COUNT },
+  (_, index) => HOME_LANE_CORRIDOR_CELLS + index,
+);
+/**
+ * Total private home-path positions including the five corridor lane cells,
+ * two extra home-path cells and the finish anchor: H0..H7 (8 positions).
+ */
+export const HOME_LANE_LENGTH =
+  HOME_LANE_CORRIDOR_CELLS + HOME_EXTRA_CELL_COUNT + 1;
 /** Outer-row cells bypassed only by a house's own token when it turns home. */
 export const SKIPPED_HOME_STRETCH_CELLS = 3;
 /** Last main-track route progress (physical track cell beside lane H0). */
@@ -43,6 +58,27 @@ export const HOUSE_BY_ID: Record<HouseId, HouseInfo> = HOUSES.reduce(
   },
   {} as Record<HouseId, HouseInfo>,
 );
+
+/** Stable backend-compatible id for one ordered private home-path position. */
+export function homeLaneCellId(houseId: HouseId | string, laneIndex: number): string {
+  if (!Number.isInteger(laneIndex) || laneIndex < 0 || laneIndex >= HOME_LANE_LENGTH) {
+    throw new RangeError(`laneIndex out of range: ${laneIndex}`);
+  }
+  if (laneIndex < HOME_LANE_CORRIDOR_CELLS) {
+    return `${houseId}_HOME_LANE_${laneIndex}`;
+  }
+  if (laneIndex === HOME_LANE_LENGTH - 1) {
+    return `${houseId}_HOME_FINISH`;
+  }
+  return `${houseId}_HOME_EXTRA_${laneIndex - HOME_LANE_CORRIDOR_CELLS + 1}`;
+}
+
+/** Ordered private home-path ids H0..H7 for a house. */
+export function homeLaneCellIds(houseId: HouseId | string): string[] {
+  return Array.from({ length: HOME_LANE_LENGTH }, (_, laneIndex) =>
+    homeLaneCellId(houseId, laneIndex),
+  );
+}
 
 /** Shared star/start safe cells: each house start and its fourth-box star cell (+8). */
 export const SAFE_CELLS: ReadonlySet<number> = new Set(

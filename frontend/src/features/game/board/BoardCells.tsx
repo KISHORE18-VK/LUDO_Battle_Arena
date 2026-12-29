@@ -20,20 +20,26 @@ function starPoints(outer = 10, inner = 4.4): string {
 function CellSquare({
   fill,
   opacity = 1,
+  size = CELL_SIZE,
+  testId,
 }: {
   fill: string;
   opacity?: number;
+  /** Square side length in board units; extra home-path cells are smaller. */
+  size?: number;
+  testId?: string;
 }) {
   return (
     <rect
-      x={-CELL_SIZE / 2}
-      y={-CELL_SIZE / 2}
-      width={CELL_SIZE}
-      height={CELL_SIZE}
+      x={-size / 2}
+      y={-size / 2}
+      width={size}
+      height={size}
       fill={fill}
       fillOpacity={opacity}
       stroke={BOARD_PALETTE.ink}
       strokeWidth={1.1}
+      data-testid={testId}
     />
   );
 }
@@ -133,7 +139,11 @@ export default function BoardCells({ activeHouseIndices }: BoardCellsProps) {
                 transform={`translate(${cell.center.x} ${cell.center.y}) rotate(${cell.angle})`}
                 data-testid="lane-cell"
                 data-house={house.id}
+                data-cell-id={cell.cellId}
                 data-lane-index={cell.laneIndex}
+                data-extra={cell.isExtra ? "true" : "false"}
+                data-extra-index={cell.extraIndex ?? undefined}
+                data-cell-size={cell.cellSize}
                 data-finish={cell.isFinish ? "true" : "false"}
               >
                 {cell.isFinish ? (
@@ -147,9 +157,15 @@ export default function BoardCells({ activeHouseIndices }: BoardCellsProps) {
                     fill="none"
                     stroke="none"
                     opacity={0}
+                    data-testid="home-finish-anchor"
                   />
                 ) : (
-                  <CellSquare fill={houseColour} opacity={active ? 1 : 0.5} />
+                  <CellSquare
+                    fill={houseColour}
+                    opacity={active ? 1 : 0.5}
+                    size={cell.cellSize}
+                    testId={cell.isExtra ? "home-extra-cell" : undefined}
+                  />
                 )}
               </g>
             ))}

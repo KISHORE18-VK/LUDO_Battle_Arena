@@ -31,6 +31,7 @@ import {
   HOUSES,
   LANE_PROGRESS_OFFSET,
   TRACK_CELL_COUNT,
+  homeLaneCellId,
   isSafePosition,
   isSharedSafeCell,
 } from "./board";
@@ -147,7 +148,7 @@ function cloneTeams(teams: TeamView[]): TeamView[] {
 
 function tokenScore(token: TokenView): number {
   if (token.state === "BASE") return 0;
-  if (token.state === "FINISHED") return FINISH + 2; // 82
+  if (token.state === "FINISHED") return FINISH + 2; // 84
   return (token.progress ?? 0) + 1;
 }
 
@@ -347,14 +348,17 @@ export function computeLocalLegalMoves(
  * progress increment, switching to the private lane after progress 74.
  */
 export function localMoveSteps(move: LegalMove, houseIndex: number): MoveStepView[] {
-  const startCell = (HOUSES[houseIndex] ?? HOUSES[0]).startCell;
+  const house = HOUSES[houseIndex] ?? HOUSES[0];
+  const startCell = house.startCell;
   if (move.exits_base) {
+    const cell = startCell % TRACK_CELL_COUNT;
     return [
       {
         state: "MAIN_TRACK",
         progress: 0,
-        cell: startCell % TRACK_CELL_COUNT,
+        cell,
         lane_index: null,
+        cell_id: `${house.id}_TRACK_${cell}`,
       },
     ];
   }
@@ -362,18 +366,22 @@ export function localMoveSteps(move: LegalMove, houseIndex: number): MoveStepVie
   const steps: MoveStepView[] = [];
   for (let progress = move.from_progress + 1; progress <= move.to_progress; progress += 1) {
     if (progress <= HOME_ENTRY_PROGRESS) {
+      const cell = (startCell + progress) % TRACK_CELL_COUNT;
       steps.push({
         state: "MAIN_TRACK",
         progress,
-        cell: (startCell + progress) % TRACK_CELL_COUNT,
+        cell,
         lane_index: null,
+        cell_id: `${house.id}_TRACK_${cell}`,
       });
     } else {
+      const laneIndex = progress - LANE_PROGRESS_OFFSET;
       steps.push({
         state: progress === FINISH_PROGRESS ? "FINISHED" : "HOME_LANE",
         progress,
         cell: null,
-        lane_index: progress - LANE_PROGRESS_OFFSET,
+        lane_index: laneIndex,
+        cell_id: homeLaneCellId(house.id, laneIndex),
       });
     }
   }

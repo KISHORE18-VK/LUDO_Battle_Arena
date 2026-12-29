@@ -38,6 +38,8 @@ export interface MoveStepView {
   progress: number;
   cell: number | null;
   lane_index: number | null;
+  /** Stable route cell id, e.g. VALKYRIE_HOME_EXTRA_1. */
+  cell_id?: string | null;
 }
 
 export interface TokenView {

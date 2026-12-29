@@ -398,6 +398,16 @@ def evaluate_move(
     return MoveEvaluation(False, "Unsupported route")  # pragma: no cover
 
 
+def _step_cell_id(
+    board: BoardConfiguration, house_index: int, progress: int
+) -> str:
+    """Stable cell identifier for one authoritative route position."""
+    house_id = board.house(house_index).id
+    if progress <= board.home_entry_progress:
+        return f"{house_id}_TRACK_{board.main_cell(house_index, progress)}"
+    return board.home_path_cell_id_for_progress(house_index, progress)
+
+
 def move_steps(
     board: BoardConfiguration,
     house_index: int,
@@ -410,6 +420,9 @@ def move_steps(
     release transition onto the start cell, matching the engine rule that the
     exit consumes the roll.  Every other route advances ``progress`` by one per
     cell, switching from main track to the private lane after the home entry.
+    The two inserted extra cells are ordinary route positions in this list and
+    each entry exposes its stable ``cell_id`` (for example
+    ``VALKYRIE_HOME_EXTRA_1`` and ``VALKYRIE_HOME_EXTRA_2``).
     """
     if option.exits_base:
         return [
@@ -418,6 +431,7 @@ def move_steps(
                 "progress": 0,
                 "cell": board.main_cell(house_index, 0),
                 "lane_index": None,
+                "cell_id": _step_cell_id(board, house_index, 0),
             }
         ]
     if option.from_progress is None or option.to_progress is None:
@@ -431,6 +445,7 @@ def move_steps(
                     "progress": progress,
                     "cell": board.main_cell(house_index, progress),
                     "lane_index": None,
+                    "cell_id": _step_cell_id(board, house_index, progress),
                 }
             )
         else:
@@ -446,6 +461,7 @@ def move_steps(
                     "progress": progress,
                     "cell": None,
                     "lane_index": lane_index,
+                    "cell_id": board.home_lane_cell_id(house_index, lane_index),
                 }
             )
     return steps

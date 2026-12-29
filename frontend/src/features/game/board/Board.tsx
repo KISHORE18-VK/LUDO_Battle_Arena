@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { LegalMove, TokenView } from "@/types";
-import { HOUSES, HOME_LANE_LENGTH } from "@/game/board";
+import { HOUSES, HOME_LANE_CORRIDOR_CELLS, HOME_LANE_LENGTH } from "@/game/board";
 import { BOARD_SIZE, CELL_SIZE } from "./boardGeometry";
 import { laneCellAt } from "./homeLaneLayout";
 import { trackCellAt } from "./boardLayout";
@@ -183,7 +183,8 @@ export default function Board({
         const cell = Number(bucket[0].groupKey.slice("track:".length));
         cellKind = cellKindForTrackCell(cell);
       } else if (bucket[0].groupKey.startsWith("lane:")) {
-        cellKind = "lane";
+        const laneIndex = Number(bucket[0].groupKey.split(":")[2]);
+        cellKind = laneIndex >= HOME_LANE_CORRIDOR_CELLS ? "extra" : "lane";
       } else if (bucket[0].groupKey.startsWith("finished:")) {
         cellKind = "finish";
       }

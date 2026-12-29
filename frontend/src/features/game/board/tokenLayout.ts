@@ -13,7 +13,7 @@ the layout adapts to the existing cells.
 import { isStartCell, isStarCell } from "@/game/board";
 import { CELL_SIZE } from "./boardGeometry";
 
-export type CellKind = "normal" | "star" | "start" | "lane" | "base" | "finish";
+export type CellKind = "normal" | "star" | "start" | "lane" | "extra" | "base" | "finish";
 
 export interface OccupantInput {
   /** Authoritative token id (stable React key). */
@@ -137,11 +137,48 @@ function clusterLayout(
   });
 }
 
+/**
+ * Inserted extra home-path cells are smaller (16.5 vs 29.5 board units), so
+ * their tokens are scaled to keep the whole halo/ring inside the cell without
+ * overlapping the neighbouring extra cell or the finish token.
+ */
+function extraLayout(tokens: readonly OccupantInput[]): TokenLayoutEntry[] {
+  const n = tokens.length;
+  if (n === 1) {
+    return tokens.map((token) => ({ ...singleEntry(token), scale: 0.58 }));
+  }
+  if (n === 2) {
+    const positions: [number, number][] = [[0, -4], [0, 4]];
+    return tokens.map((token, ordinal) => ({
+      tokenId: token.tokenId,
+      teamId: token.teamId,
+      x: positions[ordinal][0],
+      y: positions[ordinal][1],
+      scale: 0.28,
+    }));
+  }
+  const positions: [number, number][] =
+    n === 3
+      ? [[0, -4], [-4, 4], [4, 4]]
+      : [[-4, -4], [4, -4], [-4, 4], [4, 4]];
+  return tokens.map((token, ordinal) => {
+    const [x, y] = positions[ordinal] ?? [0, 0];
+    return {
+      tokenId: token.tokenId,
+      teamId: token.teamId,
+      x,
+      y,
+      scale: 0.24,
+    };
+  });
+}
+
 /** Pure layout calculation for every occupant of one shared cell. */
 export function computeTokenLayout(options: TokenLayoutOptions): TokenLayoutEntry[] {
   const { cellKind, tokens, cellSize = CELL_SIZE } = options;
   const n = tokens.length;
   if (n === 0) return [];
+  if (cellKind === "extra") return extraLayout(tokens);
   if (n === 1) return tokens.map(singleEntry);
 
   switch (cellKind) {
