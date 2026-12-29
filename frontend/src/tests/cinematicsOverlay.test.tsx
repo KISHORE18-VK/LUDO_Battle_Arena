@@ -278,6 +278,280 @@ describe("CaptureCinematicOverlay", () => {
       unmount();
     }
   });
+
+  it("stages character coins, realms, royal telekinesis, jail, dizzy stars and tears", () => {
+    const descriptor = buildPreviewCaptureDescriptor({
+      capturerHouseId: "ELDERGROVE",
+      capturerRole: "ruler",
+      victimHouseId: "DRAKONIS",
+      victimRole: "healer",
+      seq: 520,
+      cell: 18,
+    });
+    render(
+      <CaptureCinematicOverlay
+        descriptor={descriptor}
+        reducedMotion={false}
+        muted
+        onToggleMuted={noop}
+        onSkip={noop}
+      />,
+    );
+    const layer = screen.getByTestId("cinematic-capture");
+    expect(layer).toHaveAttribute("data-cinematic-stage", "character-coin-telekinesis-jail");
+    expect(layer).toHaveAttribute("data-force-mode", "royal-force");
+    expect(layer).toHaveClass("cinematic-layer--royal-force");
+    expect(layer).not.toHaveClass("cinematic-layer--telekinetic");
+    const theatre = layer.querySelector(".cine-capture-theatre");
+    expect(theatre).not.toBeNull();
+    expect(theatre).toHaveClass("cine-capture-theatre--royal");
+
+    // House realms flank the stage and carry a house-specific skyline silhouette.
+    const attackerRealm = screen.getByTestId("cinematic-realm-attacker");
+    expect(attackerRealm).toHaveAttribute("data-house", "ELDERGROVE");
+    expect(attackerRealm.querySelector('svg[data-realm="ELDERGROVE"]')).not.toBeNull();
+    expect(attackerRealm.textContent).toContain("Eldergrove");
+    const victimRealm = screen.getByTestId("cinematic-realm-victim");
+    expect(victimRealm).toHaveAttribute("data-house", "DRAKONIS");
+    expect(victimRealm.querySelector('svg[data-realm="DRAKONIS"]')).not.toBeNull();
+    expect(victimRealm.textContent).toContain("Drakonis");
+
+    // Ruler attacker projects a beam, waves, sparks and a crowned royal seal.
+    const telekinesis = screen.getByTestId("cinematic-telekinesis");
+    expect(telekinesis).toHaveAttribute("data-force-mode", "royal-force");
+    expect(telekinesis.querySelector(".cine-tk__beam")).not.toBeNull();
+    expect(telekinesis.querySelectorAll(".cine-tk__wave")).toHaveLength(4);
+    expect(telekinesis.querySelectorAll(".cine-tk__spark")).toHaveLength(6);
+    expect(telekinesis.querySelector(".cine-tk__royal-seal svg")).not.toBeNull();
+    expect(layer.textContent).toContain("Royal Force");
+    expect(layer.textContent).toContain("Royal Decree");
+
+    // Attacker coin is a cast-expression character with a house crest, role prop
+    // and a floating crown echo for rulers.
+    const attackerCoin = screen.getByTestId("cinematic-attacker-coin");
+    expect(attackerCoin).toHaveAttribute("data-house", "ELDERGROVE");
+    expect(attackerCoin).toHaveAttribute("data-role", "ruler");
+    expect(attackerCoin).toHaveAttribute("data-character-id", "eldergrove-ruler");
+    expect(attackerCoin).toHaveAttribute("data-expression", "cast");
+    const attackerFace = attackerCoin.querySelector("svg.cine-character");
+    expect(attackerFace).toHaveAttribute("data-character-house", "ELDERGROVE");
+    expect(attackerFace).toHaveAttribute("data-character-role", "ruler");
+    expect(attackerFace).toHaveAttribute("data-character-mood", "cast");
+    expect(attackerCoin.querySelector(".cine-coin__crown-echo svg")).not.toBeNull();
+    expect(attackerCoin.querySelector(".cine-coin__crest svg")).not.toBeNull();
+    expect(attackerCoin.querySelector(".cine-coin__prop svg")).not.toBeNull();
+
+    // Victim coin is a caged, crying character locked in a house-crested jail.
+    const victimCoin = screen.getByTestId("cinematic-victim-coin");
+    expect(victimCoin).toHaveAttribute("data-house", "DRAKONIS");
+    expect(victimCoin).toHaveAttribute("data-role", "healer");
+    expect(victimCoin).toHaveAttribute("data-character-id", "drakonis-healer");
+    expect(victimCoin).toHaveAttribute("data-expression", "caged");
+    const victimFace = victimCoin.querySelector("svg.cine-character");
+    expect(victimFace).toHaveAttribute("data-character-house", "DRAKONIS");
+    expect(victimFace).toHaveAttribute("data-character-role", "healer");
+    expect(victimFace).toHaveAttribute("data-character-mood", "caged");
+
+    const jail = screen.getByTestId("cinematic-jail");
+    expect(jail).toHaveAttribute("data-victim-house", "DRAKONIS");
+    expect(jail.querySelectorAll(".cine-jail__bar")).toHaveLength(6);
+    expect(jail.querySelector(".cine-jail__lock svg")).not.toBeNull();
+    expect(jail.querySelector(".cine-jail__plate")?.textContent).toBe("JAIL");
+
+    const stars = screen.getByTestId("cinematic-dizzy-stars");
+    expect(stars.querySelectorAll(".cine-star svg")).toHaveLength(4);
+    const tears = screen.getByTestId("cinematic-tears");
+    expect(tears.querySelectorAll(".cine-tear")).toHaveLength(6);
+    expect(screen.getByTestId("cinematic-wail").textContent).toBe("Waaah!");
+
+    // Existing message plates stay mounted alongside the theatre.
+    expect(screen.getByTestId("cinematic-attacker").textContent).toContain("Eldergrove");
+    expect(screen.getByTestId("cinematic-victim").textContent).toContain("Drakonis");
+  });
+
+  it("uses standard telekinesis for non-ruler attackers and an ally rebuke in friendly fire", () => {
+    const opponents = buildPreviewCaptureDescriptor({
+      capturerHouseId: "VALKYRIE",
+      capturerRole: "fighter",
+      victimHouseId: "NORTHWOLF",
+      victimRole: "wise",
+      seq: 521,
+      cell: 14,
+    });
+    const { unmount } = render(
+      <CaptureCinematicOverlay
+        descriptor={opponents}
+        reducedMotion={false}
+        muted
+        onToggleMuted={noop}
+        onSkip={noop}
+      />,
+    );
+    const opponentLayer = screen.getByTestId("cinematic-capture");
+    expect(opponentLayer).toHaveAttribute("data-force-mode", "telekinesis");
+    expect(opponentLayer).toHaveClass("cinematic-layer--telekinetic");
+    expect(opponentLayer).not.toHaveClass("cinematic-layer--royal-force");
+    expect(screen.getByTestId("cinematic-telekinesis")).toHaveAttribute(
+      "data-force-mode",
+      "telekinesis",
+    );
+    expect(screen.queryByText("Royal Force")).toBeNull();
+    expect(screen.queryByText("Royal Seal")).toBeNull();
+    expect(opponentLayer.querySelector(".cine-tk__royal-seal")).toBeNull();
+    expect(screen.getByTestId("cinematic-attacker-coin").querySelector(".cine-coin__crown-echo")).toBeNull();
+    expect(opponentLayer.textContent).toContain("Telekinesis");
+    expect(opponentLayer.textContent).toContain("Mind Over Chain");
+    expect(screen.getByTestId("cinematic-wail").textContent).toBe("Waaah!");
+    expect(
+      screen.getByTestId("cinematic-jail").querySelector(".cine-jail__plate")?.textContent,
+    ).toBe("JAIL");
+    unmount();
+
+    const friendly = buildPreviewCaptureDescriptor({
+      capturerHouseId: "IRONCLAD",
+      capturerRole: "wise",
+      victimRole: "fighter",
+      friendly: true,
+      seq: 522,
+      cell: 9,
+    });
+    render(
+      <CaptureCinematicOverlay
+        descriptor={friendly}
+        reducedMotion={false}
+        muted
+        onToggleMuted={noop}
+        onSkip={noop}
+      />,
+    );
+    const friendlyLayer = screen.getByTestId("cinematic-capture");
+    expect(friendlyLayer).toHaveClass("cinematic-layer--friendly");
+    expect(friendlyLayer.querySelector(".cine-capture-theatre")).toHaveClass(
+      "cine-capture-theatre--friendly",
+    );
+    expect(friendlyLayer.textContent).toContain("Ally Rebuke");
+    expect(screen.getByTestId("cinematic-wail").textContent).toBe("Oww!");
+    expect(
+      screen.getByTestId("cinematic-jail").querySelector(".cine-jail__plate")?.textContent,
+    ).toBe("ALLY");
+    // Both coins keep their house identity during friendly fire.
+    expect(screen.getByTestId("cinematic-attacker-coin")).toHaveAttribute("data-house", "IRONCLAD");
+    expect(screen.getByTestId("cinematic-victim-coin")).toHaveAttribute("data-house", "IRONCLAD");
+  });
+
+  it("gives all six houses and four roles distinct character art and realm silhouettes", () => {
+    const houses = [
+      "VALKYRIE",
+      "DRAKONIS",
+      "NORTHWOLF",
+      "ELDERGROVE",
+      "ARCANUM",
+      "IRONCLAD",
+    ] as const;
+    const roles = ["fighter", "wise", "ruler", "healer"] as const;
+    const realmArt = new Set<string>();
+    const houseFaces = new Set<string>();
+    const roleFaces = new Set<string>();
+    const slugs = new Set<string>();
+
+    houses.forEach((houseId, houseIndex) => {
+      const role = roles[houseIndex % roles.length];
+      const victimHouseId = houses[(houseIndex + 1) % houses.length];
+      const descriptor = buildPreviewCaptureDescriptor({
+        capturerHouseId: houseId,
+        capturerRole: role,
+        victimHouseId,
+        victimRole: roles[(houseIndex + 1) % roles.length],
+        seq: 530 + houseIndex,
+      });
+      const { unmount } = render(
+        <CaptureCinematicOverlay
+          descriptor={descriptor}
+          reducedMotion
+          muted
+          onToggleMuted={noop}
+          onSkip={noop}
+        />,
+      );
+      const attackerRealm = screen.getByTestId("cinematic-realm-attacker");
+      realmArt.add(attackerRealm.querySelector("svg[data-realm]")?.outerHTML ?? "");
+      expect(attackerRealm.querySelector(`svg[data-realm="${houseId}"]`)).not.toBeNull();
+      expect(screen.getByTestId("cinematic-realm-victim").querySelector(
+        `svg[data-realm="${victimHouseId}"]`,
+      )).not.toBeNull();
+
+      const face = screen.getByTestId("cinematic-attacker-coin").querySelector("svg.cine-character");
+      expect(face).toHaveAttribute("data-character-house", houseId);
+      expect(face).toHaveAttribute("data-character-role", role);
+      const slug = houseId.toLowerCase();
+      expect(face?.classList.contains(`cine-character--${houseId.toLowerCase()}`)).toBe(true);
+      expect(face?.classList.contains(`cine-character--${role}`)).toBe(true);
+      houseFaces.add(face?.outerHTML ?? "");
+      slugs.add(slug);
+      unmount();
+    });
+
+    expect(realmArt.size).toBe(6);
+    expect(houseFaces.size).toBe(6);
+    expect(slugs.size).toBe(6);
+
+    // The four roles of a single house also get distinct headgear / props / expressions.
+    roles.forEach((role, index) => {
+      const descriptor = buildPreviewCaptureDescriptor({
+        capturerHouseId: "VALKYRIE",
+        capturerRole: role,
+        victimHouseId: "ARCANUM",
+        victimRole: roles[(index + 1) % roles.length],
+        seq: 540 + index,
+      });
+      const { unmount } = render(
+        <CaptureCinematicOverlay
+          descriptor={descriptor}
+          reducedMotion
+          muted
+          onToggleMuted={noop}
+          onSkip={noop}
+        />,
+      );
+      const face = screen.getByTestId("cinematic-attacker-coin").querySelector("svg.cine-character");
+      expect(face).toHaveAttribute("data-character-role", role);
+      expect(face?.classList.contains(`cine-character--${role}`)).toBe(true);
+      roleFaces.add(face?.outerHTML ?? "");
+      unmount();
+    });
+    expect(roleFaces.size).toBe(4);
+  });
+
+  it("keeps the full capture tableau in the static reduced-motion variant", () => {
+    const descriptor = buildPreviewCaptureDescriptor({
+      capturerHouseId: "NORTHWOLF",
+      capturerRole: "ruler",
+      victimHouseId: "IRONCLAD",
+      victimRole: "fighter",
+      seq: 550,
+      cell: 32,
+    });
+    render(
+      <CaptureCinematicOverlay
+        descriptor={descriptor}
+        reducedMotion
+        muted={false}
+        onToggleMuted={noop}
+        onSkip={noop}
+      />,
+    );
+    const layer = screen.getByTestId("cinematic-capture");
+    expect(layer).toHaveClass("cinematic-layer--reduced");
+    expect(screen.getByTestId("cinematic-attacker-coin")).toBeInTheDocument();
+    expect(screen.getByTestId("cinematic-victim-coin")).toBeInTheDocument();
+    expect(screen.getByTestId("cinematic-telekinesis")).toBeInTheDocument();
+    expect(screen.getByTestId("cinematic-jail")).toBeInTheDocument();
+    expect(screen.getByTestId("cinematic-dizzy-stars")).toBeInTheDocument();
+    expect(screen.getByTestId("cinematic-tears")).toBeInTheDocument();
+    expect(screen.getByTestId("cinematic-wail").textContent).toBe("Waaah!");
+    expect(screen.getAllByTestId("cinematic-attacker")).toHaveLength(1);
+    expect(screen.getAllByTestId("cinematic-victim")).toHaveLength(1);
+  });
 });
 
 /* --------------------------- victory overlay ----------------------------- */

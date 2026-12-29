@@ -65,3 +65,20 @@ Index of working memory files:
   + `vite build` pass. Real-Chrome QA screenshots in
   `docs/screenshots/cinematics/` via dev-only `frontend/cinematics-preview.html`
   harness. See `.claude/knowledge/frontend-cinematics.md`.
+- **Capture theatre upgrade (2026-12-29):** capture cinematic redesigned as a
+  house-themed character-coin theatre (presentation-only, no contracts changed):
+  new `CinematicCharacter.tsx` (24 roster SVG characters, `cast` / `caged`
+  moods, per-house headgear/armour + per-role props, distinct eyes/expressions),
+  new `HouseRealm` SVG skylines for all six houses in `CinematicArt.tsx`,
+  `CaptureCinematicOverlay.tsx` now stages house realms, attacker coin with
+  house sigil crest + role prop + royal crown echo, telekinetic beam/waves/
+  sparks/royal crown seal, victim coin lifted then jailed behind house-crested
+  bars/lock with orbiting stars, tears and "Waaah!"/"Oww!" wail; existing message
+  plates (test IDs/data/text preserved), dialogue, mute/skip, reduced-motion
+  static tableau and friendly-fire treatment kept. `houseStyleVars()` extended
+  with victim secondary/accent/glow-rgb vars; `index.ts` exports
+  `CinematicCharacter` + `HouseRealm`. Focused cinematics tests 65 passed
+  (31 overlay + 34 unit); `tsc` + `vite build` pass; full suite 354 passed /
+  37 pre-existing unrelated failures (same failing files as baseline). Visually
+  QA'd in real Chrome via CDP at desktop + mobile + reduced-motion + all six
+  house pairings.

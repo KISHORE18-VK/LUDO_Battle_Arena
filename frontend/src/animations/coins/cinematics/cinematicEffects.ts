@@ -42,6 +42,9 @@ export function houseStyleVars(
     "--cine-victim": victimHouse.palette.primary,
     "--cine-victim-rgb": hexToRgbTriplet(victimHouse.palette.primary),
     "--cine-victim-glow": victimHouse.palette.glow,
+    "--cine-victim-glow-rgb": hexToRgbTriplet(victimHouse.palette.glow),
+    "--cine-victim-secondary": victimHouse.palette.secondary,
+    "--cine-victim-accent": victimHouse.palette.accent,
     "--cine-victim-ink": victimHouse.palette.ink,
   } as CSSProperties;
 }

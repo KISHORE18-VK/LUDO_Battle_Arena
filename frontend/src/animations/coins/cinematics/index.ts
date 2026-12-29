@@ -27,8 +27,15 @@ export {
   ordinalLabel,
 } from "./components/VictoryCinematicOverlay";
 export {
+  HouseRealm,
   HouseSigil,
   RoleProp,
+  type HouseRealmProps,
   type HouseSigilProps,
   type RolePropProps,
 } from "./components/CinematicArt";
+export {
+  default as CinematicCharacter,
+  type CinematicCharacterMood,
+  type CinematicCharacterProps,
+} from "./components/CinematicCharacter";
