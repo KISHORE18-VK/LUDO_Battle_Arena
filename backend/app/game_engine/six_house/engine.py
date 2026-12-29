@@ -461,6 +461,40 @@ class ArenaEngine:
             **extra,
         )
 
+    def _abandon_no_contest(
+        self,
+        state: GameState,
+        emitter: EventEmitter,
+        reason: str,
+        actor: Optional[str],
+    ) -> GameState:
+        """Close a match as ABANDONED with no winner, placements or stats.
+
+        Used for no-eligible-team abandonment (all teams abandoned, all
+        players eliminated) and for match-level lifecycle no-contests such as
+        all-offline abandonment and the no-progress watchdog.
+        """
+        final_state = replace(
+            state,
+            placements=(),
+            status=MatchStatus.ABANDONED,
+            phase=TurnPhase.MATCH_COMPLETE,
+            dice_value=None,
+            bonus_pending=False,
+            consecutive_sixes=0,
+            termination_reason=reason,
+            termination_actor=actor,
+        )
+        emitter.emit(
+            EventType.MATCH_ABANDONED,
+            match_id=state.match_id,
+            reason=reason,
+            actor=actor,
+            placements=[],
+            winner_team_id=None,
+        )
+        return final_state
+
     def _try_finalize(
         self,
         state: GameState,
@@ -470,9 +504,13 @@ class ArenaEngine:
         """Finalize naturally when at most one non-abandoned unplaced team remains."""
         placed_ids = {p.team_id for p in state.placements}
         unplaced = [t for t in state.teams if t.id not in placed_ids]
-        playing = [t for t in unplaced if not t.abandoned]
+        playing = [t for t in unplaced if not t.abandoned and bool(t.active_players)]
         if len(playing) > 1:
             return None
+        if len(playing) == 0:
+            return self._abandon_no_contest(
+                state, emitter, TerminationReason.NO_ACTIVE_TEAMS.value, SYSTEM_ACTOR
+            )
 
         records = list(state.placements)
         # The last still-playing team (if any) receives the next available place.
@@ -489,7 +527,7 @@ class ArenaEngine:
         for team in abandoned:
             self._record_placement(records, emitter, team, PlacementMethod.ABANDONED)
 
-        actual_reason = reason.value if len(playing) > 0 else TerminationReason.NO_ACTIVE_TEAMS.value
+        actual_reason = reason.value
         final_state = replace(
             state,
             placements=tuple(records),
@@ -975,6 +1013,126 @@ class ArenaEngine:
         )
         s = self._advance_opportunity(state, emitter, end_reason=reason)
         return self._finish(s, emitter, "skip_turn", actor_player_id)
+
+    def _remove_player(
+        self,
+        state: GameState,
+        actor_id: str,
+        player_id: str,
+        *,
+        reason: str,
+        action: str,
+        event_type: str,
+    ) -> ActionResult:
+        """Eliminate or abandon one player; a surviving teammate continues."""
+        if state.is_complete:
+            raise MatchCompleteError("Match is already complete")
+        team = state.team_of_player(player_id)
+        if team is None:
+            raise InvalidActionError(f"Unknown player: {player_id}")
+        target = next((p for p in team.players if p.id == player_id), None)
+        if target is None:  # pragma: no cover - defensive
+            raise InvalidActionError(f"Unknown player: {player_id}")
+        if target.eliminated:
+            raise InvalidActionError("Player is already eliminated")
+        if team.abandoned or state.placement_for(team.id) is not None:
+            raise InvalidActionError("Team is no longer active")
+
+        emitter = EventEmitter(state.last_event_seq)
+        emitter.emit(
+            event_type,
+            player_id=player_id,
+            team_id=team.id,
+            actor=actor_id,
+            reason=reason,
+            round=state.round_number,
+            opportunity_number=state.opportunity_number,
+        )
+        new_teams: list[Team] = []
+        team_became_abandoned = False
+        for existing in state.teams:
+            if existing.id != team.id:
+                new_teams.append(existing)
+                continue
+            players = tuple(
+                replace(p, eliminated=True, elimination_reason=reason)
+                if p.id == player_id
+                else p
+                for p in existing.players
+            )
+            updated = replace(existing, players=players)
+            if updated.is_eliminated:
+                updated = replace(updated, abandoned=True)
+                if not existing.abandoned:
+                    team_became_abandoned = True
+            new_teams.append(updated)
+        s = replace(state, teams=tuple(new_teams))
+        if team_became_abandoned:
+            emitter.emit(
+                EventType.TEAM_ABANDONED,
+                team_id=team.id,
+                actor=actor_id,
+                reason=reason,
+                round=state.round_number,
+                opportunity_number=state.opportunity_number,
+            )
+
+        if state.current_player_id == player_id or state.current_team_id == team.id and s.team(team.id).abandoned:
+            s = self._advance_opportunity(s, emitter, end_reason=reason)
+        else:
+            finalized = self._try_finalize(s, emitter)
+            if finalized is not None:
+                s = finalized
+        return self._finish(s, emitter, action, actor_id)
+
+    def eliminate_player(
+        self,
+        state: GameState,
+        actor_id: str,
+        player_id: str,
+        reason: str = "ELIMINATED",
+    ) -> ActionResult:
+        """Eliminate one player (e.g. offline timeout); teammate may continue."""
+        return self._remove_player(
+            state,
+            actor_id,
+            player_id,
+            reason=reason,
+            action="eliminate_player",
+            event_type=EventType.PLAYER_ELIMINATED,
+        )
+
+    def abandon_player(
+        self,
+        state: GameState,
+        actor_id: str,
+        player_id: str,
+        reason: str = "ABANDONED",
+    ) -> ActionResult:
+        """Explicitly abandon as one player; team retires only when all do."""
+        return self._remove_player(
+            state,
+            actor_id,
+            player_id,
+            reason=reason,
+            action="abandon_player",
+            event_type=EventType.PLAYER_ABANDONED,
+        )
+
+    def abandon_match(
+        self,
+        state: GameState,
+        actor_id: str,
+        reason: str = TerminationReason.ABANDONED.value,
+    ) -> ActionResult:
+        """Close an active match as a no-contest ABANDONED record."""
+        if state.is_complete:
+            raise MatchCompleteError("Match is already complete")
+        if not actor_id:
+            raise UnauthorizedActionError("Actor is required to abandon a match")
+        emitter = EventEmitter(state.last_event_seq)
+        final_state = self._abandon_no_contest(state, emitter, reason, actor_id)
+        return self._finish(final_state, emitter, "abandon_match", actor_id)
 
     def abandon_team(
         self,

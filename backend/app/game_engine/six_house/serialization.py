@@ -54,6 +54,8 @@ def state_to_dict(state: GameState) -> dict[str, Any]:
                         "display_name": p.display_name,
                         "team_id": p.team_id,
                         "seat": p.seat,
+                        "eliminated": p.eliminated,
+                        "elimination_reason": p.elimination_reason,
                     }
                     for p in team.players
                 ],
@@ -112,6 +114,8 @@ def state_from_dict(data: dict[str, Any]) -> GameState:
                 display_name=str(p.get("display_name", p["id"])),
                 team_id=str(p["team_id"]),
                 seat=int(p["seat"]),
+                eliminated=bool(p.get("eliminated", False)),
+                elimination_reason=p.get("elimination_reason"),
             )
             for p in t["players"]
         )

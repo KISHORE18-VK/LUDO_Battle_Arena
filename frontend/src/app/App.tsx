@@ -1,14 +1,14 @@
 /* Ludo Battle Arena application shell: home, offline pass-and-play and the
  * online arena (authentication, hub, lobby and realtime battle screen). */
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Starfield from "@/components/Starfield";
 import { HOUSE_CINEMATIC_IDENTITIES } from "@/animations/coins/cinematics/houseCinematicIdentity";
 import { CHARACTER_ROLES, CHARACTER_ROLE_LABELS } from "@/animations/coins/characterRegistry";
 import LocalGame from "@/features/game/LocalGame";
 import OnlineArea from "@/features/online/OnlineArea";
-import { clearSession, loadSession } from "@/features/online/session";
-import { authApi } from "@/services/api";
+import { clearSession, loadSession, subscribeSession } from "@/features/online/session";
+import { authApi, resolveMediaUrl } from "@/services/api";
 import type { HouseId, Session } from "@/types";
 
 type Screen = "home" | "local" | "online";
@@ -63,6 +63,15 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(() => (session ? "online" : "home"));
   // The house under the pointer or keyboard focus tints the space background.
   const [focusHouse, setFocusHouse] = useState<HouseId | null>(null);
+
+  // Silent token refresh (or refresh revocation) updates the in-memory session.
+  useEffect(
+    () =>
+      subscribeSession((next) => {
+        setSession(next);
+      }),
+    [],
+  );
 
   const handleLogout = async () => {
     const current = session;
@@ -130,7 +139,11 @@ export default function App() {
         {session && (
           <div className="user-chip" data-testid="user-chip">
             <span className="user-chip__avatar" aria-hidden="true">
-              {session.displayName.slice(0, 1).toUpperCase()}
+              {session.avatarUrl ? (
+                <img src={resolveMediaUrl(session.avatarUrl) ?? undefined} alt="" />
+              ) : (
+                session.displayName.slice(0, 1).toUpperCase()
+              )}
             </span>
             <span className="user-chip__name">{session.displayName}</span>
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => void handleLogout()}>

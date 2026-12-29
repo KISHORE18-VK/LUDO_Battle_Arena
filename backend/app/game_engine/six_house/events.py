@@ -22,10 +22,13 @@ class EventType:
     TURN_FORFEITED = "TurnForfeited"
     OPPORTUNITY_ENDED = "OpportunityEnded"
     PLAYER_SKIPPED = "PlayerSkipped"
+    PLAYER_ELIMINATED = "PlayerEliminated"
+    PLAYER_ABANDONED = "PlayerAbandoned"
     TEAM_ABANDONED = "TeamAbandoned"
     TEAM_COMPLETED = "TeamCompleted"
     TEAM_PLACED = "TeamPlaced"
     MATCH_FINISHED = "MatchFinished"
+    MATCH_ABANDONED = "MatchAbandoned"
 
 
 @dataclass(frozen=True)

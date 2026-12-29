@@ -125,6 +125,8 @@ def validate_state(state: GameState, board: BoardConfiguration = DEFAULT_BOARD) 
             if not player.id or player.id in seen_players:
                 _fail(f"duplicate or empty player id {player.id!r}")
             seen_players.add(player.id)
+        if team.is_eliminated and not team.abandoned:
+            _fail(f"team {team.id} with all players eliminated must be abandoned")
         if len(team.tokens) != board.tokens_per_team:
             _fail(f"team {team.id} must own exactly {board.tokens_per_team} tokens")
         for position, token in enumerate(team.tokens):
@@ -163,6 +165,19 @@ def validate_state(state: GameState, board: BoardConfiguration = DEFAULT_BOARD) 
         if record.progress_score < 0:
             _fail("placement progress_score must be non-negative")
 
+    if state.status == MatchStatus.ABANDONED:
+        if state.phase != TurnPhase.MATCH_COMPLETE:
+            _fail("abandoned match must be in MATCH_COMPLETE phase")
+        if state.termination_reason is None:
+            _fail("abandoned match must record a termination reason")
+        if state.placements:
+            _fail("abandoned no-contest match must not record placements")
+        if state.dice_value is not None:
+            _fail("abandoned match must not have a pending die")
+        if state.bonus_pending:
+            _fail("abandoned match must not have a pending bonus")
+        return
+
     if state.status == MatchStatus.COMPLETED:
         if state.phase != TurnPhase.MATCH_COMPLETE:
             _fail("completed match must be in MATCH_COMPLETE phase")
@@ -200,7 +215,9 @@ def validate_state(state: GameState, board: BoardConfiguration = DEFAULT_BOARD) 
 
     # Natural termination: at most one non-abandoned unplaced team may remain.
     playing_unplaced = [
-        t for t in state.teams if t.id not in placed_ids and not t.abandoned
+        t
+        for t in state.teams
+        if t.id not in placed_ids and not t.abandoned and bool(t.active_players)
     ]
     if len(playing_unplaced) < 2:
         _fail("in-progress match must have at least two non-abandoned unplaced teams")
@@ -217,11 +234,13 @@ def validate_state(state: GameState, board: BoardConfiguration = DEFAULT_BOARD) 
         _fail(f"current team {state.current_team_id!r} does not exist")
     if current_team.id in placed_ids or current_team.abandoned or current_team.is_completed:
         _fail("current team must be eligible to play")
-    expected_player = player_for_round(current_team, state.round_number).id
-    if state.current_player_id != expected_player:
+    expected_player = player_for_round(current_team, state.round_number)
+    if expected_player.eliminated:
+        _fail("round participant for the current team is eliminated")
+    if state.current_player_id != expected_player.id:
         _fail(
             f"current player {state.current_player_id!r} is not the round "
-            f"{state.round_number} participant {expected_player!r}"
+            f"{state.round_number} participant {expected_player.id!r}"
         )
 
     if state.phase == TurnPhase.AWAITING_ROLL:

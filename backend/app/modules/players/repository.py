@@ -175,6 +175,57 @@ class MongoDBPlayerRepository:
             {"$set": {"last_active_at": datetime.now(timezone.utc)}},
         )
 
+    async def list_leaderboard(self, limit: int = 50) -> list[dict]:
+        """Return public leaderboard rows derived from ranked stats.
+
+        Only players with at least one completed ranked match are included.
+        Projection omits credentials and email.
+        """
+        projection = {
+            "_id": 0,
+            "player_id": 1,
+            "username": 1,
+            "display_name": 1,
+            "avatar_url": 1,
+            "match_stats": 1,
+            "win_stats": 1,
+            "ranking": 1,
+        }
+        cursor = self._collection.find(
+            {"account_status": {"$ne": "deleted"}}, projection
+        )
+        rows: list[dict] = []
+        async for doc in cursor:
+            stats = doc.get("match_stats") or {}
+            games = int(stats.get("games_played", 0) or 0)
+            if games <= 0:
+                continue
+            wins = int(stats.get("wins", 0) or 0)
+            win_stats = doc.get("win_stats") or {}
+            rows.append(
+                {
+                    "player_id": doc.get("player_id"),
+                    "username": doc.get("username"),
+                    "display_name": doc.get("display_name"),
+                    "avatar_url": doc.get("avatar_url"),
+                    "games_played": games,
+                    "wins": wins,
+                    "losses": int(stats.get("losses", 0) or 0),
+                    "win_percentage": float(
+                        win_stats.get("win_percentage", (wins / games * 100.0) if games else 0.0)
+                    ),
+                }
+            )
+        rows.sort(
+            key=lambda r: (
+                -r["wins"],
+                -r["win_percentage"],
+                -r["games_played"],
+                r["username"] or "",
+            )
+        )
+        return rows[:limit]
+
     async def increment_match_stats(
         self, player_id: str, games_played: int = 0, wins: int = 0, losses: int = 0
     ) -> None:

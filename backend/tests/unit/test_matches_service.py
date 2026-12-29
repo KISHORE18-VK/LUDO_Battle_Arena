@@ -763,22 +763,39 @@ async def test_time_limit_termination_uses_application_clock():
     assert (await service.sweep())["time_limit_terminated"] == []
 
 
-async def test_unlimited_match_stays_active_after_120_minutes_and_reconnects(monkeypatch):
-    # Isolate the unlimited-time-limit rule from the 60 s turn decision timer.
+async def test_unlimited_match_respects_max_lifetime_and_activity_heartbeat(monkeypatch):
+    # Isolate the unlimited configured-time-limit rule from the 60 s turn
+    # decision timer. Phase 4 still enforces the 2 h maximum active lifetime
+    # and the 30 min no-progress watchdog, so reconnects refresh activity.
     monkeypatch.setattr(settings, "turn_timeout_seconds", 100_000)
     service, repo, clock_box = await make_started(dice=[6])
     match_id = (await service.list_matches("alice"))[0]["match_id"]
     assert (await repo.get_match(match_id))["config"]["time_limit_seconds"] == 0
 
-    await service.mark_offline(match_id, "bob", now=T0 + timedelta(minutes=119))
-    clock_box["now"] = T0 + timedelta(minutes=121)
+    async def heartbeat(at):
+        await service.mark_offline(match_id, "bob", now=at)
+        clock_box["now"] = at + timedelta(seconds=1)
+        await service.mark_online(match_id, "bob")
+        return at + timedelta(seconds=1)
+
+    await heartbeat(T0 + timedelta(minutes=50))
+    clock_box["now"] = T0 + timedelta(minutes=60)
     assert await service.sweep() == {"time_limit_terminated": [], "disconnect_skipped": []}
     assert (await repo.get_match(match_id))["status"] == "IN_PROGRESS"
 
-    await service.mark_online(match_id, "bob")
-    clock_box["now"] = T0 + timedelta(hours=3)
+    await heartbeat(T0 + timedelta(minutes=110))
+    clock_box["now"] = T0 + timedelta(minutes=119)
     assert await service.sweep() == {"time_limit_terminated": [], "disconnect_skipped": []}
     assert (await repo.get_match(match_id))["status"] == "IN_PROGRESS"
+
+    clock_box["now"] = T0 + timedelta(hours=2)
+    result = await service.sweep()
+    assert result["time_limit_terminated"] == [match_id]
+    doc = await repo.get_match(match_id)
+    assert doc["status"] == "COMPLETED"
+    state = state_from_dict(doc["state"])
+    assert state.termination_reason == "TIME_LIMIT"
+    assert [p.method.value for p in state.placements] == ["PROGRESS", "PROGRESS"]
 
 
 async def test_disconnect_window_auto_skip_and_reconnect_resets(monkeypatch):
@@ -788,9 +805,11 @@ async def test_disconnect_window_auto_skip_and_reconnect_resets(monkeypatch):
     service, repo, clock_box = await make_started(dice=[6, 2, 3, 4, 5, 1], time_limit_seconds=5400)
     match_id = (await service.list_matches("alice"))[0]["match_id"]
 
-    # Bob is offline but it is Alice's opportunity: no skip.
+    # Bob is offline but it is Alice's opportunity: no skip. Keep the sweep
+    # inside the 5 min offline-elimination window so this test isolates the
+    # 60 s reconnect-window semantics.
     await service.mark_offline(match_id, "bob", now=T0 + timedelta(seconds=1))
-    clock_box["now"] = T0 + timedelta(seconds=500)
+    clock_box["now"] = T0 + timedelta(seconds=50)
     assert (await service.sweep())["disconnect_skipped"] == []
     assert (await repo.get_match(match_id))["state"]["current_player_id"] == "alice"
 
@@ -825,6 +844,12 @@ async def test_disconnect_window_auto_skip_and_reconnect_resets(monkeypatch):
     assert skipped_events[0]["payload"]["reason"] == "DISCONNECT_TIMEOUT"
     assert events[-1]["type"] == "TurnStarted"
 
+    # Alice reconnects: presence cleared, later sweeps do not skip her. This
+    # also keeps the match from triggering the 2 min all-offline abandonment
+    # while Bob's 60 s reconnect window is being verified.
+    await service.mark_online(match_id, "alice")
+    assert "alice" not in (await repo.get_match(match_id))["offline_since"]
+
     # Bob's opportunity started at t+70; Bob has been offline since t+1.
     # Reference is max(t+1, t+70) = t+70, so his skip is due at t+130.
     clock_box["now"] = T0 + timedelta(seconds=129)
@@ -836,9 +861,6 @@ async def test_disconnect_window_auto_skip_and_reconnect_resets(monkeypatch):
     assert doc["state"]["current_player_id"] == "alice"
     assert doc["state"]["round_number"] == 2
 
-    # Alice reconnects: presence cleared, later sweeps do not skip her.
-    await service.mark_online(match_id, "alice")
-    assert "alice" not in (await repo.get_match(match_id))["offline_since"]
     clock_box["now"] = T0 + timedelta(seconds=400)
     assert (await service.sweep())["disconnect_skipped"] == []
     assert (await repo.get_match(match_id))["state"]["current_player_id"] == "alice"

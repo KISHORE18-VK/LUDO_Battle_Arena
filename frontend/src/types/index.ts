@@ -63,6 +63,9 @@ export interface TeamPlayer {
   display_name: string;
   team_id: string;
   seat: number;
+  /** Phase 4 per-player elimination/abandonment state (additive). */
+  eliminated?: boolean;
+  elimination_reason?: string | null;
 }
 
 export interface TeamView {
@@ -80,6 +83,9 @@ export interface TeamView {
   players: TeamPlayer[];
   seats?: SeatView[];
   tokens: TokenView[];
+  /** Phase 4 additive team activity metadata. */
+  active_players?: string[];
+  is_eliminated?: boolean;
 }
 
 export interface PlayerSeat {
@@ -140,7 +146,7 @@ export type TurnPhase =
 
 export interface PublicState {
   match_id: string;
-  status: "IN_PROGRESS" | "COMPLETED" | string;
+  status: "IN_PROGRESS" | "COMPLETED" | "ABANDONED" | string;
   phase: TurnPhase;
   version: number;
   last_event_seq: number;
@@ -167,6 +173,8 @@ export interface PublicState {
   turn_deadline_at: string | null;
   active_decision_id: string | null;
   decision_type: string | null;
+  /** Phase 4: eliminated/abandoned players remain as spectators. */
+  eliminated_player_ids?: string[];
 }
 
 export interface PresenceEntry {
@@ -175,7 +183,7 @@ export interface PresenceEntry {
   reconnect_deadline: string | null;
 }
 
-export type MatchStatus = "LOBBY" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+export type MatchStatus = "LOBBY" | "IN_PROGRESS" | "COMPLETED" | "ABANDONED" | "CANCELLED";
 export type CancellationReason = string | null;
 
 export interface MatchView {
@@ -183,6 +191,7 @@ export interface MatchView {
   name: string;
   mode: "private" | "public" | string;
   status: MatchStatus | string;
+  ranked?: boolean;
   invite_code: string | null;
   host_player_id: string | null;
   friendly_fire: boolean;
@@ -196,6 +205,7 @@ export interface MatchView {
     assignment_mode?: "MANUAL" | "RANDOM" | string;
     reconnect_window_seconds?: number;
     board_version?: string;
+    ranked?: boolean;
   };
   created_at: string | null;
   started_at: string | null;
@@ -213,6 +223,14 @@ export interface MatchView {
   legal_moves: LegalMove[];
   viewer_player_id: string;
   presence: Record<string, PresenceEntry>;
+  elimination_deadlines?: Record<string, string>;
+  eliminated_player_ids?: string[];
+  is_spectator?: boolean;
+  waiting_expires_at?: string | null;
+  max_match_end_at?: string | null;
+  no_progress_deadline_at?: string | null;
+  all_offline_abandon_at?: string | null;
+  stats_finalized_at?: string | null;
   opportunity_started_at: string | null;
   server_time: string;
   turn_timeout_seconds: number;
@@ -328,6 +346,7 @@ export interface TokenResponse {
   refresh_token: string;
   token_type: string;
   expires_in: number;
+  session_id?: string | null;
 }
 
 export interface PlayerProfile {
@@ -337,6 +356,22 @@ export interface PlayerProfile {
   email: string;
   avatar_url: string | null;
   account_status: string;
+  created_at?: string | null;
+  last_active_at?: string | null;
+  match_stats?: Record<string, unknown>;
+  win_stats?: Record<string, unknown>;
+  ranking?: number | null;
+}
+
+export interface SessionInfo {
+  session_id: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string;
+  revoked_at: string | null;
+  revoke_reason: string | null;
+  active: boolean;
+  current: boolean;
 }
 
 export interface Session {
@@ -345,6 +380,46 @@ export interface Session {
   playerId: string;
   username: string;
   displayName: string;
+  /** Optional cached profile avatar URL (additive; absent in legacy storage). */
+  avatarUrl?: string | null;
+}
+
+export interface PublicPlayerProfile {
+  player_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  account_status: string;
+  created_at?: string | null;
+  match_stats?: Record<string, unknown>;
+  win_stats?: Record<string, unknown>;
+  ranking?: number | null;
+}
+
+export interface PublicPlayerStats {
+  player_id: string;
+  match_stats: Record<string, unknown>;
+  win_stats: Record<string, unknown>;
+  ranking: number | null;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  player_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  games_played: number;
+  wins: number;
+  losses: number;
+  win_percentage: number;
+}
+
+export interface AvatarUploadResponse {
+  player_id: string;
+  avatar_url: string | null;
+  content_type?: string;
+  size?: number;
 }
 
 export interface TeamSpecInput {

@@ -1,6 +1,6 @@
 /* Online area controller: authentication gate and active match routing. */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MatchView, PlayerProfile, Session, TokenResponse } from "@/types";
 import AuthPanel from "./AuthPanel";
 import OnlineHub from "./OnlineHub";
@@ -24,7 +24,9 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   const [hubNotice, setHubNotice] = useState<string | null>(null);
-  const sessionToken = session?.token ?? null;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const sessionPlayerId = session?.playerId ?? null;
   const handleExpired = useCallback(() => {
     clearSession();
     onSessionChange(null);
@@ -36,11 +38,13 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
   }, []);
 
   useEffect(() => {
-    // Signing out or switching accounts always drops any open room.
+    // Signing out or switching accounts always drops any open room. Silent token
+    // rotation keeps the same player id, so it must not kick the player out.
     setActive(null);
     setRecoveryError(null);
     setHubNotice(null);
-    if (!session) {
+    const current = sessionRef.current;
+    if (!current) {
       setRecovering(false);
       return;
     }
@@ -52,14 +56,14 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
         let result;
         if (hint) {
           try {
-            result = await matchApi.recoverActive(session.token, hint);
+            result = await matchApi.recoverActive(current.token, hint);
           } catch (cause) {
             // A stale local hint must not prevent authenticated server discovery.
             if (!(cause instanceof ApiError) || ![403, 404].includes(cause.status)) throw cause;
             clearActiveMatchId();
           }
         }
-        result ??= await matchApi.recoverActive(session.token);
+        result ??= await matchApi.recoverActive(sessionRef.current?.token ?? current.token);
         if (cancelled) return;
         if (result.match) {
           saveActiveMatchId(result.match.match_id);
@@ -80,13 +84,29 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
     };
     void recover();
     return () => { cancelled = true; };
-  }, [session, sessionToken, recoveryAttempt, handleExpired]);
+  }, [sessionPlayerId, recoveryAttempt, handleExpired]);
 
   const handleAuthenticated = (tokens: TokenResponse, profile: PlayerProfile) => {
     const next = sessionFromAuth(tokens, profile);
+    if (profile.avatar_url) next.avatarUrl = profile.avatar_url;
     saveSession(next);
     onSessionChange(next);
   };
+
+  const handleProfileUpdated = useCallback(
+    (profile: PlayerProfile) => {
+      const current = sessionRef.current;
+      if (!current) return;
+      const next: Session = {
+        ...current,
+        displayName: profile.display_name?.trim() || profile.username,
+        avatarUrl: profile.avatar_url,
+      };
+      saveSession(next);
+      onSessionChange(next);
+    },
+    [onSessionChange],
+  );
 
   if (!session) {
     return <AuthPanel onAuthenticated={handleAuthenticated} />;
@@ -151,6 +171,7 @@ export default function OnlineArea({ session, onSessionChange }: OnlineAreaProps
       session={session}
       notice={hubNotice}
       onDismissNotice={() => setHubNotice(null)}
+      onProfileUpdated={handleProfileUpdated}
       onOpenMatch={(match) => {
         setHubNotice(null);
         saveActiveMatchId(match.match_id);

@@ -47,6 +47,7 @@ class TurnPhase(str, Enum):
 class MatchStatus(str, Enum):
     IN_PROGRESS = "IN_PROGRESS"
     COMPLETED = "COMPLETED"
+    ABANDONED = "ABANDONED"
 
 
 class TerminationReason(str, Enum):
@@ -54,6 +55,10 @@ class TerminationReason(str, Enum):
     TIME_LIMIT = "TIME_LIMIT"
     ADMIN = "ADMIN"
     NO_ACTIVE_TEAMS = "NO_ACTIVE_TEAMS"
+    ABANDONED = "ABANDONED"
+    ALL_OFFLINE = "ALL_OFFLINE"
+    NO_PROGRESS = "NO_PROGRESS"
+    WAITING_EXPIRED = "WAITING_EXPIRED"
 
 
 class BonusSource(str, Enum):
@@ -83,12 +88,18 @@ class PlacementMethod(str, Enum):
 
 @dataclass(frozen=True)
 class Player:
-    """A participant who controls their team's shared tokens on their turn."""
+    """A participant who controls their team's shared tokens on their turn.
+
+    Elimination/abandonment is tracked per player so a duo teammate keeps
+    playing when the other member is eliminated offline or abandons.
+    """
 
     id: str
     display_name: str
     team_id: str
     seat: int  # 0 = first participant of the team (round 1), 1 = second (round 2)
+    eliminated: bool = False
+    elimination_reason: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +134,14 @@ class Team:
     @property
     def is_completed(self) -> bool:
         return all(t.state == TokenState.FINISHED for t in self.tokens) and len(self.tokens) > 0
+
+    @property
+    def active_players(self) -> tuple[Player, ...]:
+        return tuple(p for p in self.players if not p.eliminated)
+
+    @property
+    def is_eliminated(self) -> bool:
+        return bool(self.players) and not self.active_players
 
     @property
     def house_id(self) -> str:
@@ -279,7 +298,17 @@ class GameState:
 
     @property
     def is_complete(self) -> bool:
-        return self.status == MatchStatus.COMPLETED
+        return self.status in (MatchStatus.COMPLETED, MatchStatus.ABANDONED)
+
+    @property
+    def is_abandoned(self) -> bool:
+        return self.status == MatchStatus.ABANDONED
+
+    @property
+    def eliminated_player_ids(self) -> tuple[str, ...]:
+        return tuple(
+            p.id for team in self.teams for p in team.players if p.eliminated
+        )
 
     def with_teams(self, teams: list[Team] | tuple[Team, ...]) -> "GameState":
         return replace(self, teams=tuple(teams))
@@ -328,7 +357,14 @@ def team_to_dict(team: Team, board: BoardConfiguration = DEFAULT_BOARD) -> dict:
         "finished_count": team.finished_count,
         "progress_score": team_progress_score(team, board),
         "players": [
-            {"id": p.id, "display_name": p.display_name, "team_id": p.team_id, "seat": p.seat}
+            {
+                "id": p.id,
+                "display_name": p.display_name,
+                "team_id": p.team_id,
+                "seat": p.seat,
+                "eliminated": p.eliminated,
+                "elimination_reason": p.elimination_reason,
+            }
             for p in team.players
         ],
         "tokens": [
@@ -371,6 +407,7 @@ def state_to_public_dict(state: GameState, board: BoardConfiguration = DEFAULT_B
         "placements": [p.to_dict() for p in state.placements],
         "termination_reason": state.termination_reason,
         "termination_actor": state.termination_actor,
+        "eliminated_player_ids": list(state.eliminated_player_ids),
         "teams": [team_to_dict(team, board) for team in state.teams],
         "active_house_indices": list(state.active_house_indices),
         "team_order": list(state.team_order),

@@ -143,6 +143,7 @@ export default function GameScreen({
   const state = match.state as PublicState | null;
   const inProgress = state?.status === "IN_PROGRESS";
   const completed = state?.status === "COMPLETED" || match.status === "COMPLETED";
+  const abandoned = state?.status === "ABANDONED" || match.status === "ABANDONED";
   const now = useServerNow(match.server_time, inProgress === true);
 
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
@@ -264,6 +265,17 @@ export default function GameScreen({
     localHouseIndex: localMode ? localHouseIndex : null,
   });
   const rotationDegrees = orientation.rotationDegrees;
+  const viewerTeam = teams.find((team) => teamHasPlayer(team, viewerPlayerId)) ?? null;
+  const eliminatedIds = state.eliminated_player_ids ?? match.eliminated_player_ids ?? [];
+  const viewerEliminated =
+    !localMode &&
+    viewerPlayerId !== null &&
+    (Boolean(match.is_spectator) ||
+      eliminatedIds.includes(viewerPlayerId) ||
+      Boolean(viewerTeam?.players.some((player) => player.id === viewerPlayerId && player.eliminated)) ||
+      Boolean(viewerTeam?.is_eliminated));
+  // Eliminated players stay connected as spectators and cannot act.
+  const effectiveCanAct = canAct && !viewerEliminated && !abandoned;
   const currentTeam = teams.find((team) => team.id === state.current_team_id) ?? null;
   const currentPlayer =
     match.players.find((player) => player.player_id === state.current_player_id) ??
@@ -274,7 +286,7 @@ export default function GameScreen({
     currentTeam?.players.find((player) => player.id === state.current_player_id)?.display_name ??
     "—";
   const myTurn =
-    canAct &&
+    effectiveCanAct &&
     inProgress &&
     state.current_player_id !== null &&
     state.current_player_id === viewerPlayerId;
@@ -313,6 +325,17 @@ export default function GameScreen({
   const elapsedPct =
     timeLimit > 0 ? Math.min(100, Math.max(0, (elapsedSeconds / timeLimit) * 100)) : 0;
 
+  const maxEndMs = match.max_match_end_at ? Date.parse(match.max_match_end_at) : NaN;
+  const maxEndSecondsLeft = Number.isFinite(maxEndMs)
+    ? Math.max(0, Math.ceil((maxEndMs - now) / 1000))
+    : null;
+  const noProgressMs = match.no_progress_deadline_at
+    ? Date.parse(match.no_progress_deadline_at)
+    : NaN;
+  const noProgressSecondsLeft = Number.isFinite(noProgressMs)
+    ? Math.max(0, Math.ceil((noProgressMs - now) / 1000))
+    : null;
+
   const offlinePlayers = Object.entries(match.presence ?? {})
     .filter(([playerId, entry]) => !entry.online && playerId !== viewerPlayerId)
     .map(([playerId, entry]) => {
@@ -321,10 +344,16 @@ export default function GameScreen({
       const secondsLeft = Number.isFinite(deadlineMs)
         ? Math.max(0, Math.ceil((deadlineMs - now) / 1000))
         : null;
+      const eliminationDeadline = match.elimination_deadlines?.[playerId];
+      const eliminationMs = eliminationDeadline ? Date.parse(eliminationDeadline) : NaN;
+      const eliminationSecondsLeft = Number.isFinite(eliminationMs)
+        ? Math.max(0, Math.ceil((eliminationMs - now) / 1000))
+        : null;
       return {
         playerId,
         name: player?.display_name ?? playerId,
         secondsLeft,
+        eliminationSecondsLeft,
         deadline: entry.reconnect_deadline,
       };
     });
@@ -332,10 +361,15 @@ export default function GameScreen({
   const standings = liveStandings({ teams, state });
   const placements: PlacementRecord[] = [...state.placements].sort((a, b) => a.place - b.place);
   const winner = placements[0];
-  const viewerTeam = teams.find((team) => teamHasPlayer(team, viewerPlayerId)) ?? null;
   const isHost = !localMode && match.host_player_id !== null && match.host_player_id === viewerPlayerId;
   const canAbandon =
-    inProgress && !localMode && Boolean(onAbandon) && viewerTeam !== null && !viewerTeam.completed && !viewerTeam.abandoned;
+    inProgress &&
+    !localMode &&
+    Boolean(onAbandon) &&
+    viewerTeam !== null &&
+    !viewerTeam.completed &&
+    !viewerTeam.abandoned &&
+    !viewerEliminated;
   const canTerminate = inProgress && Boolean(onTerminate) && isHost;
 
   const handleTokenClick = (teamId: string, tokenIndex: number) => {
@@ -400,6 +434,16 @@ export default function GameScreen({
                 <span style={{ width: `${elapsedPct}%` }} />
               </div>
             )}
+            {inProgress && maxEndSecondsLeft !== null && (
+              <span className="match-clock__limit" data-testid="max-lifetime-countdown">
+                Match ends in {formatSeconds(maxEndSecondsLeft * 1000)}
+              </span>
+            )}
+            {inProgress && noProgressSecondsLeft !== null && noProgressSecondsLeft <= 120 && (
+              <span className="match-clock__limit" data-testid="no-progress-countdown">
+                No-progress end in {formatSeconds(noProgressSecondsLeft * 1000)}
+              </span>
+            )}
           </div>
         </div>
       </header>
@@ -419,6 +463,15 @@ export default function GameScreen({
         </div>
       )}
 
+      {viewerEliminated && inProgress && (
+        <div className="banner banner--warning" role="status" data-testid="spectator-banner">
+          <span>
+            You were eliminated and are now spectating. The battle continues with the remaining
+            players.
+          </span>
+        </div>
+      )}
+
       {offlinePlayers.length > 0 && inProgress && (
         <div className="banner banner--danger" role="alert" data-testid="offline-banner">
           {offlinePlayers.map((entry) => (
@@ -427,7 +480,13 @@ export default function GameScreen({
               {entry.secondsLeft !== null
                 ? ` — auto-skip in ${formatSeconds(entry.secondsLeft * 1000)}`
                 : ""}
-              .
+              .{" "}
+              {entry.eliminationSecondsLeft !== null && (
+                <em>
+                  Elimination in {formatSeconds(entry.eliminationSecondsLeft * 1000)} unless they
+                  return.
+                </em>
+              )}
             </span>
           ))}
         </div>
@@ -518,6 +577,24 @@ export default function GameScreen({
         </section>
 
         <aside className="game-sidebar" aria-label="Battle controls">
+          {abandoned && (
+            <section className="panel result-card result-card--abandoned" data-testid="abandoned-card" aria-label="Battle abandoned">
+              <p className="eyebrow">Battle abandoned</p>
+              <h3 className="result-card__winner">No contest — no winner</h3>
+              <p className="muted small">
+                {reasonLabel(state.termination_reason ?? match.termination_reason ?? "ABANDONED")}
+              </p>
+              <p className="muted small">
+                This battle ended without a winner or placements. No ranked stats were recorded.
+              </p>
+              <div className="button-row">
+                <button type="button" className="btn btn--ghost" onClick={onLeave}>
+                  {leaveLabel}
+                </button>
+              </div>
+            </section>
+          )}
+
           {completed && winner && (
             <section className="panel result-card" data-testid="result-card" aria-label="Final standings">
               <p className="eyebrow">Battle complete</p>
@@ -685,10 +762,12 @@ export default function GameScreen({
                 )}
 
                 {!localMode && !myTurn && (
-                  <p className="muted small waiting-hint">
-                    {state.current_player_id === viewerPlayerId
-                      ? "Please wait…"
-                      : `Waiting for ${currentPlayerName} (${currentTeam.name}) to act.`}
+                  <p className="muted small waiting-hint" data-testid="turn-waiting-hint">
+                    {viewerEliminated
+                      ? "You are eliminated — spectating the battle."
+                      : state.current_player_id === viewerPlayerId
+                        ? "Please wait…"
+                        : `Waiting for ${currentPlayerName} (${currentTeam.name}) to act.`}
                   </p>
                 )}
               </>
@@ -697,6 +776,11 @@ export default function GameScreen({
             {completed && (
               <p className="muted small">
                 The arena is sealed. Start a new battle or return to the hub.
+              </p>
+            )}
+            {abandoned && (
+              <p className="muted small">
+                This battle ended without a contest. Return to the hub to start another.
               </p>
             )}
 
@@ -713,10 +797,11 @@ export default function GameScreen({
                 const isOffline = team.players.some(
                   (player) => match.presence?.[player.id]?.online === false,
                 );
+                const teamEliminated = Boolean(team.is_eliminated) || team.abandoned;
                 return (
                   <li
                     key={team.id}
-                    className={`standing ${isTurnTeam ? "standing--active" : ""} ${team.abandoned ? "standing--abandoned" : ""}`}
+                    className={`standing ${isTurnTeam ? "standing--active" : ""} ${teamEliminated ? "standing--abandoned" : ""}`}
                     data-testid="standing-row"
                     data-team-id={team.id}
                   >
@@ -728,9 +813,27 @@ export default function GameScreen({
                         {placed && <span className="badge">#{placed.place}</span>}
                         {team.completed && <span className="badge badge--gold">home</span>}
                         {team.abandoned && <span className="badge badge--danger">abandoned</span>}
+                        {!team.abandoned && team.is_eliminated && inProgress && (
+                          <span className="badge badge--danger">eliminated</span>
+                        )}
                       </strong>
                       <small>
-                        {team.players.map((player) => player.display_name).join(" · ") || "No players"}
+                        {team.players.length === 0
+                          ? "No players"
+                          : team.players.some((player) => player.eliminated)
+                            ? team.players.map((player, index) => (
+                                <span
+                                  key={player.id}
+                                  className={
+                                    player.eliminated ? "standing__player--eliminated" : undefined
+                                  }
+                                >
+                                  {index > 0 ? " · " : ""}
+                                  {player.display_name}
+                                  {player.eliminated ? " (out)" : ""}
+                                </span>
+                              ))
+                            : team.players.map((player) => player.display_name).join(" · ")}
                         {isOffline && <span className="offline-dot"> · offline</span>}
                       </small>
                     </div>

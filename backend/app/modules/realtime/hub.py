@@ -15,6 +15,7 @@ Design notes
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -22,6 +23,8 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 from fastapi import WebSocket
+
+from app.core.config import settings
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, avoids import cycles
     from app.modules.matches.service import MatchService
@@ -83,6 +86,8 @@ class RealtimeHub:
         self._service: Optional["MatchService"] = None
         self._connections: dict[str, set[Connection]] = defaultdict(set)
         self._player_connections: dict[tuple[str, str], set[Connection]] = defaultdict(set)
+        self._seen_versions: dict[str, tuple[Any, Any, Any]] = {}
+        self._poll_task: Optional[asyncio.Task[None]] = None
 
     # ------------------------------------------------------------------
     # service binding
@@ -94,6 +99,7 @@ class RealtimeHub:
         if self._service is not None:
             self._service.remove_listener(self.on_match_updated)
         self._service = service
+        self._seen_versions.clear()
         service.add_listener(self.on_match_updated)
 
     @property
@@ -108,6 +114,11 @@ class RealtimeHub:
         self._connections[conn.match_id].add(conn)
         bucket = self._player_connections[(conn.match_id, conn.player_id)]
         bucket.add(conn)
+        if self._service is not None and self._poll_task is None:
+            try:
+                self._poll_task = asyncio.create_task(self._poll_updates())
+            except RuntimeError:
+                self._poll_task = None
         return len(bucket) == 1
 
     def unregister(self, conn: Connection) -> tuple[bool, bool]:
@@ -157,10 +168,82 @@ class RealtimeHub:
         return len(conns)
 
     async def close_all(self, code: int = 1001) -> int:
+        task = self._poll_task
+        self._poll_task = None
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
         total = 0
         for match_id in list(self._connections.keys()):
             total += await self.close_match(match_id, code=code)
         return total
+
+    @staticmethod
+    def _version_key(doc: dict[str, Any]) -> tuple[Any, ...]:
+        # Presence leases bump ``revision`` only; they must not trigger a full
+        # cross-process state_sync (presence has its own lightweight fan-out).
+        return (
+            doc.get("status"),
+            doc.get("state_version"),
+            doc.get("last_event_seq"),
+            doc.get("termination_reason"),
+            doc.get("cancelled_at"),
+            doc.get("stats_finalized_at"),
+        )
+
+    async def _poll_updates(self) -> None:  # pragma: no cover - background loop
+        """Detect committed updates from other processes by polling Mongo state."""
+        try:
+            while self._connections:
+                await asyncio.sleep(max(0.05, float(settings.realtime_poll_interval_seconds)))
+                service = self._service
+                if service is None:
+                    break
+                for match_id in list(self._connections.keys()):
+                    if match_id not in self._connections:
+                        continue
+                    try:
+                        doc = await service.repo.get_match(match_id)
+                    except Exception:  # noqa: BLE001
+                        continue
+                    if doc is None:
+                        continue
+                    key = self._version_key(doc)
+                    seen = self._seen_versions.get(match_id)
+                    if seen is None:
+                        self._seen_versions[match_id] = key
+                        continue
+                    if key == seen:
+                        continue
+                    self._seen_versions[match_id] = key
+                    events: list[dict[str, Any]] = []
+                    try:
+                        stored = await service.repo.get_events(
+                            match_id, since_seq=int(seen[2] or 0)
+                        )
+                        events = [
+                            {
+                                "seq": int(event["seq"]),
+                                "type": event["type"],
+                                "payload": event.get("payload", {}),
+                                "state_version": int(event.get("state_version", 0)),
+                                "created_at": (
+                                    event["created_at"].isoformat()
+                                    if hasattr(event.get("created_at"), "isoformat")
+                                    else event.get("created_at")
+                                ),
+                            }
+                            for event in stored
+                        ]
+                    except Exception:  # noqa: BLE001
+                        events = []
+                    try:
+                        await self.on_match_updated(match_id, doc, events, "remote_update")
+                    except Exception:  # noqa: BLE001
+                        logger.exception("Remote update fan-out failed for %s", match_id)
+        finally:
+            self._poll_task = None
 
     # ------------------------------------------------------------------
     # fan-out helpers
@@ -186,6 +269,7 @@ class RealtimeHub:
     ) -> None:
         """MatchService listener: push per-viewer authoritative state to sockets."""
         service = self._service
+        self._seen_versions[match_id] = self._version_key(doc)
         conns = self.connections_for(match_id)
         if service is None or not conns:
             return

@@ -9,12 +9,17 @@ gameplay state. Error bodies shaped as ``{"detail": {"code", "message",
 import type {
   ActionResponse,
   ApiErrorPayload,
+  AvatarUploadResponse,
   CreateMatchInput,
   InvitePreview,
+  LeaderboardEntry,
   MatchView,
   MoveRoute,
   PlayerProfile,
+  PublicPlayerProfile,
+  PublicPlayerStats,
   QueueStatus,
+  SessionInfo,
   TokenResponse,
 } from "@/types";
 
@@ -22,6 +27,13 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ?? ""
 ).replace(/\/+$/, "");
 export const API_PREFIX = "/api/v1";
+
+/** Resolve server-relative media URLs (e.g. avatar paths) against the API base. */
+export function resolveMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  return `${API_BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -43,6 +55,87 @@ interface RequestOptions {
   method?: HttpMethod;
   body?: unknown;
   token?: string;
+  /** Internal: skip a second automatic refresh attempt. */
+  skipRefresh?: boolean;
+}
+
+/* -------------------- session refresh coordination -------------------- */
+
+export interface SessionRefreshHooks {
+  /** Current persisted access token, if any. */
+  currentAccessToken: () => string | null;
+  /** Refresh token matching the failed access token, if still current. */
+  getRefreshToken: (failedAccessToken: string) => string | null;
+  /** Persist rotated tokens after a successful refresh. */
+  applyTokens: (tokens: TokenResponse, failedAccessToken: string) => void;
+  /** Called once when refresh fails or is revoked. */
+  onRefreshFailed: (failedAccessToken: string) => void;
+}
+
+let sessionRefreshHooks: SessionRefreshHooks | null = null;
+let refreshInFlight: Promise<string | null> | null = null;
+
+export function configureSessionRefresh(hooks: SessionRefreshHooks | null): void {
+  sessionRefreshHooks = hooks;
+  refreshInFlight = null;
+}
+
+/** Endpoints that establish/end credentials must never trigger a refresh loop. */
+function refreshAllowedForPath(path: string): boolean {
+  const bare = path.split("?")[0];
+  return !(
+    bare === `${API_PREFIX}/auth/register` ||
+    bare === `${API_PREFIX}/auth/login` ||
+    bare === `${API_PREFIX}/auth/refresh` ||
+    bare === `${API_PREFIX}/auth/logout` ||
+    bare === `${API_PREFIX}/auth/logout-all`
+  );
+}
+
+/** True when a refresh token is available for the failed access token. */
+export function canRefreshAccessToken(failedToken: string): boolean {
+  const hooks = sessionRefreshHooks;
+  if (!hooks || !failedToken) return false;
+  const current = hooks.currentAccessToken();
+  if (current && current !== failedToken) return true;
+  return Boolean(hooks.getRefreshToken(failedToken));
+}
+
+/**
+ * Single-flight refresh: concurrent callers share one refresh request, and
+ * callers whose old token was already rotated retry with the current token.
+ */
+export function refreshAccessToken(failedToken: string): Promise<string | null> {
+  const hooks = sessionRefreshHooks;
+  if (!hooks) return Promise.resolve(null);
+  if (refreshInFlight) return refreshInFlight;
+  const current = hooks.currentAccessToken();
+  if (current && current !== failedToken) return Promise.resolve(current);
+  const refreshToken = hooks.getRefreshToken(failedToken);
+  if (!refreshToken) return Promise.resolve(null);
+
+  const run = (async () => {
+    try {
+      const tokens = await request<TokenResponse>(`${API_PREFIX}/auth/refresh`, {
+        method: "POST",
+        body: { refresh_token: refreshToken },
+        skipRefresh: true,
+      });
+      if (!tokens || typeof tokens.access_token !== "string") {
+        throw new ApiError("Invalid refresh response", 502, "BAD_RESPONSE");
+      }
+      // Only apply if the session has not changed to another account meanwhile.
+      hooks.applyTokens(tokens, failedToken);
+      return tokens.access_token;
+    } catch {
+      hooks.onRefreshFailed(failedToken);
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  refreshInFlight = run;
+  return run;
 }
 
 function parseErrorBody(raw: string, status: number): ApiError {
@@ -84,14 +177,17 @@ function parseErrorBody(raw: string, status: number): ApiError {
   return new ApiError(raw || `Request failed (${status})`, status, "REQUEST_FAILED");
 }
 
-async function request<T>(path: string, { method = "GET", body, token }: RequestOptions = {}): Promise<T> {
+async function sendRequest(
+  path: string,
+  method: HttpMethod,
+  body: unknown,
+  token: string | undefined,
+): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
-
-  let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    return await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -99,6 +195,34 @@ async function request<T>(path: string, { method = "GET", body, token }: Request
   } catch (error) {
     const message = error instanceof Error ? error.message : "Network request failed";
     throw new ApiError(`Unable to reach the arena server: ${message}`, 0, "NETWORK_ERROR");
+  }
+}
+
+async function request<T>(
+  path: string,
+  { method = "GET", body, token, skipRefresh = false }: RequestOptions = {},
+): Promise<T> {
+  let activeToken = token;
+  let response = await sendRequest(path, method, body, activeToken);
+
+  if (
+    response.status === 401 &&
+    activeToken &&
+    !skipRefresh &&
+    refreshAllowedForPath(path) &&
+    canRefreshAccessToken(activeToken)
+  ) {
+    // Drain the failed response body before retrying so connections are reused.
+    try {
+      await response.text();
+    } catch {
+      // ignore body read failures on the discarded 401 response
+    }
+    const refreshed = await refreshAccessToken(activeToken);
+    if (refreshed) {
+      activeToken = refreshed;
+      response = await sendRequest(path, method, body, activeToken);
+    }
   }
 
   const raw = await response.text();
@@ -153,6 +277,62 @@ export const authApi = {
   },
   logout(refreshToken: string): Promise<{ message: string }> {
     return api.post<{ message: string }>(`${API_PREFIX}/auth/logout`, { refresh_token: refreshToken });
+  },
+  logoutAll(token: string): Promise<{ message: string }> {
+    return api.post<{ message: string }>(`${API_PREFIX}/auth/logout-all`, undefined, token);
+  },
+  sessions(token: string): Promise<SessionInfo[]> {
+    return api.get<SessionInfo[]>(`${API_PREFIX}/auth/sessions`, token);
+  },
+  revokeSession(sessionId: string, token: string): Promise<{ message: string }> {
+    return api.delete<{ message: string }>(
+      `${API_PREFIX}/auth/sessions/${encodeURIComponent(sessionId)}`,
+      token,
+    );
+  },
+  updateProfile(
+    token: string,
+    input: { displayName?: string | null; avatarUrl?: string | null },
+  ): Promise<PlayerProfile> {
+    return api.put<PlayerProfile>(
+      `${API_PREFIX}/auth/me`,
+      {
+        ...(input.displayName !== undefined ? { display_name: input.displayName } : {}),
+        ...(input.avatarUrl !== undefined ? { avatar_url: input.avatarUrl } : {}),
+      },
+      token,
+    );
+  },
+};
+
+/* ------------------------------- players ------------------------------- */
+
+export const playerApi = {
+  get(playerId: string): Promise<PublicPlayerProfile> {
+    return api.get<PublicPlayerProfile>(`${API_PREFIX}/players/${encodeURIComponent(playerId)}`);
+  },
+  stats(playerId: string): Promise<PublicPlayerStats> {
+    return api.get<PublicPlayerStats>(
+      `${API_PREFIX}/players/${encodeURIComponent(playerId)}/stats`,
+    );
+  },
+  leaderboard(limit = 50): Promise<{ entries: LeaderboardEntry[]; limit: number }> {
+    return api.get<{ entries: LeaderboardEntry[]; limit: number }>(
+      `${API_PREFIX}/leaderboard?limit=${Math.max(1, Math.min(100, Math.floor(limit)))}`,
+    );
+  },
+  uploadAvatar(dataUrlOrBase64: string, token: string): Promise<AvatarUploadResponse> {
+    return api.post<AvatarUploadResponse>(
+      `${API_PREFIX}/players/me/avatar`,
+      { data_base64: dataUrlOrBase64 },
+      token,
+    );
+  },
+  deleteAvatar(token: string): Promise<AvatarUploadResponse> {
+    return api.delete<AvatarUploadResponse>(`${API_PREFIX}/players/me/avatar`, token);
+  },
+  avatarUrl(playerId: string): string {
+    return `${API_BASE_URL}${API_PREFIX}/players/${encodeURIComponent(playerId)}/avatar`;
   },
 };
 

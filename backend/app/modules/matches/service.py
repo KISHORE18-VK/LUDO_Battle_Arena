@@ -51,6 +51,7 @@ from .errors import (
 )
 from .repository import MatchRepository
 from .schemas import CreateMatchRequest, EnqueueRequest
+from .stats import InMemoryStatsRepository, MongoStatsRepository
 
 logger = logging.getLogger(__name__)
 
@@ -94,8 +95,10 @@ class MatchService:
         engine: Optional[ArenaEngine] = None,
         clock: Optional[Callable[[], datetime]] = None,
         seed_factory: Optional[Callable[[], int]] = None,
+        stats_repository: Any = None,
     ) -> None:
         self.repo = repository
+        self.stats = stats_repository or InMemoryStatsRepository()
         self.board = board
         # This explicit default is the production path. Tests and simulations
         # may inject deterministic sources through an ArenaEngine instance.
@@ -117,6 +120,138 @@ class MatchService:
     # ------------------------------------------------------------------
     def now(self) -> datetime:
         return _as_utc(self._clock())
+
+    # ------------------------------------------------------------------
+    # durable lifecycle jobs (best-effort enqueue; sweep is reconciliation)
+    # ------------------------------------------------------------------
+    async def _enqueue_job(
+        self,
+        job_type: str,
+        match_id: str,
+        due_at: datetime,
+        *,
+        idempotency_key: Optional[str] = None,
+        payload: Optional[dict[str, Any]] = None,
+    ) -> None:
+        enqueue = getattr(self.repo, "enqueue_job", None)
+        if enqueue is None:
+            return
+        now = self.now()
+        job_id = "j_" + uuid.uuid4().hex[:20]
+        try:
+            await enqueue(
+                {
+                    "job_id": job_id,
+                    "type": job_type,
+                    "match_id": match_id,
+                    "payload": payload or {},
+                    "status": "pending",
+                    "attempts": 0,
+                    "lease_owner": None,
+                    "lease_until": None,
+                    "due_at": _as_utc(due_at),
+                    "idempotency_key": idempotency_key
+                    or f"{job_type}:{match_id}:{_as_utc(due_at).isoformat()}",
+                    "created_at": now,
+                    "updated_at": now,
+                    "completed_at": None,
+                    "last_error": None,
+                }
+            )
+        except Exception:  # noqa: BLE001 - reconciliation sweep remains authoritative
+            logger.debug("Unable to enqueue lifecycle job %s for %s", job_type, match_id)
+
+    async def _schedule_waiting_job(self, match_id: str, created_at: datetime) -> None:
+        due = _as_utc(created_at) + timedelta(
+            seconds=int(settings.waiting_room_expiry_seconds)
+        )
+        await self._enqueue_job(
+            "waiting_expiry",
+            match_id,
+            due,
+            idempotency_key=f"waiting_expiry:{match_id}",
+        )
+
+    async def _schedule_active_jobs(
+        self,
+        match_id: str,
+        started_at: datetime,
+        last_activity_at: datetime,
+        turn_deadline_at: Optional[datetime] = None,
+        *,
+        version: int = 0,
+    ) -> None:
+        started = _as_utc(started_at)
+        if int(settings.max_match_duration_seconds) > 0:
+            await self._enqueue_job(
+                "max_lifetime",
+                match_id,
+                started + timedelta(seconds=int(settings.max_match_duration_seconds)),
+                idempotency_key=f"max_lifetime:{match_id}",
+            )
+        if int(settings.no_progress_timeout_seconds) > 0:
+            await self._enqueue_job(
+                "no_progress",
+                match_id,
+                _as_utc(last_activity_at)
+                + timedelta(seconds=int(settings.no_progress_timeout_seconds)),
+                idempotency_key=f"no_progress:{match_id}:{_as_utc(last_activity_at).isoformat()}",
+            )
+        if turn_deadline_at is not None:
+            await self._enqueue_job(
+                "turn_deadline",
+                match_id,
+                turn_deadline_at,
+                idempotency_key=f"turn_deadline:{match_id}:{version}",
+            )
+
+    async def _schedule_offline_jobs(
+        self, match_id: str, offline_since: dict[str, Any]
+    ) -> None:
+        for player_id, raw in offline_since.items():
+            since = _as_utc(raw)
+            await self._enqueue_job(
+                "offline_elimination",
+                match_id,
+                since + timedelta(seconds=int(settings.offline_elimination_seconds)),
+                idempotency_key=f"offline_elim:{match_id}:{player_id}:{since.isoformat()}",
+                payload={"player_id": player_id},
+            )
+        if offline_since:
+            latest = max(_as_utc(value) for value in offline_since.values())
+            await self._enqueue_job(
+                "all_offline",
+                match_id,
+                latest + timedelta(seconds=int(settings.all_offline_abandon_seconds)),
+                idempotency_key=f"all_offline:{match_id}:{latest.isoformat()}",
+            )
+
+    async def process_job(self, job: dict[str, Any], now: Optional[datetime] = None) -> None:
+        """Execute one claimed lifecycle job; handlers are idempotent."""
+        current = _as_utc(now or self.now())
+        match_id = job.get("match_id")
+        if not match_id:
+            return
+        job_type = job.get("type")
+        if job_type == "waiting_expiry":
+            await self._expire_waiting_room(match_id, current)
+        elif job_type == "max_lifetime":
+            await self._terminate_for_time_limit(match_id, current)
+        elif job_type == "no_progress":
+            await self._abandon_for_no_progress(match_id, current)
+        elif job_type == "turn_deadline":
+            await self._expire_decision_for_match(match_id, current)
+        elif job_type == "offline_elimination":
+            payload = job.get("payload") or {}
+            player_id = payload.get("player_id")
+            if player_id:
+                await self._eliminate_offline_player(match_id, player_id, current)
+        elif job_type == "all_offline":
+            await self._abandon_if_all_offline(match_id, current)
+        elif job_type == "finalize_stats":
+            doc = await self.repo.get_match(match_id)
+            if doc is not None:
+                await self._finalize_stats(doc, current)
 
     # ------------------------------------------------------------------
     # update listeners (realtime push; observational only)
@@ -310,6 +445,8 @@ class MatchService:
                     "display_name": p["display_name"],
                     "team_id": p["team_id"],
                     "seat": p["seat"],
+                    "eliminated": bool(p.get("eliminated", False)),
+                    "elimination_reason": p.get("elimination_reason"),
                 }
                 for team in teams
                 for p in team["players"]
@@ -329,12 +466,15 @@ class MatchService:
             ]
 
         config = doc.get("config", {})
+        eliminated_ids = set(public_state.get("eliminated_player_ids", [])) if public_state else set()
         presence: dict[str, dict[str, Any]] = {}
+        elimination_deadlines: dict[str, str] = {}
         if doc.get("status") == "IN_PROGRESS":
             window = int(config.get("reconnect_window_seconds", 60))
             opp_raw = doc.get("opportunity_started_at")
             opp_started = _as_utc(opp_raw) if opp_raw is not None else None
             offline_map = doc.get("offline_since") or {}
+            offline_remove = int(settings.offline_elimination_seconds)
             for pid in doc.get("player_ids", []):
                 if pid in offline_map:
                     since = _as_utc(offline_map[pid])
@@ -344,17 +484,61 @@ class MatchService:
                         "offline_since": since.isoformat(),
                         "reconnect_deadline": (reference + timedelta(seconds=window)).isoformat(),
                     }
+                    if offline_remove > 0:
+                        elimination_deadlines[pid] = (
+                            since + timedelta(seconds=offline_remove)
+                        ).isoformat()
                 else:
                     presence[pid] = {
                         "online": True,
                         "offline_since": None,
                         "reconnect_deadline": None,
                     }
+        created_at = doc.get("created_at")
+        started_at = doc.get("started_at")
+        last_activity_at = doc.get("last_activity_at") or started_at or created_at
+        waiting_expires_at = None
+        if doc.get("status") == "LOBBY" and created_at is not None:
+            waiting_expires_at = _iso(
+                _as_utc(created_at)
+                + timedelta(seconds=int(settings.waiting_room_expiry_seconds))
+            )
+        max_match_end_at = None
+        if started_at is not None and int(settings.max_match_duration_seconds) > 0:
+            max_match_end_at = _iso(
+                _as_utc(started_at)
+                + timedelta(seconds=int(settings.max_match_duration_seconds))
+            )
+        no_progress_deadline_at = None
+        if (
+            doc.get("status") == "IN_PROGRESS"
+            and last_activity_at is not None
+            and int(settings.no_progress_timeout_seconds) > 0
+        ):
+            no_progress_deadline_at = _iso(
+                _as_utc(last_activity_at)
+                + timedelta(seconds=int(settings.no_progress_timeout_seconds))
+            )
+        all_offline_abandon_at = None
+        if doc.get("status") == "IN_PROGRESS":
+            active_pids = [
+                p.get("player_id")
+                for p in players
+                if not p.get("eliminated") and p.get("player_id")
+            ]
+            offline_map = doc.get("offline_since") or {}
+            if active_pids and all(pid in offline_map for pid in active_pids):
+                latest = max(_as_utc(offline_map[pid]) for pid in active_pids)
+                all_offline_abandon_at = _iso(
+                    latest
+                    + timedelta(seconds=int(settings.all_offline_abandon_seconds))
+                )
         return {
             "match_id": doc["match_id"],
             "name": doc.get("name") or "Ludo Battle Arena",
             "mode": doc.get("mode", "private"),
             "status": doc.get("status"),
+            "ranked": bool(config.get("ranked", False)),
             "invite_code": doc.get("invite_code"),
             "host_player_id": doc.get("host_player_id"),
             "friendly_fire": bool(config.get("friendly_fire", False)),
@@ -368,6 +552,7 @@ class MatchService:
                 "assignment_mode": config.get("assignment_mode", "MANUAL" if doc.get("mode") == "private" else None),
                 "reconnect_window_seconds": int(config.get("reconnect_window_seconds", 60)),
                 "board_version": config.get("board_version", self.board.version),
+                "ranked": bool(config.get("ranked", False)),
             },
             "created_at": _iso(doc.get("created_at")),
             "started_at": _iso(doc.get("started_at")),
@@ -385,6 +570,14 @@ class MatchService:
             "legal_moves": legal_moves,
             "viewer_player_id": viewer_player_id,
             "presence": presence,
+            "elimination_deadlines": elimination_deadlines,
+            "eliminated_player_ids": sorted(eliminated_ids),
+            "is_spectator": viewer_player_id in eliminated_ids,
+            "waiting_expires_at": waiting_expires_at,
+            "max_match_end_at": max_match_end_at,
+            "no_progress_deadline_at": no_progress_deadline_at,
+            "all_offline_abandon_at": all_offline_abandon_at,
+            "stats_finalized_at": _iso(doc.get("stats_finalized_at")),
             "opportunity_started_at": _iso(doc.get("opportunity_started_at")),
             "turn_timeout_seconds": int(doc.get("turn_timeout_seconds") or settings.turn_timeout_seconds),
             "turn_started_at": _iso(doc.get("turn_started_at")),
@@ -548,6 +741,7 @@ class MatchService:
                 "assignment_mode": request.assignment_mode,
                 "reconnect_window_seconds": 60,
                 "board_version": self.board.version,
+                "ranked": False,
             },
             "teams": teams_docs,
             "state": None,
@@ -576,6 +770,7 @@ class MatchService:
                 "friendly_fire": doc["config"]["friendly_fire"],
             },
         )
+        await self._schedule_waiting_job(match_id, now)
         await self._notify(match_id, doc, [], "room_created")
         return self._view(doc, host_player_id)
 
@@ -801,6 +996,13 @@ class MatchService:
                 "MATCH_STARTED",
                 now,
                 {"houses": [t["house_id"] for t in kept_teams], "players": len(player_ids)},
+            )
+            await self._schedule_active_jobs(
+                match_id,
+                now,
+                now,
+                set_fields["turn_deadline_at"],
+                version=result.state.version,
             )
             new_doc = {**doc, **set_fields, "revision": doc["revision"] + 1}
             await self._notify(
@@ -1028,6 +1230,13 @@ class MatchService:
                         "friendly_fire": anchor["friendly_fire"],
                     },
                 )
+                await self._schedule_active_jobs(
+                    match_id,
+                    now,
+                    now,
+                    doc.get("turn_deadline_at"),
+                    version=result.state.version,
+                )
                 created.append(match_id)
             except Exception:
                 await self.repo.release_queue_entries(match_id)
@@ -1101,6 +1310,8 @@ class MatchService:
                 "time_limit_seconds": int(anchor["time_limit_seconds"]),
                 "reconnect_window_seconds": 60,
                 "board_version": self.board.version,
+                "ranked": True,
+                "assignment_mode": "RANDOM",
             },
             "teams": teams_docs,
             "state": state_to_dict(result.state),
@@ -1112,6 +1323,15 @@ class MatchService:
             "opportunity_started_at": now,
             "last_activity_at": now,
             "offline_since": {},
+            "turn_timeout_seconds": int(settings.turn_timeout_seconds),
+            "turn_started_at": now,
+            "turn_deadline_at": now + timedelta(seconds=int(settings.turn_timeout_seconds)),
+            "active_decision_id": str(uuid.uuid4()),
+            "decision_type": "ROLL_DICE",
+            "cancelled_by": None,
+            "cancelled_at": None,
+            "cancellation_reason": None,
+            "stats_finalized_at": None,
         }
         return doc, result
 
@@ -1157,8 +1377,11 @@ class MatchService:
         # A client hint may recover the completed result after a refresh, but
         # it must not shadow a newer active match or revive cancelled/expired
         # records. Membership remains mandatory for every hinted document.
-        if hinted_doc is not None and hinted_doc.get("status") == "COMPLETED":
-            return {"status": "completed", "match": self._view(hinted_doc, player_id)}
+        if hinted_doc is not None and hinted_doc.get("status") in ("COMPLETED", "ABANDONED"):
+            return {
+                "status": str(hinted_doc["status"]).lower(),
+                "match": self._view(hinted_doc, player_id),
+            }
         return {"status": "none"}
 
     async def get_events(
@@ -1283,7 +1506,9 @@ class MatchService:
                 raise MatchForbiddenError(
                     "Players may only abandon their own team", code="OWN_TEAM_ONLY"
                 )
-            return self.engine.abandon_team(state, player_id, resolved, reason="ABANDONED")
+            # Explicit abandon removes this player only; a duo teammate keeps
+            # playing and the team retires only when all members have abandoned.
+            return self.engine.abandon_player(state, player_id, player_id, reason="ABANDONED")
 
         return await self._action(
             match_id=match_id,
@@ -1450,9 +1675,13 @@ class MatchService:
                 if new_state.is_complete:
                     set_fields.update(
                         {
-                            "status": "COMPLETED",
+                            "status": "ABANDONED" if new_state.is_abandoned else "COMPLETED",
                             "finished_at": now,
                             "termination_reason": new_state.termination_reason,
+                            "turn_started_at": now,
+                            "turn_deadline_at": None,
+                            "active_decision_id": None,
+                            "decision_type": None,
                         }
                     )
                 updated = await self.repo.update_match(match_id, doc["revision"], set_fields)
@@ -1489,6 +1718,16 @@ class MatchService:
                             "termination_reason": new_state.termination_reason,
                         },
                     )
+                if new_state.is_complete:
+                    await self._finalize_stats(new_doc, now)
+                else:
+                    await self._schedule_active_jobs(
+                        match_id,
+                        now,
+                        now,
+                        set_fields.get("turn_deadline_at"),
+                        version=new_state.version,
+                    )
                 await self._notify(
                     match_id,
                     new_doc,
@@ -1509,6 +1748,54 @@ class MatchService:
     # ------------------------------------------------------------------
     # presence + application-clock sweeper (no timers in engine)
     # ------------------------------------------------------------------
+    async def register_connection(
+        self, connection_id: str, match_id: str, player_id: str
+    ) -> None:
+        """Persist a short-lived connection lease for cross-process presence."""
+        now = self.now()
+        expires = now + timedelta(seconds=int(settings.connection_lease_seconds))
+        try:
+            await self.repo.upsert_connection(
+                {
+                    "connection_id": connection_id,
+                    "match_id": match_id,
+                    "player_id": player_id,
+                    "connected_at": now,
+                    "last_seen_at": now,
+                    "expires_at": expires,
+                }
+            )
+        except Exception:  # noqa: BLE001 - presence lease is best effort
+            logger.debug("Unable to persist connection lease %s", connection_id)
+
+    async def touch_connection(self, connection_id: str) -> None:
+        now = self.now()
+        expires = now + timedelta(seconds=int(settings.connection_lease_seconds))
+        try:
+            await self.repo.touch_connection(connection_id, now, expires)
+        except Exception:  # noqa: BLE001
+            logger.debug("Unable to touch connection lease %s", connection_id)
+
+    async def remove_connection(self, connection_id: str) -> None:
+        try:
+            await self.repo.remove_connection(connection_id)
+        except Exception:  # noqa: BLE001
+            logger.debug("Unable to remove connection lease %s", connection_id)
+
+    async def has_other_active_connection(
+        self, match_id: str, player_id: str, exclude_connection_id: Optional[str] = None
+    ) -> bool:
+        """Check durable presence leases (excluding the disconnecting socket)."""
+        now = self.now()
+        try:
+            active = await self.repo.active_connection_player_ids(match_id, now)
+            if player_id not in active:
+                return False
+            count = await self.repo.active_connection_count(match_id, player_id, now)
+            return count > 1 if exclude_connection_id else count > 0
+        except Exception:  # noqa: BLE001
+            return False
+
     async def _update_presence_map(
         self, match_id: str, mutate: Callable[[dict[str, Any]], bool]
     ) -> bool:
@@ -1538,7 +1825,13 @@ class MatchService:
             offline[player_id] = stamp
             return True
 
-        await self._update_presence_map(match_id, mutate)
+        changed = await self._update_presence_map(match_id, mutate)
+        if changed:
+            doc = await self.repo.get_match(match_id)
+            if doc is not None:
+                await self._schedule_offline_jobs(
+                    match_id, doc.get("offline_since") or {}
+                )
 
     async def mark_online(self, match_id: str, player_id: str) -> None:
         def mutate(offline: dict[str, Any]) -> bool:
@@ -1547,7 +1840,30 @@ class MatchService:
             del offline[player_id]
             return True
 
-        await self._update_presence_map(match_id, mutate)
+        changed = await self._update_presence_map(match_id, mutate)
+        if changed:
+            # Reconnect cancels pending abandonment windows.
+            try:
+                async with self._lock_for(match_id):
+                    doc = await self.repo.get_match(match_id)
+                    if doc is None or doc.get("status") != "IN_PROGRESS":
+                        return
+                    now = self.now()
+                    updated = await self.repo.update_match(
+                        match_id,
+                        doc["revision"],
+                        {"last_activity_at": now, "updated_at": now},
+                    )
+                    if updated:
+                        await self._schedule_active_jobs(
+                            match_id,
+                            doc.get("started_at") or now,
+                            now,
+                            doc.get("turn_deadline_at"),
+                            version=int(doc.get("state_version", 0)),
+                        )
+            except Exception:  # noqa: BLE001 - presence bookkeeping is best effort
+                logger.debug("Unable to refresh activity after reconnect for %s", match_id)
 
     # ------------------------------------------------------------------
     # turn decision timer lifecycle
@@ -1626,7 +1942,7 @@ class MatchService:
             if new_state.is_complete:
                 set_fields.update(
                     {
-                        "status": "COMPLETED",
+                        "status": "ABANDONED" if new_state.is_abandoned else "COMPLETED",
                         "finished_at": now,
                         "termination_reason": new_state.termination_reason,
                         "turn_started_at": now,
@@ -1667,6 +1983,16 @@ class MatchService:
                 },
             )
             new_doc = {**doc, **set_fields, "revision": doc["revision"] + 1}
+            if new_state.is_complete:
+                await self._finalize_stats(new_doc, now)
+            else:
+                await self._schedule_active_jobs(
+                    match_id,
+                    now,
+                    now,
+                    set_fields.get("turn_deadline_at"),
+                    version=new_state.version,
+                )
             await self._notify(
                 match_id,
                 new_doc,
@@ -1675,83 +2001,387 @@ class MatchService:
             )
             return new_doc
 
-    async def sweep(self, now: Optional[datetime] = None) -> dict[str, list[str]]:
-        """Apply time-limit termination and reconnect-window auto-skips.
+    # ------------------------------------------------------------------
+    # Phase 4 lifecycle policies
+    # ------------------------------------------------------------------
+    def _active_player_ids(self, doc: dict[str, Any]) -> list[str]:
+        state_dict = doc.get("state")
+        if state_dict:
+            try:
+                state = state_from_dict(state_dict)
+                return [
+                    p.id
+                    for team in state.teams
+                    for p in team.players
+                    if not p.eliminated
+                ]
+            except Exception:  # noqa: BLE001 - legacy/incomplete state
+                pass
+        return list(doc.get("player_ids") or [])
 
-        Invoked by the background sweeper (and directly in tests) with the
-        application clock. Uses the exact same audited action pipeline as
-        player actions.
+    def _is_player_eliminated(self, doc: dict[str, Any], player_id: str) -> bool:
+        state_dict = doc.get("state")
+        if not state_dict:
+            return False
+        try:
+            state = state_from_dict(state_dict)
+        except Exception:  # noqa: BLE001
+            return False
+        return player_id in state.eliminated_player_ids
+
+    def _time_limit_due(self, doc: dict[str, Any], now: datetime) -> bool:
+        started = doc.get("started_at")
+        if started is None:
+            return False
+        elapsed = (now - _as_utc(started)).total_seconds()
+        config = doc.get("config") or {}
+        configured = int(config.get("time_limit_seconds", 0))
+        if configured > 0 and elapsed >= configured:
+            return True
+        maximum = int(settings.max_match_duration_seconds)
+        return maximum > 0 and elapsed >= maximum
+
+    def _no_progress_due(self, doc: dict[str, Any], now: datetime) -> bool:
+        timeout = int(settings.no_progress_timeout_seconds)
+        if timeout <= 0:
+            return False
+        reference = doc.get("last_activity_at") or doc.get("started_at")
+        if reference is None:
+            return False
+        return (now - _as_utc(reference)).total_seconds() >= timeout
+
+    async def _finalize_stats(self, doc: dict[str, Any], now: datetime) -> bool:
+        if doc.get("status") != "COMPLETED":
+            return False
+        if not (doc.get("config") or {}).get("ranked"):
+            return False
+        if doc.get("stats_finalized_at") is not None:
+            return False
+        state_dict = doc.get("state")
+        if not state_dict:
+            return False
+        try:
+            state = state_from_dict(state_dict)
+        except Exception:  # noqa: BLE001
+            logger.exception("Unable to decode state for stats of %s", doc.get("match_id"))
+            return False
+        if state.status.value != "COMPLETED":
+            return False
+        match_id = doc["match_id"]
+        try:
+            await self.stats.finalize_match(doc, state, now)
+            await self.repo.mark_stats_finalized(match_id, now)
+            doc["stats_finalized_at"] = now
+            await self._audit(
+                match_id,
+                SYSTEM_ACTOR,
+                "STATS_FINALIZED",
+                now,
+                {"match_id": match_id, "players": len(doc.get("player_ids") or [])},
+            )
+            return True
+        except Exception:  # noqa: BLE001 - retried by reconciliation/worker
+            logger.exception("Stats finalization failed for match %s", match_id)
+            return False
+
+    async def _system_abandon(
+        self, match_id: str, reason: str, now: datetime
+    ) -> bool:
+        try:
+            await self._action(
+                match_id=match_id,
+                actor_player_id=SYSTEM_ACTOR,
+                client_action_id=f"auto-abandon:{reason}:{match_id}",
+                action="abandon_match",
+                payload={"reason": reason},
+                expected_version=None,
+                apply_fn=lambda state: self.engine.abandon_match(
+                    state, SYSTEM_ACTOR, reason=reason
+                ),
+                audit_action="MATCH_ABANDONED",
+                audit_details={"reason": reason, "source": "APPLICATION_CLOCK"},
+                system=True,
+            )
+            return True
+        except MatchServiceError as exc:
+            if exc.code not in ("MATCH_COMPLETE",):
+                logger.warning("Abandon sweep failed for %s: %s", match_id, exc)
+            return False
+
+    async def _expire_waiting_room(self, match_id: str, now: datetime) -> bool:
+        async with self._lock_for(match_id):
+            doc = await self.repo.get_match(match_id)
+            if doc is None or doc.get("status") != "LOBBY":
+                return False
+            created = doc.get("created_at")
+            if created is None:
+                return False
+            timeout = int(settings.waiting_room_expiry_seconds)
+            if timeout <= 0 or (now - _as_utc(created)).total_seconds() < timeout:
+                return False
+            set_fields: dict[str, Any] = {
+                "status": "CANCELLED",
+                "cancelled_by": None,
+                "cancelled_at": now,
+                "cancellation_reason": "WAITING_EXPIRED",
+                "termination_reason": "WAITING_EXPIRED",
+                "updated_at": now,
+                "last_activity_at": now,
+                "state_version": int(doc.get("state_version", 0)) + 1,
+            }
+            updated = await self.repo.expire_waiting_match(match_id, set_fields)
+            if not updated:
+                return False
+            new_doc = {
+                **doc,
+                **set_fields,
+                "revision": int(doc.get("revision", 0)) + 1,
+            }
+            await self._audit(
+                match_id,
+                None,
+                "ROOM_EXPIRED",
+                now,
+                {"reason": "WAITING_EXPIRED", "source": "APPLICATION_CLOCK"},
+            )
+            await self._notify(match_id, new_doc, [], "arena_cancelled")
+            return True
+
+    async def _terminate_for_time_limit(self, match_id: str, now: datetime) -> bool:
+        doc = await self.repo.get_match(match_id)
+        if doc is None or doc.get("status") != "IN_PROGRESS":
+            return False
+        if not self._time_limit_due(doc, now):
+            return False
+        try:
+            await self._action(
+                match_id=match_id,
+                actor_player_id=SYSTEM_ACTOR,
+                client_action_id=f"auto-time-limit:{match_id}",
+                action="terminate_match",
+                payload={"reason": "TIME_LIMIT"},
+                expected_version=None,
+                apply_fn=lambda state: self.engine.terminate_match(
+                    state, SYSTEM_ACTOR, reason="TIME_LIMIT"
+                ),
+                audit_action="MATCH_TERMINATED",
+                audit_details={"reason": "TIME_LIMIT", "source": "APPLICATION_CLOCK"},
+                system=True,
+            )
+            return True
+        except MatchServiceError as exc:
+            if exc.code != "MATCH_COMPLETE":
+                logger.warning("Time-limit sweep failed for %s: %s", match_id, exc)
+            return False
+
+    async def _abandon_for_no_progress(self, match_id: str, now: datetime) -> bool:
+        doc = await self.repo.get_match(match_id)
+        if doc is None or doc.get("status") != "IN_PROGRESS":
+            return False
+        if not self._no_progress_due(doc, now):
+            return False
+        return await self._system_abandon(match_id, "NO_PROGRESS", now)
+
+    async def _eliminate_offline_player(
+        self, match_id: str, player_id: str, now: datetime
+    ) -> bool:
+        doc = await self.repo.get_match(match_id)
+        if doc is None or doc.get("status") != "IN_PROGRESS":
+            return False
+        offline = doc.get("offline_since") or {}
+        if player_id not in offline:
+            return False
+        since = _as_utc(offline[player_id])
+        timeout = int(settings.offline_elimination_seconds)
+        if timeout <= 0 or (now - since).total_seconds() < timeout:
+            return False
+        if self._is_player_eliminated(doc, player_id):
+            return False
+        try:
+            await self._action(
+                match_id=match_id,
+                actor_player_id=SYSTEM_ACTOR,
+                client_action_id=(
+                    f"auto-offline-elim:{match_id}:{player_id}:{since.isoformat()}"
+                ),
+                action="eliminate_player",
+                payload={"player_id": player_id},
+                expected_version=None,
+                apply_fn=lambda state: self.engine.eliminate_player(
+                    state, SYSTEM_ACTOR, player_id, reason="OFFLINE_ELIMINATION"
+                ),
+                audit_action="PLAYER_ELIMINATED",
+                audit_details={
+                    "player_id": player_id,
+                    "reason": "OFFLINE_ELIMINATION",
+                    "source": "APPLICATION_CLOCK",
+                },
+                system=True,
+            )
+            return True
+        except MatchServiceError as exc:
+            if exc.code != "MATCH_COMPLETE":
+                logger.warning(
+                    "Offline elimination sweep failed for %s/%s: %s",
+                    match_id,
+                    player_id,
+                    exc,
+                )
+            return False
+
+    async def _abandon_if_all_offline(self, match_id: str, now: datetime) -> bool:
+        doc = await self.repo.get_match(match_id)
+        if doc is None or doc.get("status") != "IN_PROGRESS":
+            return False
+        active = self._active_player_ids(doc)
+        if not active:
+            return False
+        offline = doc.get("offline_since") or {}
+        if not all(pid in offline for pid in active):
+            return False
+        latest = max(_as_utc(offline[pid]) for pid in active)
+        timeout = int(settings.all_offline_abandon_seconds)
+        if timeout <= 0 or (now - latest).total_seconds() < timeout:
+            return False
+        return await self._system_abandon(match_id, "ALL_OFFLINE", now)
+
+    async def _expire_decision_for_match(
+        self, match_id: str, now: datetime
+    ) -> bool:
+        doc = await self.repo.get_match(match_id)
+        if doc is None or doc.get("status") != "IN_PROGRESS":
+            return False
+        if not self._is_decision_expired(doc, now):
+            return False
+        # Preserve disconnect-timeout semantics when the scheduled player is
+        # offline and their reconnect window has elapsed.
+        current_player = (doc.get("state") or {}).get("current_player_id")
+        offline = doc.get("offline_since") or {}
+        if current_player and current_player in offline:
+            since = _as_utc(offline[current_player])
+            opp_raw = doc.get("opportunity_started_at")
+            reference = (
+                max(since, _as_utc(opp_raw)) if opp_raw is not None else since
+            )
+            window = int((doc.get("config") or {}).get("reconnect_window_seconds", 60))
+            if (now - reference).total_seconds() >= window:
+                return await self._reconnect_skip(match_id, doc, now)
+        updated = await self._expire_current_decision(match_id, doc, now)
+        return updated is not None
+
+    async def _reconnect_skip(
+        self, match_id: str, doc: dict[str, Any], now: datetime
+    ) -> bool:
+        current_player = (doc.get("state") or {}).get("current_player_id")
+        try:
+            await self._action(
+                match_id=match_id,
+                actor_player_id=SYSTEM_ACTOR,
+                client_action_id=(
+                    f"auto-disconnect-skip:{match_id}:{doc.get('state_version', 0)}"
+                ),
+                action="skip_turn",
+                payload={"reason": "DISCONNECT_TIMEOUT"},
+                expected_version=None,
+                apply_fn=lambda state: self.engine.skip_turn(
+                    state, SYSTEM_ACTOR, reason="DISCONNECT_TIMEOUT"
+                ),
+                audit_action="DISCONNECT_AUTO_SKIP",
+                audit_details={"player_id": current_player},
+                system=True,
+            )
+            return True
+        except MatchServiceError as exc:
+            if exc.code != "MATCH_COMPLETE":
+                logger.warning("Disconnect sweep failed for %s: %s", match_id, exc)
+            return False
+
+    async def sweep(self, now: Optional[datetime] = None) -> dict[str, list[str]]:
+        """Apply all application-clock lifecycle policies.
+
+        Reconciliation entry point used by the durable worker and directly in
+        tests. The return shape is kept backwards compatible with the original
+        two keys; additional lifecycle transitions are recorded in audits,
+        events and ``match_jobs``.
         """
         current = _as_utc(now or self.now())
         terminated: list[str] = []
         skipped: list[str] = []
+
+        # Waiting rooms expire after the configured lobby timeout.
+        try:
+            waiting_matches = await self.repo.list_waiting_matches()
+        except AttributeError:  # pragma: no cover - legacy repository
+            waiting_matches = []
+        for waiting in waiting_matches:
+            try:
+                await self._expire_waiting_room(waiting["match_id"], current)
+            except Exception:  # noqa: BLE001 - keep sweeping other rooms
+                logger.exception("Waiting expiry sweep failed for %s", waiting.get("match_id"))
+
         active = await self.repo.list_active_matches()
-        for doc in active:
-            match_id = doc["match_id"]
-            config = doc.get("config", {})
-            # A zero limit is unlimited. Existing matches with a stored
-            # positive limit retain their explicit time cap.
-            started = doc.get("started_at")
-            limit = int(config.get("time_limit_seconds", 0))
-            if limit > 0 and started is not None and (current - _as_utc(started)).total_seconds() >= limit:
-                try:
-                    await self._action(
-                        match_id=match_id,
-                        actor_player_id=SYSTEM_ACTOR,
-                        client_action_id=f"auto-time-limit:{match_id}",
-                        action="terminate_match",
-                        payload={"reason": "TIME_LIMIT"},
-                        expected_version=None,
-                        apply_fn=lambda state: self.engine.terminate_match(
-                            state, SYSTEM_ACTOR, reason="TIME_LIMIT"
-                        ),
-                        audit_action="MATCH_TERMINATED",
-                        audit_details={"reason": "TIME_LIMIT", "source": "APPLICATION_CLOCK"},
-                        system=True,
-                    )
-                    terminated.append(match_id)
-                except MatchServiceError as exc:
-                    if exc.code != "MATCH_COMPLETE":
-                        logger.warning("Time-limit sweep failed for %s: %s", match_id, exc)
+        for original in active:
+            match_id = original["match_id"]
+            try:
+                doc = await self.repo.get_match(match_id)
+            except Exception:  # noqa: BLE001
+                doc = None
+            if doc is None or doc.get("status") != "IN_PROGRESS":
                 continue
 
-            # --- 60-second reconnect window auto-skip ------------------
+            # --- time limit / maximum active lifetime -------------------
+            if self._time_limit_due(doc, current):
+                if await self._terminate_for_time_limit(match_id, current):
+                    terminated.append(match_id)
+                continue
+
+            # --- 30 minute no-progress watchdog -------------------------
+            if self._no_progress_due(doc, current):
+                if await self._abandon_for_no_progress(match_id, current):
+                    continue
+
+            # --- offline player elimination (independent 5 min timer) ---
+            offline = dict(doc.get("offline_since") or {})
+            elimination_timeout = int(settings.offline_elimination_seconds)
+            if elimination_timeout > 0:
+                for player_id, raw_since in list(offline.items()):
+                    since = _as_utc(raw_since)
+                    if (current - since).total_seconds() < elimination_timeout:
+                        continue
+                    await self._eliminate_offline_player(match_id, player_id, current)
+                    doc = await self.repo.get_match(match_id)
+                    if doc is None or doc.get("status") != "IN_PROGRESS":
+                        break
+                    offline = dict(doc.get("offline_since") or {})
+            if doc is None or doc.get("status") != "IN_PROGRESS":
+                continue
+
+            # --- all-offline abandonment (2 min, cancelled on reconnect) -
+            if await self._abandon_if_all_offline(match_id, current):
+                continue
+            doc = await self.repo.get_match(match_id)
+            if doc is None or doc.get("status") != "IN_PROGRESS":
+                continue
+
+            # --- 60 second reconnect window auto-skip --------------------
             offline = doc.get("offline_since") or {}
+            config = doc.get("config", {})
             current_player = (doc.get("state") or {}).get("current_player_id")
-            reconnect_skipped = False
             if current_player and current_player in offline:
                 since = _as_utc(offline[current_player])
                 opp_started = doc.get("opportunity_started_at")
-                reference = max(since, _as_utc(opp_started)) if opp_started is not None else since
+                reference = (
+                    max(since, _as_utc(opp_started))
+                    if opp_started is not None
+                    else since
+                )
                 window = int(config.get("reconnect_window_seconds", 60))
                 if (current - reference).total_seconds() >= window:
-                    try:
-                        await self._action(
-                            match_id=match_id,
-                            actor_player_id=SYSTEM_ACTOR,
-                            client_action_id=f"auto-disconnect-skip:{match_id}:{doc.get('state_version', 0)}",
-                            action="skip_turn",
-                            payload={"reason": "DISCONNECT_TIMEOUT"},
-                            expected_version=None,
-                            apply_fn=lambda state: self.engine.skip_turn(
-                                state, SYSTEM_ACTOR, reason="DISCONNECT_TIMEOUT"
-                            ),
-                            audit_action="DISCONNECT_AUTO_SKIP",
-                            audit_details={"player_id": current_player},
-                            system=True,
-                        )
+                    if await self._reconnect_skip(match_id, doc, current):
                         skipped.append(match_id)
-                        reconnect_skipped = True
-                    except MatchServiceError as exc:
-                        if exc.code != "MATCH_COMPLETE":
-                            logger.warning("Disconnect sweep failed for %s: %s", match_id, exc)
-            if reconnect_skipped:
-                continue
+                    continue
 
-            # --- Turn decision timeout auto-skip -------------------------
-            # Expire any active turn decision whose deadline has passed for
-            # connected players as well as offline ones. This runs
-            # independently of the reconnect window above.
+            # --- turn decision timeout auto-skip --------------------------
             deadline = doc.get("turn_deadline_at")
             if not deadline or not current_player:
                 continue
@@ -1764,5 +2394,13 @@ class MatchService:
             except MatchServiceError as exc:
                 if exc.code != "MATCH_COMPLETE":
                     logger.warning("Turn timeout sweep failed for %s: %s", match_id, exc)
+
+        # --- idempotent ranked stats reconciliation ----------------------
+        try:
+            unfinalized = await self.repo.list_completed_ranked_unfinalized()
+        except Exception:  # noqa: BLE001
+            unfinalized = []
+        for doc in unfinalized:
+            await self._finalize_stats(doc, current)
 
         return {"time_limit_terminated": terminated, "disconnect_skipped": skipped}

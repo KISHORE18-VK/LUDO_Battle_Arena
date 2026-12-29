@@ -1,5 +1,29 @@
 # Progress
 
+## Phase 4 production hardening (2026-12-29) — DONE locally
+- Implemented MongoDB persistence/auth/sessions (canonical `players.player_id`
+  as `user_id`; hashed session families with rotation/reuse revocation/session
+  management/logout-all; rate limits; legacy `refresh_tokens` untouched).
+- Implemented match lifecycle policies in `MatchService`: 60s turn timeout, 60s
+  reconnect grace, 5min offline elimination with independent timers, offline
+  turn skip, duo teammate continuation, team elimination only when all members
+  out, last eligible team wins; 10min waiting expiry, 2min all-offline abandon
+  (reconnect cancels), 2h max lifetime ranked `TIME_LIMIT`, 30min no-progress /
+  no-eligible-team `ABANDONED`; only `COMPLETED` ranked matches affect stats.
+- Added durable `MatchWorker` (leader lease, atomic claims, retry, retention),
+  idempotent Mongo stats projection (`matches/stats.py`), presence connection
+  leases, observability/redaction (`core/observability.py`, `/health/db`,
+  `/metrics`), GridFS avatars with magic-byte validation/2MB limit, and
+  verified `scripts/migrate_phase4.py` (`--dry-run`) + `backup_restore.py`.
+- Frontend: single-flight access refresh/401 retry, WS auth recovery, online
+  lobby waiting expiry, GameScreen abandoned/spectator/countdowns/badges,
+  OnlineHub collapsible account/security panel, avatar media URL resolution.
+- Verification: focused backend 113 passed; full backend failure set identical
+  to baseline HEAD (59 pre-existing stale 60-cell/old-rule failures). Frontend
+  full Vitest 409 passed / 33 failed (baseline 395/33, identical failures; new
+  Phase 4 tests 14/14); `tsc --noEmit` and `vite build` pass. Remote deployed
+  Render backend/DB/migration could not be verified (access/timeout).
+
 ## Verified state (2026-12-25)
 Repo: `C:\Users\KISHORE S\OneDrive\Desktop\Ludo-Battle-Arena` (no git repo)
 Python: `C:\Users\KISHORE S\AppData\Local\Python\pythoncore-3.14-64\python.exe`

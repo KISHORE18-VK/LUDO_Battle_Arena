@@ -1,6 +1,6 @@
 /* Private room lobby: invite code, live seat list, host start control. */
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MatchView } from "@/types";
 import type { ConnectionStatus } from "@/services/realtime";
 import { houseById, formatMinutes, statusLabel } from "@/game/format";
@@ -40,6 +40,7 @@ export default function LobbyView({
   onDismissError,
 }: LobbyViewProps) {
   const [copied, setCopied] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -54,6 +55,22 @@ export default function LobbyView({
   const totalSeats = match.teams.reduce((total, team) => total + (team.seats ?? []).length, 0);
   const canStart = isHost && populatedTeams.length >= 2 && !submitting;
   const canCancel = isHost && match.status === "LOBBY" && Boolean(onCancel);
+
+  useEffect(() => {
+    if (!match.waiting_expires_at || match.status !== "LOBBY") return undefined;
+    setNowMs(Date.now());
+    const handle = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(handle);
+  }, [match.waiting_expires_at, match.status]);
+
+  const serverOffsetMs = useMemo(() => {
+    const parsed = match.server_time ? Date.parse(match.server_time) : NaN;
+    return Number.isFinite(parsed) ? parsed - Date.now() : 0;
+  }, [match.server_time]);
+  const waitingExpiryMs = match.waiting_expires_at ? Date.parse(match.waiting_expires_at) : NaN;
+  const waitingSecondsLeft = Number.isFinite(waitingExpiryMs)
+    ? Math.max(0, Math.ceil((waitingExpiryMs - (nowMs + serverOffsetMs)) / 1000))
+    : null;
 
   const openCancelDialog = () => {
     if (submitting || confirmBusy) return;
@@ -107,6 +124,16 @@ export default function LobbyView({
             <span className="chip chip--muted">
               {filledSeats}/{totalSeats} seats filled
             </span>
+            {match.status === "LOBBY" && waitingSecondsLeft !== null && (
+              <span
+                className={`chip ${waitingSecondsLeft <= 60 ? "chip--danger" : "chip--muted"}`}
+                data-testid="waiting-expiry"
+              >
+                Room expires in{" "}
+                {String(Math.floor(waitingSecondsLeft / 60)).padStart(2, "0")}:
+                {String(waitingSecondsLeft % 60).padStart(2, "0")}
+              </span>
+            )}
           </div>
         </div>
         <div className="game-header__aside">

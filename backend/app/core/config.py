@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(
         default=30, env="ACCESS_TOKEN_EXPIRE_MINUTES"
     )
+    # Persistent session lifetimes (refresh token rotation families).
+    session_refresh_days: int = Field(default=30, env="SESSION_REFRESH_DAYS")
+    session_purge_grace_days: int = Field(default=30, env="SESSION_PURGE_GRACE_DAYS")
+    auth_event_ttl_days: int = Field(default=90, env="AUTH_EVENT_TTL_DAYS")
 
     # ------------------------------------------------------------------
     # Database (MongoDB)
@@ -65,6 +69,33 @@ class Settings(BaseSettings):
     reconnect_window_seconds: int = Field(default=60, env="RECONNECT_WINDOW_SECONDS")
     sweeper_interval_seconds: float = Field(default=1.0, env="SWEEPER_INTERVAL_SECONDS")
     turn_timeout_seconds: int = Field(default=60, env="TURN_TIMEOUT_SECONDS")
+
+    # ------------------------------------------------------------------
+    # Match lifecycle policies (Phase 4 production hardening)
+    # ------------------------------------------------------------------
+    offline_elimination_seconds: int = Field(default=300, env="OFFLINE_ELIMINATION_SECONDS")
+    waiting_room_expiry_seconds: int = Field(default=600, env="WAITING_ROOM_EXPIRY_SECONDS")
+    all_offline_abandon_seconds: int = Field(default=120, env="ALL_OFFLINE_ABANDON_SECONDS")
+    max_match_duration_seconds: int = Field(default=7200, env="MAX_MATCH_DURATION_SECONDS")
+    no_progress_timeout_seconds: int = Field(default=1800, env="NO_PROGRESS_TIMEOUT_SECONDS")
+
+    # ------------------------------------------------------------------
+    # Durable worker / realtime coordination
+    # ------------------------------------------------------------------
+    worker_enabled: bool = Field(default=True, env="WORKER_ENABLED")
+    worker_interval_seconds: float = Field(default=1.0, env="WORKER_INTERVAL_SECONDS")
+    worker_lease_seconds: int = Field(default=15, env="WORKER_LEASE_SECONDS")
+    worker_job_retention_seconds: int = Field(default=86400, env="WORKER_JOB_RETENTION_SECONDS")
+    in_process_sweeper_enabled: bool = Field(default=True, env="IN_PROCESS_SWEEPER_ENABLED")
+    realtime_poll_interval_seconds: float = Field(default=0.75, env="REALTIME_POLL_INTERVAL_SECONDS")
+    connection_lease_seconds: int = Field(default=30, env="CONNECTION_LEASE_SECONDS")
+
+    # ------------------------------------------------------------------
+    # Media / observability
+    # ------------------------------------------------------------------
+    avatar_max_bytes: int = Field(default=2 * 1024 * 1024, env="AVATAR_MAX_BYTES")
+    log_json: bool = Field(default=False, env="LOG_JSON")
+    error_event_ttl_days: int = Field(default=30, env="ERROR_EVENT_TTL_DAYS")
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":

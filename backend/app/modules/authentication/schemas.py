@@ -34,6 +34,20 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int = Field(example=1800)
+    session_id: Optional[str] = None
+
+
+class SessionInfoResponse(BaseModel):
+    """Sanitized session record (never includes token digests)."""
+
+    session_id: str
+    created_at: datetime
+    last_used_at: Optional[datetime] = None
+    expires_at: datetime
+    revoked_at: Optional[datetime] = None
+    revoke_reason: Optional[str] = None
+    active: bool = True
+    current: bool = False
 
 
 class PlayerProfile(BaseModel):

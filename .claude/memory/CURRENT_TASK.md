@@ -1,6 +1,74 @@
 # Current Task
 
-## Latest task (2026-12-28): shared safe start/star cells + dynamic token layout — DONE (verified, white-screen clear)
+## Latest task (2026-12-29): Phase 4 production hardening — IMPLEMENTED & VERIFIED LOCALLY
+- **Scope:** MongoDB persistence/auth/sessions, match lifecycle + durable worker,
+  presence/recovery, stats projection, logging/observability, avatar upload,
+  backup/migration scripts, focused tests, frontend UX. Existing IDs, live
+  functionality, history and API/WS compatibility preserved.
+- **Backend:**
+  - Canonical identity remains `players.player_id` as `user_id`; legacy empty
+    `users` collection untouched. Auth uses hashed refresh-token session families
+    with rotation, reuse revocation, session list/revoke, logout-all, account
+    status checks, shared rate limits; legacy `refresh_tokens` untouched.
+  - Standalone-Mongo design (no transactions/change streams): atomic conditional
+    updates, unique indexes, idempotent projections/jobs, leader lease, atomic
+    job claims, reconciliation sweep.
+  - `MatchService` policies: 60s turn timeout, 60s reconnect grace, 5min offline
+    elimination, independent reconnect/elimination timers, offline turns skipped
+    at 60s, teammate continues, team eliminated only when all members eliminated,
+    last eligible team wins. Waiting expiry 10min; all-offline abandon 2min
+    (reconnect cancels); 2h max lifetime -> ranked `TIME_LIMIT` deterministic
+    placements; 30min no-progress / no-eligible-team -> `ABANDONED` no winner/
+    placements/stats; only `COMPLETED` ranked matches affect stats.
+  - New `matches/worker.py` durable worker (lease, atomic claims, retry,
+    retention), `matches/stats.py` idempotent Mongo stats projection,
+    `authentication/session_repository.py`, `core/observability.py`
+    (counters/error events/indexes, `/health/db`, `/metrics`), GridFS avatar
+    upload/download/delete (`avatars` bucket, PNG/JPEG/WebP magic bytes, 2MB max,
+    self-only), logging redaction (never tokens/passwords/hashes/email).
+  - `scripts/migrate_phase4.py` (additive/resumable, `--dry-run` verified) and
+    `scripts/backup_restore.py` (backup/verify/refuse unsafe restore verified).
+    Realtime disconnect cleanup now unregisters synchronously and shields durable
+    cleanup; presence connection leases added.
+  - Tested: focused suite **113 passed** (auth/config/database, secure dice,
+    realtime WS, matches_mongo, new Phase 4 unit/integration: lifecycle,
+    worker/stats, auth sessions, avatar/observability, isolated local Mongo
+    integration). Full backend failure set is **identical to HEAD baseline**
+    (59 pre-existing stale 60-cell/old-rule failures); no new Phase 4 failures.
+- **Frontend:**
+  - Single-flight access-token refresh with 401 retry in `services/api.ts`;
+    auth endpoints never auto-refresh; `session.ts` refresh hooks + subscriptions;
+    `useMatchChannel` recovers on 401/WS `SESSION_EXPIRED`/`AUTH_EXPIRED` with
+    single-flight refresh and reconnect; `OnlineArea` recovery keyed by player id
+    so token rotation keeps active match.
+  - GameScreen: abandoned state, spectator/eliminated banner, effective action
+    permissions, offline/elimination countdowns, max-lifetime/no-progress
+    countdowns, abandoned result card, player/team bold badges. LobbyView: waiting
+    expiry countdown. OnlineHub: collapsible account/security panel (profile
+    stats, display-name edit, avatar upload/delete, session list/revoke,
+    logout-all). `resolveMediaUrl` prefixes server-relative avatars.
+  - Verified: `tsc --noEmit` clean; `vite build` succeeds (existing chunk-size
+    warning); full Vitest **409 passed / 33 failed** (442) with
+    `VITE_API_BASE_URL=http://localhost:8000`; baseline HEAD is **395 / 33** (428),
+    failing sets identical; new `src/tests/phase4.test.tsx` **14/14 pass**.
+- **Pre-existing failures (unchanged from HEAD baseline, out of Phase 4 scope):**
+  - Frontend 33: stale 60-cell vs actual 78-cell board geometry/route/fixture
+    expectations (`board*`, `characterCoins`, `localEngine`, `safeCellLayout`,
+    `tokenPosition`, `ui`, `app`, `matchRoom`, `diceIntegration`).
+  - Backend 59: stale 60-cell board/route/old-rule engine expectations across
+    `test_arena_*` plus 2 stale route/board-version assertions in
+    `test_matches_api.py` / `test_matches_service.py`.
+- **Environment/artifacts:** Use `backend\.venv\Scripts\python.exe`; run frontend
+  tests with `VITE_API_BASE_URL=http://localhost:8000`; use `node` to invoke
+  `tsc`/`vitest`/`vite` (PowerShell shims blocked). Tracked `backend/.tmp_gen.py`
+  and `.tmp_probe.py` are existing tracked files (left untouched). Local Mongo
+  reachable; deployed Render backend/DB and remote migration remain unverified
+  (could not connect to deployed `/health`).
+- **Next:** commit/review Phase 4 diff; verify deployed environment and run
+  migration/backup there once access is approved; optionally address pre-existing
+  60-cell stale tests separately.
+
+## Previous task (2026-12-28): shared safe start/star cells + dynamic token layout — DONE (verified, white-screen clear)
 - Backend (present on disk, verified): `board.py` shared-safe predicates
   (`is_start_cell`, `is_star_cell`, `is_shared_safe_cell`); `movement.py`
   shared start/star = shareable/no capture/no block, base exit never blocked by

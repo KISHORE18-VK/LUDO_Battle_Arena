@@ -17,21 +17,26 @@
       passed; legacy 64 pass untouched
 
 ## In progress / next
-- [ ] Phase 6 backend: Mongo match persistence (`matches`, `match_events`,
+- [x] Phase 6 backend: Mongo match persistence (`matches`, `match_events`,
       `match_actions` idempotency, `matchmaking_queue`, `audit_logs`),
       in-memory repo for tests, MatchService (ArenaEngine + optimistic
       concurrency + per-match lock), invite codes/private rooms, public
       matchmaking with H-1 balanced house assignment, HTTP API, audit log
-- [ ] Phase 7 realtime: WebSocket match endpoint, presence/disconnect tracking,
+- [x] Phase 7 realtime: WebSocket match endpoint, presence/disconnect tracking,
       60s reconnect window auto-skip sweeper, full resync, idempotent actions
-- [ ] Phase 8 frontend: fix `frontend/tsconfig.node.json` composite; premium
+- [x] Phase 8 frontend: fix `frontend/tsconfig.node.json` composite; premium
       responsive six-house board UI + local/online play + WS client + Vitest
-      tests + `npm.cmd run build` / `npm.cmd test` passing
-- [ ] Phase 9: integration/E2E full-match tests, concurrency/security tests,
-      live MongoDB verification, deployment docs/Docker notes, memory/docs
-      final reconciliation
+      tests + `vite build` passing (pre-existing stale board tests remain)
+- [x] Phase 9 local: integration/E2E full-match tests, concurrency/security
+      tests, local MongoDB verification, backup/restore + additive migration
+      scripts, memory/docs reconciliation; Phase 4 production hardening
+      (lifecycle policies, durable worker, sessions, stats, observability,
+      avatars) implemented and locally verified
+- [ ] Phase 9 remote: deployed Render backend/DB verification and remote
+      migration/backup run (blocked on approved access; `/health` timed out)
 
 ## Known constraints
 - Docker CLI not installed (compose cannot be verified here).
-- `npm` must be run as `npm.cmd` (PowerShell ps1 shim blocked).
-- `@testing-library/react` / `@types/node` not installed in frontend yet.
+- PowerShell npm shims blocked; invoke `node node_modules/...` directly.
+- Deployed Render environment not reachable for verification.
+- Pre-existing 60-cell stale test failures remain (59 backend, 33 frontend).

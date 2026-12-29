@@ -8,6 +8,7 @@ from app.infrastructure.database.client import mongodb_client
 
 from .repository import MongoMatchRepository
 from .service import MatchService
+from .stats import MongoStatsRepository
 
 _service: MatchService | None = None
 _service_database_id: int | None = None
@@ -37,7 +38,9 @@ async def get_match_service() -> MatchService:
     if _service is None or _service_database_id != id(database):
         repository = MongoMatchRepository(database)
         await repository.ensure_indexes()
-        _service = MatchService(repository)
+        stats = MongoStatsRepository(database)
+        await stats.ensure_indexes()
+        _service = MatchService(repository, stats_repository=stats)
         _service_database_id = id(database)
         # Bind the process-wide realtime hub so WebSocket clients receive
         # pushes for REST actions, sweeper auto-skips and terminations alike.

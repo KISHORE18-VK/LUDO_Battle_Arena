@@ -26,6 +26,37 @@
 - Prior approvals retained: R-02, R-03, R-10, R-12, R-22, R-23, R-24
   (`PRODUCT_CONFIRMED`); R-08, R-19, R-27..R-30 (`ENGINEERING_CONFIRMED`).
 
+## Phase 4 production hardening decisions (implemented, 2026-12-29)
+- Canonical identity remains existing `players.player_id` as `user_id`; do not
+  adopt the empty legacy `users` collection or rewrite existing IDs/history.
+- MongoDB runs standalone: **no transactions or change streams**; rely on atomic
+  conditional updates, unique indexes, idempotent projections/jobs, leader
+  leases, atomic job claims and reconciliation sweeps.
+- Lifecycle policies: 60s turn timeout; 60s reconnect grace; 5min offline
+  elimination; reconnect/elimination timers independent; matches never pause;
+  offline turn skipped at 60s; duo teammate continues; team eliminated only
+  after all members eliminated; last eligible team wins.
+- Room policies: 10min waiting expiry; 2min all-offline abandonment cancelled by
+  reconnect; idempotent cleanup; no auto-loss for abandoned matches; 2h max
+  active lifetime; 30min no-progress watchdog.
+- Outcomes: 2h limit -> ranked `TIME_LIMIT` with deterministic placements;
+  all-offline/no-progress/no-eligible-team -> `ABANDONED` with no winner,
+  placements or stats; explicit abandon follows all-members rule; only
+  `COMPLETED` ranked matches affect stats, with eliminated teammates sharing
+  team result.
+- Durable MongoDB worker uses atomic claims; TTL cleanup only disposable records,
+  never gameplay state/history; secrets/tokens/passwords/hashes/private email
+  never logged. Private-room pre-seating of arbitrary `player_id`s stays allowed
+  for existing API/test compatibility (`SEAT_NOT_OWNED` reverted).
+- Auth session design: hashed opaque refresh tokens in session families with
+  rotation + reuse revocation + logout-all; auth endpoints never auto-refresh
+  on the client; legacy `refresh_tokens` collection left untouched.
+- Avatar storage: GridFS bucket `avatars`, 2MB max, PNG/JPEG/WebP magic-byte
+  validation, self-only mutation; API returns server-relative URL resolved by
+  frontend `resolveMediaUrl`.
+- Migrations additive/resumable/idempotent with backup/restore verification; no
+  drops or strict validators on legacy collections initially.
+
 ## Engineering decisions (implemented)
 - New pure-Python package `backend/app/game_engine/six_house/`; legacy engine
   modules/tests untouched (64 legacy tests preserved).

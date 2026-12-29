@@ -9,7 +9,25 @@ Index of working memory files:
 - `KNOWN_ISSUES.md` - environment, baseline defects, limitations.
 - `CHECKPOINTS.md`, `CHANGELOG.md`, `SESSION_SUMMARY.md` - history.
 
-## Current project state (2026-12-25)
+## Current project state (2026-12-29)
+- **Phase 4 production hardening implemented & verified locally** (uncommitted
+  work on branch `developer`). Backend: Mongo auth/session families + rotation/
+  reuse revocation/logout-all/session list/revoke, match lifecycle policies
+  (60s turn timeout, 60s reconnect grace, 5min offline elimination, 10min
+  waiting expiry, 2min all-offline abandon, 2h max lifetime `TIME_LIMIT`,
+  30min no-progress `ABANDONED`), durable worker with leases/atomic claims,
+  idempotent stats projection, observability (`/health/db`, `/metrics`, redacted
+  logs), GridFS avatars (2MB, PNG/JPEG/WebP), backup/restore + additive
+  migration scripts. Frontend: single-flight refresh/retry, WS auth recovery,
+  GameScreen/LobbyView/OnlineHub Phase 4 UX + account/security panel.
+  Tests: focused backend 113 passed; full backend failure set identical to HEAD
+  baseline (59 pre-existing stale 60-cell/old-rule failures). Frontend full
+  Vitest 409 passed / 33 failed (baseline 395/33, identical failing set; new
+  phase4 tests 14/14); `tsc --noEmit` + `vite build` pass. Deployed Render
+  environment/migration not yet verified. See `CURRENT_TASK.md` top section for
+  details and `DECISIONS.md`/`KNOWN_ISSUES.md` for Phase 4 decisions/limits.
+
+## Historical project state (2026-12-25)
 - **Adopted baseline:** G-2 Balanced 60 (`g2-balanced-60-v1`), H-1 balanced
   house suggestions, P-01 pairing/IDs, Parts B-E edge rules; statuses only
   `PRODUCT_CONFIRMED` / `PRODUCT_DEFAULT_ADOPTED` / `ENGINEERING_CONFIRMED`.

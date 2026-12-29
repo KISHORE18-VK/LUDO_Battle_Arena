@@ -26,6 +26,11 @@ import {
 } from "@/services/api";
 import { MatchSocket, type ConnectionStatus } from "@/services/realtime";
 import { mergeEvents } from "@/game/events";
+import {
+  canRefreshSession,
+  loadSession,
+  refreshSessionAccessToken,
+} from "@/features/online/session";
 
 export interface UseMatchChannelOptions {
   matchId: string;
@@ -50,8 +55,10 @@ export interface MatchChannel {
   refresh: () => Promise<void>;
 }
 
+const AUTH_EXPIRED_CODES = new Set(["SESSION_EXPIRED", "AUTH_EXPIRED"]);
 const TERMINAL_CONNECTION_CODES = new Set([
   "SESSION_EXPIRED",
+  "AUTH_EXPIRED",
   "FORBIDDEN",
   "MATCH_NOT_FOUND",
   "CONNECTION_CLOSED",
@@ -105,14 +112,69 @@ export function useMatchChannel({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The active access token can be replaced by a silent refresh; changing it
+  // reconnects the WebSocket and re-runs REST calls with the rotated token.
+  const [activeToken, setActiveToken] = useState(token);
+  useEffect(() => {
+    setActiveToken(token);
+  }, [token]);
 
   const socketRef = useRef<MatchSocket | null>(null);
   const pendingRef = useRef<PendingAction | null>(null);
   const cancellingRef = useRef(false);
   const hadOpenRef = useRef(false);
   const hadDisconnectRef = useRef(false);
-  const optionsRef = useRef({ matchId, token, onSessionExpired });
-  optionsRef.current = { matchId, token, onSessionExpired };
+  const expiryNotifiedRef = useRef(false);
+  const refreshInFlightRef = useRef(false);
+  const optionsRef = useRef({ matchId, token: activeToken, onSessionExpired });
+  optionsRef.current = { matchId, token: activeToken, onSessionExpired };
+
+  const expireSession = useCallback(() => {
+    if (expiryNotifiedRef.current) return;
+    expiryNotifiedRef.current = true;
+    optionsRef.current.onSessionExpired?.();
+  }, []);
+
+  /**
+   * A 401 / WS 4401 / SESSION_EXPIRED may be recoverable through the stored
+   * refresh token. Try a single-flight refresh first; only end the local
+   * session when no refresh is possible or it is rejected.
+   */
+  const recoverAuth = useCallback(
+    (failedToken: string) => {
+      const stored = loadSession();
+      if (stored && stored.token && stored.token !== failedToken) {
+        expiryNotifiedRef.current = false;
+        setActiveToken(stored.token);
+        return;
+      }
+      if (!canRefreshSession()) {
+        expireSession();
+        return;
+      }
+      if (refreshInFlightRef.current) return;
+      refreshInFlightRef.current = true;
+      void refreshSessionAccessToken()
+        .then((fresh) => {
+          refreshInFlightRef.current = false;
+          if (!fresh) {
+            expireSession();
+            return;
+          }
+          expiryNotifiedRef.current = false;
+          if (fresh !== optionsRef.current.token) setActiveToken(fresh);
+        })
+        .catch(() => {
+          refreshInFlightRef.current = false;
+          expireSession();
+        });
+    },
+    [expireSession],
+  );
+
+  useEffect(() => {
+    expiryNotifiedRef.current = false;
+  }, [activeToken]);
 
   const applyMatch = useCallback((next: MatchView) => {
     const current = matchRef.current;
@@ -143,14 +205,14 @@ export function useMatchChannel({
   }, []);
 
   const refresh = useCallback(async (): Promise<void> => {
-    const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+    const { matchId: id, token: authToken } = optionsRef.current;
     try {
       const fresh = await matchApi.get(id, authToken);
       applyMatch(fresh);
     } catch (cause) {
       if (cause instanceof ApiError) {
         if (cause.status === 401) {
-          expire?.();
+          recoverAuth(authToken);
           return;
         }
         setError(cause.message);
@@ -158,14 +220,14 @@ export function useMatchChannel({
         setError("Unable to refresh the battle state.");
       }
     }
-  }, [applyMatch]);
+  }, [applyMatch, recoverAuth]);
 
   /** Rescue an unanswered WebSocket action through REST using the same idempotency key. */
   const rescuePendingViaRest = useCallback(
     async (pending: PendingAction, silentIfMissing = false): Promise<void> => {
       if (pending.rescuing) return;
       pending.rescuing = true;
-      const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+      const { matchId: id, token: authToken } = optionsRef.current;
       try {
         const response = await matchApi.act(id, pending.action, pending.clientMsgId, pending.fields, authToken);
         applyMatch(response.match);
@@ -175,7 +237,7 @@ export function useMatchChannel({
         if (pendingRef.current === pending) clearPending();
         if (cause instanceof ApiError) {
           if (cause.status === 401) {
-            expire?.();
+            recoverAuth(authToken);
             return;
           }
           if (!silentIfMissing || cause.code !== "ACTION_IN_FLIGHT") {
@@ -187,7 +249,7 @@ export function useMatchChannel({
         }
       }
     },
-    [applyEvents, applyMatch, clearPending, refresh],
+    [applyEvents, applyMatch, clearPending, refresh, recoverAuth],
   );
 
   // Main channel lifecycle: initial REST load (when needed) + WebSocket.
@@ -200,7 +262,7 @@ export function useMatchChannel({
     } else {
       setLoading(true);
       matchApi
-        .get(matchId, token)
+        .get(matchId, activeToken)
         .then((fresh) => {
           if (cancelled) return;
           applyMatch(fresh);
@@ -209,7 +271,7 @@ export function useMatchChannel({
           if (cancelled) return;
           if (cause instanceof ApiError) {
             if (cause.status === 401) {
-              optionsRef.current.onSessionExpired?.();
+              recoverAuth(activeToken);
               return;
             }
             setError(cause.message);
@@ -224,8 +286,8 @@ export function useMatchChannel({
 
     const handleServerError = (payload: ErrorPayload) => {
       if (TERMINAL_CONNECTION_CODES.has(payload.code)) {
-        if (payload.code === "SESSION_EXPIRED") {
-          optionsRef.current.onSessionExpired?.();
+        if (AUTH_EXPIRED_CODES.has(payload.code)) {
+          recoverAuth(optionsRef.current.token);
           return;
         }
         setError(payload.message || payload.code);
@@ -239,7 +301,7 @@ export function useMatchChannel({
     };
 
     const socket = new MatchSocket({
-      urlFor: (sinceSeq) => websocketUrl(matchId, token, sinceSeq),
+      urlFor: (sinceSeq) => websocketUrl(matchId, activeToken, sinceSeq),
       initialSinceSeq: 0,
       onStatus: (status: ConnectionStatus) => {
         if (cancelled) return;
@@ -337,12 +399,12 @@ export function useMatchChannel({
       if (socketRef.current === socket) socketRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchId, token]);
+  }, [matchId, activeToken]);
 
   const sendAction = useCallback(
     async (action: ActionName, fields: ActionRequestFields = {}): Promise<boolean> => {
       if (pendingRef.current) return false;
-      const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+      const { matchId: id, token: authToken } = optionsRef.current;
       const clientMsgId = nextClientMessageId();
       const socket = socketRef.current;
       setError(null);
@@ -373,7 +435,7 @@ export function useMatchChannel({
       } catch (cause) {
         if (cause instanceof ApiError) {
           if (cause.status === 401) {
-            expire?.();
+            recoverAuth(authToken);
             return false;
           }
           setError(cause.message);
@@ -389,11 +451,11 @@ export function useMatchChannel({
         setSubmitting(false);
       }
     },
-    [applyEvents, applyMatch, refresh, rescuePendingViaRest],
+    [applyEvents, applyMatch, recoverAuth, refresh, rescuePendingViaRest],
   );
 
   const startMatch = useCallback(async (): Promise<boolean> => {
-    const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+    const { matchId: id, token: authToken } = optionsRef.current;
     setSubmitting(true);
     setError(null);
     try {
@@ -407,7 +469,7 @@ export function useMatchChannel({
     } catch (cause) {
       if (cause instanceof ApiError) {
         if (cause.status === 401) {
-          expire?.();
+          recoverAuth(authToken);
           return false;
         }
         setError(cause.message);
@@ -419,10 +481,10 @@ export function useMatchChannel({
     } finally {
       setSubmitting(false);
     }
-  }, [applyMatch, refresh]);
+  }, [applyMatch, recoverAuth, refresh]);
 
   const cancelMatch = useCallback(async (reason?: string): Promise<boolean> => {
-    const { matchId: id, token: authToken, onSessionExpired: expire } = optionsRef.current;
+    const { matchId: id, token: authToken } = optionsRef.current;
     if (pendingRef.current || cancellingRef.current) return false;
     cancellingRef.current = true;
     setSubmitting(true);
@@ -436,7 +498,7 @@ export function useMatchChannel({
     } catch (cause) {
       if (cause instanceof ApiError) {
         if (cause.status === 401) {
-          expire?.();
+          recoverAuth(authToken);
           return false;
         }
         setError(cause.message);
@@ -449,7 +511,7 @@ export function useMatchChannel({
       cancellingRef.current = false;
       setSubmitting(false);
     }
-  }, [applyMatch, clearPending, refresh]);
+  }, [applyMatch, clearPending, recoverAuth, refresh]);
 
   const resync = useCallback(() => {
     const socket = socketRef.current;

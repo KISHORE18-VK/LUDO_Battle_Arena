@@ -65,6 +65,14 @@ const REASON_LABELS: Record<string, string> = {
   ABANDONED: "team abandoned",
   PROGRESS: "ranked by progress",
   FINISHED: "all four tokens home",
+  OFFLINE_ELIMINATION: "offline timeout",
+  ALL_OFFLINE: "all players offline",
+  NO_PROGRESS: "no-progress watchdog",
+  WAITING_EXPIRED: "room expired",
+  PLAYER_ELIMINATED: "player eliminated",
+  PLAYER_ABANDONED: "player abandoned",
+  ELIMINATED: "eliminated",
+  REMAINING: "remaining tokens",
 };
 
 export function reasonLabel(reason: string | null | undefined): string {
@@ -258,6 +266,19 @@ export function describeEvent(event: EventView, ctx: EventContext): string | nul
       const team = ctx.teamName(asString(p.team_id));
       return `${team} abandons the arena.`;
     }
+    case "PlayerEliminated": {
+      const player = ctx.playerName(asString(p.player_id));
+      const reason = reasonLabel(asString(p.reason));
+      return `${player} is eliminated${reason ? ` (${reason})` : ""} and now spectates.`;
+    }
+    case "PlayerAbandoned": {
+      const player = ctx.playerName(asString(p.player_id));
+      return `${player} abandons the battle${p.reason ? ` (${reasonLabel(asString(p.reason))})` : ""}.`;
+    }
+    case "MatchAbandoned": {
+      const reason = reasonLabel(asString(p.reason));
+      return `Battle abandoned with no contest${reason ? ` — ${reason}` : ""}.`;
+    }
     case "TeamCompleted": {
       const team = ctx.teamName(asString(p.team_id));
       const place = asNumber(p.place);
@@ -360,6 +381,8 @@ export function statusLabel(status: string | null | undefined): string {
       return "Battle in progress";
     case "COMPLETED":
       return "Battle complete";
+    case "ABANDONED":
+      return "Battle abandoned";
     case "CANCELLED":
       return "Arena cancelled";
     default:

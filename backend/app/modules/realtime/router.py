@@ -11,13 +11,15 @@ state changes.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
+import time
 import uuid
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 from app.core.security import decode_access_token
 from app.core.config import settings
@@ -253,11 +255,30 @@ async def _finalize_disconnect(
     hub: RealtimeHub,
     service: MatchService,
     conn: Connection,
+    removed: bool,
+    was_last: bool,
 ) -> None:
-    removed, was_last = hub.unregister(conn)
+    try:
+        await service.remove_connection(conn.connection_id)
+    except Exception:  # noqa: BLE001
+        pass
     if not (removed and was_last):
         return
     match_id, player_id = conn.match_id, conn.player_id
+    # Another process may still hold an active connection lease for this
+    # player (cross-process presence), so only go offline when none remain.
+    try:
+        other_process_online = await service.has_other_active_connection(
+            match_id, player_id
+        )
+    except Exception:  # noqa: BLE001
+        other_process_online = False
+    if other_process_online:
+        try:
+            await service.mark_online(match_id, player_id)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed restoring %s online in %s", player_id, match_id)
+        return
     try:
         await service.mark_offline(match_id, player_id)
     except Exception:  # noqa: BLE001 - best effort presence
@@ -317,6 +338,28 @@ async def match_websocket(
     ):
         await websocket.close(code=WS_CLOSE_UNAUTHORIZED)
         return
+    # Persistent sessions carry a sid claim: re-validate session revocation
+    # and account status against MongoDB before accepting the socket.
+    if claims.get("sid"):
+        try:
+            from app.modules.authentication.router import resolve_access_token
+
+            await resolve_access_token(raw_token)
+        except HTTPException as exc:
+            code = (
+                WS_CLOSE_INTERNAL
+                if exc.status_code == 503
+                else WS_CLOSE_UNAUTHORIZED
+            )
+            await websocket.close(code=code)
+            return
+        except Exception:  # noqa: BLE001
+            await websocket.close(code=WS_CLOSE_UNAUTHORIZED)
+            return
+    token_expires_at: Optional[float] = None
+    exp_claim = claims.get("exp")
+    if isinstance(exp_claim, (int, float)):
+        token_expires_at = float(exp_claim)
 
     hub.bind(service)
 
@@ -341,11 +384,15 @@ async def match_websocket(
         websocket=websocket,
     )
     first_for_player = hub.register(conn)
+    try:
+        await service.register_connection(conn.connection_id, match_id, player_id)
+    except Exception:  # noqa: BLE001
+        logger.debug("Unable to persist connection lease for %s", player_id)
 
     was_offline = (
         initial["match"].get("presence", {}).get(player_id, {}).get("online") is False
     )
-    if first_for_player:
+    if first_for_player or was_offline:
         try:
             await service.mark_online(match_id, player_id)
         except Exception:  # noqa: BLE001 - presence is best effort
@@ -378,8 +425,23 @@ async def match_websocket(
             )
 
         while True:
+            wait_timeout = 5.0
+            if token_expires_at is not None:
+                remaining = token_expires_at - time.time()
+                if remaining <= 0:
+                    await conn.send(
+                        error_message("AUTH_EXPIRED", "Access token expired; re-authenticate")
+                    )
+                    await conn.force_close(code=WS_CLOSE_UNAUTHORIZED)
+                    break
+                wait_timeout = min(wait_timeout, max(0.05, remaining))
             try:
-                raw = await websocket.receive_text()
+                raw = await asyncio.wait_for(
+                    websocket.receive_text(), timeout=wait_timeout
+                )
+            except asyncio.TimeoutError:
+                await service.touch_connection(conn.connection_id)
+                continue
             except WebSocketDisconnect:
                 break
             except Exception:  # noqa: BLE001 - non-text frame or transport error
@@ -393,8 +455,25 @@ async def match_websocket(
                 continue
             await _handle_message(conn, message, service, hub)
     finally:
-        # Ensure the handshake is always closed even if a send failed or the
-        # handler returned early; then release presence/last-event bookkeeping.
-        with contextlib.suppress(Exception):
-            await websocket.close()
-        await _finalize_disconnect(hub, service, conn)
+        # Unregister synchronously so the in-process presence view is accurate
+        # immediately, even if this task is cancelled right after disconnect.
+        removed, was_last = hub.unregister(conn)
+
+        async def _cleanup() -> None:
+            with contextlib.suppress(Exception):
+                await websocket.close()
+            try:
+                await _finalize_disconnect(
+                    hub, service, conn, removed, was_last
+                )
+            except Exception:  # noqa: BLE001 - cleanup must never leak errors
+                logger.exception("Realtime disconnect cleanup failed")
+
+        cleanup_task = asyncio.create_task(_cleanup())
+        try:
+            # Shield cleanup so an immediate task cancellation (for example a
+            # test client closing the socket) cannot skip durable lease release
+            # and offline presence fan-out.
+            await asyncio.shield(cleanup_task)
+        except asyncio.CancelledError:
+            pass

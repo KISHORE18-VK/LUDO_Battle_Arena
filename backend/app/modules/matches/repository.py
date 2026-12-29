@@ -17,7 +17,7 @@ Collections (created additively; existing auth/player collections untouched):
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from pymongo.errors import DuplicateKeyError
@@ -56,6 +56,12 @@ MATCH_EVENTS = "match_events"
 MATCH_ACTIONS = "match_actions"
 MATCHMAKING_QUEUE = "matchmaking_queue"
 AUDIT_LOGS = "audit_logs"
+MATCH_JOBS = "match_jobs"
+MATCH_CONNECTIONS = "match_connections"
+MATCH_PARTICIPANTS = "match_participants"
+STAT_ENTRIES = "stat_entries"
+PLAYER_STATS = "player_stats"
+WORKER_LEASES = "worker_leases"
 
 
 @runtime_checkable
@@ -69,6 +75,7 @@ class MatchRepository(Protocol):
     async def list_matches_for_player(self, player_id: str, limit: int = 50) -> list[dict[str, Any]]: ...
     async def find_active_match_for_player(self, player_id: str) -> Optional[dict[str, Any]]: ...
     async def list_active_matches(self) -> list[dict[str, Any]]: ...
+    async def list_waiting_matches(self) -> list[dict[str, Any]]: ...
     async def insert_events(self, events: list[dict[str, Any]]) -> None: ...
     async def get_events(self, match_id: str, since_seq: int = 0) -> list[dict[str, Any]]: ...
     async def get_action(self, match_id: str, client_action_id: str) -> Optional[dict[str, Any]]: ...
@@ -84,6 +91,21 @@ class MatchRepository(Protocol):
     async def cancel_queue_entry(self, player_id: str) -> bool: ...
     async def append_audit(self, doc: dict[str, Any]) -> None: ...
     async def list_audit(self, match_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]: ...
+    # Lifecycle / durable worker / presence coordination extensions
+    async def expire_waiting_match(self, match_id: str, set_fields: dict[str, Any]) -> bool: ...
+    async def mark_stats_finalized(self, match_id: str, now: datetime) -> bool: ...
+    async def list_completed_ranked_unfinalized(self) -> list[dict[str, Any]]: ...
+    async def enqueue_job(self, doc: dict[str, Any]) -> bool: ...
+    async def claim_due_job(self, worker_id: str, now: datetime, lease_seconds: int) -> Optional[dict[str, Any]]: ...
+    async def complete_job(self, job_id: str, worker_id: str, status: str, now: datetime, error: Optional[str] = None) -> bool: ...
+    async def delete_completed_jobs_before(self, cutoff: datetime) -> int: ...
+    async def acquire_leader_lease(self, worker_id: str, now: datetime, lease_seconds: int) -> bool: ...
+    async def release_leader_lease(self, worker_id: str) -> None: ...
+    async def upsert_connection(self, doc: dict[str, Any]) -> None: ...
+    async def touch_connection(self, connection_id: str, now: datetime, expires_at: datetime) -> bool: ...
+    async def remove_connection(self, connection_id: str) -> None: ...
+    async def active_connection_player_ids(self, match_id: str, now: datetime) -> set[str]: ...
+    async def active_connection_count(self, match_id: str, player_id: str, now: datetime) -> int: ...
 
 
 # ---------------------------------------------------------------------------
@@ -131,6 +153,50 @@ class MongoMatchRepository:
         audit = self._db[AUDIT_LOGS]
         await audit.create_index(
             [("match_id", 1), ("created_at", 1)], name="ix_audit_match"
+        )
+        await matches.create_index(
+            [("status", 1), ("created_at", 1)], name="ix_match_status_created"
+        )
+        jobs = self._db[MATCH_JOBS]
+        await jobs.create_index("job_id", unique=True, name="ux_job_id")
+        await jobs.create_index(
+            "idempotency_key", unique=True, sparse=True, name="ux_job_idempotency"
+        )
+        await jobs.create_index(
+            [("status", 1), ("due_at", 1), ("lease_until", 1)], name="ix_job_claim"
+        )
+        await jobs.create_index("completed_at", name="ix_job_completed")
+        connections = self._db[MATCH_CONNECTIONS]
+        await connections.create_index(
+            "connection_id", unique=True, name="ux_connection_id"
+        )
+        await connections.create_index(
+            [("match_id", 1), ("player_id", 1), ("expires_at", 1)],
+            name="ix_connection_match_player",
+        )
+        # TTL only removes disposable expired connection leases. Gameplay
+        # lifecycle decisions are made by the durable worker, never by TTL.
+        await connections.create_index(
+            "expires_at", name="ttl_connection_lease", expireAfterSeconds=0
+        )
+        entries = self._db[STAT_ENTRIES]
+        await entries.create_index(
+            [("match_id", 1), ("player_id", 1)],
+            unique=True,
+            name="ux_stat_entry_match_player",
+        )
+        await entries.create_index("player_id", name="ix_stat_entry_player")
+        participants = self._db[MATCH_PARTICIPANTS]
+        await participants.create_index(
+            [("match_id", 1), ("player_id", 1)],
+            unique=True,
+            name="ux_participant_match_player",
+        )
+        await participants.create_index(
+            [("player_id", 1), ("finished_at", -1)], name="ix_participant_player"
+        )
+        await self._db[PLAYER_STATS].create_index(
+            "player_id", unique=True, name="ux_player_stats"
         )
         self._indexes_ready = True
 
@@ -188,6 +254,10 @@ class MongoMatchRepository:
 
     async def list_active_matches(self) -> list[dict[str, Any]]:
         cursor = self._db[MATCHES].find({"status": "IN_PROGRESS"}, {"_id": 0})
+        return [doc async for doc in cursor]
+
+    async def list_waiting_matches(self) -> list[dict[str, Any]]:
+        cursor = self._db[MATCHES].find({"status": "LOBBY"}, {"_id": 0})
         return [doc async for doc in cursor]
 
     async def insert_events(self, events: list[dict[str, Any]]) -> None:
@@ -289,6 +359,166 @@ class MongoMatchRepository:
         )
         return [doc async for doc in cursor]
 
+    # -- lifecycle / worker / presence -------------------------------------
+    async def expire_waiting_match(self, match_id: str, set_fields: dict[str, Any]) -> bool:
+        payload = _mongo_safe(copy.deepcopy(set_fields))
+        result = await self._db[MATCHES].update_one(
+            {"match_id": match_id, "status": "LOBBY"},
+            {"$set": payload, "$inc": {"revision": 1}},
+        )
+        return bool(result.modified_count == 1)
+
+    async def mark_stats_finalized(self, match_id: str, now: datetime) -> bool:
+        result = await self._db[MATCHES].update_one(
+            {"match_id": match_id, "stats_finalized_at": None},
+            {"$set": {"stats_finalized_at": now, "updated_at": now}},
+        )
+        return bool(result.modified_count == 1)
+
+    async def list_completed_ranked_unfinalized(self) -> list[dict[str, Any]]:
+        cursor = self._db[MATCHES].find(
+            {
+                "status": "COMPLETED",
+                "config.ranked": True,
+                "stats_finalized_at": None,
+            },
+            {"_id": 0},
+        )
+        return [doc async for doc in cursor]
+
+    async def enqueue_job(self, doc: dict[str, Any]) -> bool:
+        payload = _mongo_safe(copy.deepcopy(doc))
+        try:
+            await self._db[MATCH_JOBS].insert_one(payload)
+            return True
+        except DuplicateKeyError:
+            return False
+
+    async def claim_due_job(
+        self, worker_id: str, now: datetime, lease_seconds: int
+    ) -> Optional[dict[str, Any]]:
+        from pymongo import ReturnDocument
+
+        lease_until = now + timedelta(seconds=int(lease_seconds))
+        doc = await self._db[MATCH_JOBS].find_one_and_update(
+            {
+                "due_at": {"$lte": now},
+                "$or": [
+                    {"status": "pending"},
+                    {"status": "leased", "lease_until": {"$lte": now}},
+                ],
+            },
+            {
+                "$set": {
+                    "status": "leased",
+                    "lease_owner": worker_id,
+                    "lease_until": lease_until,
+                    "updated_at": now,
+                },
+                "$inc": {"attempts": 1},
+            },
+            sort=[("due_at", 1), ("created_at", 1)],
+            return_document=ReturnDocument.AFTER,
+            projection={"_id": 0},
+        )
+        return doc
+
+    async def complete_job(
+        self,
+        job_id: str,
+        worker_id: str,
+        status: str,
+        now: datetime,
+        error: Optional[str] = None,
+    ) -> bool:
+        result = await self._db[MATCH_JOBS].update_one(
+            {"job_id": job_id, "lease_owner": worker_id, "status": "leased"},
+            {
+                "$set": {
+                    "status": status,
+                    "completed_at": now if status == "done" else None,
+                    "last_error": error,
+                    "updated_at": now,
+                    "lease_owner": None,
+                    "lease_until": None,
+                    "expire_at": now,
+                }
+            },
+        )
+        return bool(result.modified_count == 1)
+
+    async def delete_completed_jobs_before(self, cutoff: datetime) -> int:
+        result = await self._db[MATCH_JOBS].delete_many(
+            {"status": "done", "completed_at": {"$lt": cutoff}}
+        )
+        return int(result.deleted_count)
+
+    async def acquire_leader_lease(
+        self, worker_id: str, now: datetime, lease_seconds: int
+    ) -> bool:
+        lease_until = now + timedelta(seconds=int(lease_seconds))
+        try:
+            result = await self._db[WORKER_LEASES].update_one(
+                {
+                    "_id": "primary",
+                    "$or": [
+                        {"owner": worker_id},
+                        {"lease_until": {"$lte": now}},
+                    ],
+                },
+                {
+                    "$set": {
+                        "owner": worker_id,
+                        "lease_until": lease_until,
+                        "updated_at": now,
+                    }
+                },
+                upsert=True,
+            )
+            return bool(result.matched_count == 1 or result.upserted_id is not None)
+        except DuplicateKeyError:
+            return False
+
+    async def release_leader_lease(self, worker_id: str) -> None:
+        await self._db[WORKER_LEASES].delete_one({"_id": "primary", "owner": worker_id})
+
+    async def upsert_connection(self, doc: dict[str, Any]) -> None:
+        payload = _mongo_safe(copy.deepcopy(doc))
+        await self._db[MATCH_CONNECTIONS].replace_one(
+            {"connection_id": payload["connection_id"]}, payload, upsert=True
+        )
+
+    async def touch_connection(
+        self, connection_id: str, now: datetime, expires_at: datetime
+    ) -> bool:
+        result = await self._db[MATCH_CONNECTIONS].update_one(
+            {"connection_id": connection_id},
+            {"$set": {"last_seen_at": now, "expires_at": expires_at}},
+        )
+        return bool(result.matched_count == 1)
+
+    async def remove_connection(self, connection_id: str) -> None:
+        await self._db[MATCH_CONNECTIONS].delete_one({"connection_id": connection_id})
+
+    async def active_connection_player_ids(self, match_id: str, now: datetime) -> set[str]:
+        players = await self._db[MATCH_CONNECTIONS].distinct(
+            "player_id", {"match_id": match_id, "expires_at": {"$gt": now}}
+        )
+        return {str(p) for p in players if p}
+
+    async def active_connection_count(
+        self, match_id: str, player_id: str, now: datetime
+    ) -> int:
+        return int(
+            await self._db[MATCH_CONNECTIONS].count_documents(
+                {
+                    "match_id": match_id,
+                    "player_id": player_id,
+                    "expires_at": {"$gt": now},
+                }
+            )
+        )
+
 
 # ---------------------------------------------------------------------------
 # In-memory implementation (tests)
@@ -302,6 +532,9 @@ class InMemoryMatchRepository:
         self.actions: dict[tuple[str, str], dict[str, Any]] = {}
         self.queue: dict[str, dict[str, Any]] = {}
         self.audit: list[dict[str, Any]] = []
+        self.jobs: dict[str, dict[str, Any]] = {}
+        self.connections: dict[str, dict[str, Any]] = {}
+        self.leader: Optional[dict[str, Any]] = None
         self.indexes_ensured = False
 
     async def ensure_indexes(self) -> None:
@@ -366,11 +599,15 @@ class InMemoryMatchRepository:
         ]
         if not docs:
             return None
+        docs.sort(key=lambda d: d.get("match_id", ""))
         docs.sort(key=lambda d: (d.get("updated_at") or d["created_at"]), reverse=True)
         return copy.deepcopy(docs[0])
 
     async def list_active_matches(self) -> list[dict[str, Any]]:
         return [copy.deepcopy(d) for d in self.matches.values() if d.get("status") == "IN_PROGRESS"]
+
+    async def list_waiting_matches(self) -> list[dict[str, Any]]:
+        return [copy.deepcopy(d) for d in self.matches.values() if d.get("status") == "LOBBY"]
 
     async def insert_events(self, events: list[dict[str, Any]]) -> None:
         for event in events:
@@ -467,3 +704,175 @@ class InMemoryMatchRepository:
     async def list_audit(self, match_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:
         entries = [copy.deepcopy(a) for a in self.audit if match_id is None or a.get("match_id") == match_id]
         return entries[:limit]
+
+    # -- lifecycle / worker / presence -------------------------------------
+    async def expire_waiting_match(self, match_id: str, set_fields: dict[str, Any]) -> bool:
+        doc = self.matches.get(match_id)
+        if doc is None or doc.get("status") != "LOBBY":
+            return False
+        updated = copy.deepcopy(doc)
+        updated.update(copy.deepcopy(set_fields))
+        updated["revision"] = int(doc.get("revision", 0)) + 1
+        self.matches[match_id] = updated
+        return True
+
+    async def mark_stats_finalized(self, match_id: str, now: datetime) -> bool:
+        doc = self.matches.get(match_id)
+        if doc is None or doc.get("stats_finalized_at") is not None:
+            return False
+        doc["stats_finalized_at"] = now
+        doc["updated_at"] = now
+        return True
+
+    async def list_completed_ranked_unfinalized(self) -> list[dict[str, Any]]:
+        return [
+            copy.deepcopy(doc)
+            for doc in self.matches.values()
+            if doc.get("status") == "COMPLETED"
+            and (doc.get("config") or {}).get("ranked") is True
+            and doc.get("stats_finalized_at") is None
+        ]
+
+    async def enqueue_job(self, doc: dict[str, Any]) -> bool:
+        for existing in self.jobs.values():
+            if existing.get("job_id") == doc.get("job_id"):
+                return False
+            if doc.get("idempotency_key") and existing.get("idempotency_key") == doc.get("idempotency_key"):
+                return False
+        self.jobs[doc["job_id"]] = copy.deepcopy(doc)
+        return True
+
+    async def claim_due_job(
+        self, worker_id: str, now: datetime, lease_seconds: int
+    ) -> Optional[dict[str, Any]]:
+        candidates = []
+        for job in self.jobs.values():
+            due = job.get("due_at")
+            if due is not None and _utc_aware(due) > _utc_aware(now):
+                continue
+            if job.get("status") == "pending" or (
+                job.get("status") == "leased"
+                and job.get("lease_until") is not None
+                and _utc_aware(job["lease_until"]) <= _utc_aware(now)
+            ):
+                candidates.append(job)
+        if not candidates:
+            return None
+        candidates.sort(
+            key=lambda j: (
+                _utc_aware(j.get("due_at")) if j.get("due_at") else now,
+                _utc_aware(j.get("created_at")) if j.get("created_at") else now,
+            )
+        )
+        job = candidates[0]
+        job["status"] = "leased"
+        job["lease_owner"] = worker_id
+        job["lease_until"] = _utc_aware(now) + timedelta(seconds=int(lease_seconds))
+        job["updated_at"] = _utc_aware(now)
+        job["attempts"] = int(job.get("attempts", 0)) + 1
+        return copy.deepcopy(job)
+
+    async def complete_job(
+        self,
+        job_id: str,
+        worker_id: str,
+        status: str,
+        now: datetime,
+        error: Optional[str] = None,
+    ) -> bool:
+        job = self.jobs.get(job_id)
+        if (
+            job is None
+            or job.get("lease_owner") != worker_id
+            or job.get("status") != "leased"
+        ):
+            return False
+        job["status"] = status
+        job["completed_at"] = _utc_aware(now) if status == "done" else None
+        job["last_error"] = error
+        job["updated_at"] = _utc_aware(now)
+        job["lease_owner"] = None
+        job["lease_until"] = None
+        return True
+
+    async def delete_completed_jobs_before(self, cutoff: datetime) -> int:
+        removed = 0
+        for job_id, job in list(self.jobs.items()):
+            completed = job.get("completed_at")
+            if (
+                job.get("status") == "done"
+                and completed is not None
+                and _utc_aware(completed) < _utc_aware(cutoff)
+            ):
+                del self.jobs[job_id]
+                removed += 1
+        return removed
+
+    async def acquire_leader_lease(
+        self, worker_id: str, now: datetime, lease_seconds: int
+    ) -> bool:
+        now_utc = _utc_aware(now)
+        lease = self.leader
+        if lease is not None and lease.get("owner") != worker_id:
+            until = lease.get("lease_until")
+            if until is not None and _utc_aware(until) > now_utc:
+                return False
+        self.leader = {
+            "owner": worker_id,
+            "lease_until": now_utc + timedelta(seconds=int(lease_seconds)),
+            "updated_at": now_utc,
+        }
+        return True
+
+    async def release_leader_lease(self, worker_id: str) -> None:
+        if self.leader is not None and self.leader.get("owner") == worker_id:
+            self.leader = None
+
+    async def upsert_connection(self, doc: dict[str, Any]) -> None:
+        self.connections[doc["connection_id"]] = copy.deepcopy(doc)
+
+    async def touch_connection(
+        self, connection_id: str, now: datetime, expires_at: datetime
+    ) -> bool:
+        entry = self.connections.get(connection_id)
+        if entry is None:
+            return False
+        entry["last_seen_at"] = _utc_aware(now)
+        entry["expires_at"] = _utc_aware(expires_at)
+        return True
+
+    async def remove_connection(self, connection_id: str) -> None:
+        self.connections.pop(connection_id, None)
+
+    async def active_connection_player_ids(self, match_id: str, now: datetime) -> set[str]:
+        now_utc = _utc_aware(now)
+        result = set()
+        for entry in self.connections.values():
+            if (
+                entry.get("match_id") == match_id
+                and entry.get("expires_at") is not None
+                and _utc_aware(entry["expires_at"]) > now_utc
+            ):
+                result.add(str(entry["player_id"]))
+        return result
+
+    async def active_connection_count(
+        self, match_id: str, player_id: str, now: datetime
+    ) -> int:
+        now_utc = _utc_aware(now)
+        return sum(
+            1
+            for entry in self.connections.values()
+            if entry.get("match_id") == match_id
+            and entry.get("player_id") == player_id
+            and entry.get("expires_at") is not None
+            and _utc_aware(entry["expires_at"]) > now_utc
+        )
+
+
+def _utc_aware(value: Optional[datetime]) -> Optional[datetime]:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)

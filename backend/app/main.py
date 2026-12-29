@@ -20,6 +20,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.logging import configure_logging
+from app.core.observability import (
+    ensure_observability_indexes,
+    metrics_snapshot,
+    record_error_event,
+)
 from app.api.router import api_router
 from app.infrastructure.database.client import mongodb_client
 
@@ -58,6 +63,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """
     # --- startup ---
     sweeper_task: asyncio.Task[None] | None = None
+    worker = None
     try:
         await mongodb_client.connect()
     except Exception as exc:  # noqa: BLE001 - don't block startup on DB
@@ -69,12 +75,30 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
             from app.modules.matches.dependencies import get_match_service
 
-            await get_match_service()
-            sweeper_task = asyncio.create_task(_sweeper_loop(settings.sweeper_interval_seconds))
+            service = await get_match_service()
+            try:
+                await ensure_observability_indexes(mongodb_client.database)
+            except Exception:  # noqa: BLE001 - diagnostics index best effort
+                logger.debug("Observability indexes not ensured")
+            if settings.worker_enabled:
+                # Dedicated durable worker owns lifecycle decisions; the
+                # in-process sweeper is intentionally not started alongside it.
+                from app.modules.matches.worker import MatchWorker
+
+                worker = MatchWorker(service, service.repo)
+                worker.start()
+                app.state.worker = worker
+            elif settings.in_process_sweeper_enabled:
+                sweeper_task = asyncio.create_task(
+                    _sweeper_loop(settings.sweeper_interval_seconds)
+                )
         except Exception as exc:  # noqa: BLE001 - additive index creation best effort
             logger.warning("Match infrastructure startup incomplete: %s", exc)
     yield
     # --- shutdown ---
+    if worker is not None:
+        await worker.stop()
+        app.state.worker = None
     if sweeper_task is not None:
         sweeper_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -135,8 +159,45 @@ def create_app() -> FastAPI:
             "status": "healthy" if db_healthy else "degraded",
             "database": "connected" if db_healthy else "disconnected",
             "database_name": settings.mongodb_database,
+            "worker_enabled": bool(settings.worker_enabled),
         }
         return content if db_healthy else JSONResponse(status_code=503, content=content)
+
+    @app.get("/health/metrics", tags=["health"])
+    @app.get("/metrics", tags=["health"])
+    async def health_metrics() -> dict:
+        db_healthy = await mongodb_client.health_check()
+        worker = getattr(app.state, "worker", None)
+        return {
+            "status": "healthy" if db_healthy else "degraded",
+            "database": "connected" if db_healthy else "disconnected",
+            **metrics_snapshot(),
+            "worker": {
+                "enabled": bool(settings.worker_enabled),
+                "running": bool(worker.running) if worker is not None else False,
+                "is_leader": bool(worker.is_leader) if worker is not None else False,
+                "last_run_at": (
+                    worker.last_run_at.isoformat()
+                    if worker is not None and worker.last_run_at is not None
+                    else None
+                ),
+                "last_error": worker.last_error if worker is not None else None,
+            },
+        }
+
+    @app.exception_handler(Exception)
+    async def _unhandled_exception(request, exc):  # pragma: no cover - safety net
+        logger.exception("Unhandled request error on %s", request.url.path)
+        await record_error_event(
+            mongodb_client.database if mongodb_client.is_connected else None,
+            source="unhandled_exception",
+            message=str(exc),
+            details={"path": request.url.path, "method": request.method},
+        )
+        return JSONResponse(
+            status_code=500,
+            content={"detail": {"code": "INTERNAL_ERROR", "message": "Unexpected server error"}},
+        )
 
     return app
 
