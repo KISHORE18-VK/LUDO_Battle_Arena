@@ -275,9 +275,13 @@ export default function LocalGame({ onExit }: LocalGameProps) {
       ? `${match.state.version}:${match.state.phase}:${match.state.current_player_id}`
       : null;
 
-  // Automatically play AI seats with a short visible delay between actions.
+  // Automatically play AI seats with a visible delay so players can see the
+  // dice result and coin movement before the next bot action.
   useEffect(() => {
-    if (!botTurnKey) return undefined;
+    if (!botTurnKey || !match?.state) return undefined;
+    // After a roll: wait for dice animation + result hold so the number is readable.
+    // After a move: wait for coin movement before the next roll/action.
+    const delayMs = match.state.phase === "AWAITING_MOVE" ? 2800 : 1600;
     const timer = window.setTimeout(() => {
       const live = matchRef.current;
       if (!live || !isLocalBotTurn(live) || !live.state) return;
@@ -308,7 +312,7 @@ export default function LocalGame({ onExit }: LocalGameProps) {
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Unable to play the AI turn");
       }
-    }, 450);
+    }, delayMs);
     return () => window.clearTimeout(timer);
     // botTurnKey changes on every new decision (version/phase/player).
     // eslint-disable-next-line react-hooks/exhaustive-deps
