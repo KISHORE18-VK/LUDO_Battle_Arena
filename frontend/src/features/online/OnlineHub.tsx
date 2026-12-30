@@ -225,6 +225,7 @@ export default function OnlineHub({
   const [roomCount, setRoomCount] = useState(2);
   const [roomDrafts, setRoomDrafts] = useState<RoomDraft[]>(() => makeRoomDrafts(2));
   const [roomFriendly, setRoomFriendly] = useState(false);
+  const [roomFillAi, setRoomFillAi] = useState(false);
   const [roomAssignmentMode, setRoomAssignmentMode] = useState<"MANUAL" | "RANDOM">("MANUAL");
   const [roomBusy, setRoomBusy] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -256,10 +257,16 @@ export default function OnlineHub({
       time_limit_seconds: 0,
       assignment_mode: roomAssignmentMode,
       host_display_name: session.displayName,
-      teams: roomDrafts.map((draft) => ({
+      teams: roomDrafts.map((draft, teamIndex) => ({
         ...(roomAssignmentMode === "MANUAL" ? { house: draft.house } : {}),
-        // The host is auto-seated into the first open seat on the server.
-        players: Array.from({ length: draft.players }, () => ({})),
+        // The host is auto-seated into the first open seat on the server, so
+        // keep team 1 seat 1 open for them and mark every other seat as AI
+        // when "fill with AI" is enabled (solo houses or duo teammates).
+        players: Array.from({ length: draft.players }, (_, seat) =>
+          roomFillAi && !(teamIndex === 0 && seat === 0)
+            ? { is_bot: true }
+            : {},
+        ),
       })),
     };
     try {
@@ -706,6 +713,21 @@ export default function OnlineHub({
                   </span>
                 </label>
               </div>
+              <label className="toggle toggle--inline">
+                <input
+                  type="checkbox"
+                  checked={roomFillAi}
+                  onChange={(event) => setRoomFillAi(event.target.checked)}
+                  data-testid="room-fill-ai"
+                />
+                <span>
+                  <strong>Fill open seats with House AI</strong>
+                  <small>
+                    Every seat except yours becomes an AI player — solo houses or duo
+                    teammates. You can still swap or add more bots in the lobby.
+                  </small>
+                </span>
+              </label>
               {roomError && (
                 <p className="banner banner--error" role="alert" data-testid="create-error">
                   {roomError}

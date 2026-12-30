@@ -208,7 +208,9 @@ function scheduleNoise(
       start + event.duration,
     );
   }
-  const gain = envelope(context, start, event.duration, event.volume, 0.008);
+  // Wooden knocks need a fast, percussive attack (shorter than long sweeps).
+  const attack = Math.min(0.005, Math.max(0.0012, event.duration * 0.08));
+  const gain = envelope(context, start, event.duration, event.volume, attack);
   source.connect(filter).connect(gain).connect(output);
   source.start(start);
   source.stop(start + event.duration + 0.03);

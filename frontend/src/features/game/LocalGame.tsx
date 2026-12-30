@@ -1,9 +1,13 @@
 /* Offline pass-and-play screen: local setup + hot-seat battle. */
 
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import GameScreen from "@/features/game/GameScreen";
 import { BALANCED_HOUSES, HOUSES } from "@/game/board";
 import { mergeEvents } from "@/game/events";
+import {
+  chooseLocalBotAction,
+  isLocalBotTurn,
+} from "@/game/localAi";
 import {
   createLocalMatch,
   isLocalDecisionExpired,
@@ -24,6 +28,7 @@ interface TeamDraft {
   house: HouseId;
   playerCount: 1 | 2;
   names: [string, string];
+  bots: [boolean, boolean];
 }
 
 const DEFAULT_NAMES: Array<[string, string]> = [
@@ -36,7 +41,12 @@ const DEFAULT_NAMES: Array<[string, string]> = [
 ];
 
 function freshDraft(house: HouseId, index: number): TeamDraft {
-  return { house, playerCount: 1, names: [...DEFAULT_NAMES[index]] as [string, string] };
+  return {
+    house,
+    playerCount: 1,
+    names: [...DEFAULT_NAMES[index]] as [string, string],
+    bots: [false, false],
+  };
 }
 
 function makeDrafts(previous: TeamDraft[], count: number): TeamDraft[] {
@@ -62,12 +72,39 @@ function defaultName(index: number, seat: number, playerCount: number): string {
   return playerCount > 1 ? `Player ${index + 1}${seat === 0 ? "A" : "B"}` : `Player ${index + 1}`;
 }
 
+const BOT_NAMES_BY_HOUSE: Record<HouseId, [string, string]> = {
+  VALKYRIE: ["Sigrun", "Brynhild"],
+  DRAKONIS: ["Drakar", "Ember"],
+  NORTHWOLF: ["Fenrir", "Skadi"],
+  ELDERGROVE: ["Rowan", "Thorne"],
+  ARCANUM: ["Rune", "Mystra"],
+  IRONCLAD: ["Bastion", "Forge"],
+};
+
+function defaultBotName(
+  houseId: HouseId,
+  _index: number,
+  seat: number,
+  _playerCount: number,
+): string {
+  const names = BOT_NAMES_BY_HOUSE[houseId] ?? ["Sigrun", "Brynhild"];
+  return names[seat] ?? names[0];
+}
+
 function toTeamInputs(drafts: TeamDraft[]): LocalTeamInput[] {
   return drafts.map((draft, index) => {
     const house = HOUSES.find((candidate) => candidate.id === draft.house) ?? HOUSES[0];
-    const players = Array.from({ length: draft.playerCount }, (_, seat) => ({
-      name: draft.names[seat].trim() || defaultName(index, seat, draft.playerCount),
-    }));
+    const players = Array.from({ length: draft.playerCount }, (_, seat) => {
+      const isBot = draft.bots[seat];
+      return {
+        name:
+          draft.names[seat].trim() ||
+          (isBot
+            ? defaultBotName(house.id, index, seat, draft.playerCount)
+            : defaultName(index, seat, draft.playerCount)),
+        is_bot: isBot,
+      };
+    });
     return { house: house.id, name: house.name, players };
   });
 }
@@ -113,6 +150,17 @@ export default function LocalGame({ onExit }: LocalGameProps) {
         const names: [string, string] = [draft.names[0], draft.names[1]];
         names[seat] = value;
         return { ...draft, names };
+      }),
+    );
+  };
+
+  const updateBot = (index: number, seat: 0 | 1, value: boolean) => {
+    setDrafts((current) =>
+      current.map((draft, candidate) => {
+        if (candidate !== index) return draft;
+        const bots: [boolean, boolean] = [draft.bots[0], draft.bots[1]];
+        bots[seat] = value;
+        return { ...draft, bots };
       }),
     );
   };
@@ -172,7 +220,7 @@ export default function LocalGame({ onExit }: LocalGameProps) {
 
   const handleRoll = () => {
     const current = matchRef.current;
-    if (!current) return;
+    if (!current || isLocalBotTurn(current)) return;
     try {
       if (expireIfNeeded(current)) return;
       const outcome = localRoll(current, rngRef.current);
@@ -185,7 +233,7 @@ export default function LocalGame({ onExit }: LocalGameProps) {
 
   const handleMove = (tokenIndex: number, route?: MoveRoute) => {
     const current = matchRef.current;
-    if (!current) return;
+    if (!current || isLocalBotTurn(current)) return;
     try {
       if (expireIfNeeded(current)) return;
       const outcome = localMove(current, tokenIndex, route);
@@ -198,7 +246,7 @@ export default function LocalGame({ onExit }: LocalGameProps) {
 
   const handleSkip = () => {
     const current = matchRef.current;
-    if (!current) return;
+    if (!current || isLocalBotTurn(current)) return;
     try {
       const reason = isLocalDecisionExpired(current) ? "DECISION_TIMEOUT" : "SKIP";
       const outcome = localSkip(current, reason);
@@ -221,13 +269,58 @@ export default function LocalGame({ onExit }: LocalGameProps) {
     setError(null);
   };
 
+  const localBotTurn = isLocalBotTurn(match);
+  const botTurnKey =
+    localBotTurn && match?.state
+      ? `${match.state.version}:${match.state.phase}:${match.state.current_player_id}`
+      : null;
+
+  // Automatically play AI seats with a short visible delay between actions.
+  useEffect(() => {
+    if (!botTurnKey) return undefined;
+    const timer = window.setTimeout(() => {
+      const live = matchRef.current;
+      if (!live || !isLocalBotTurn(live) || !live.state) return;
+      try {
+        if (isLocalDecisionExpired(live)) {
+          const skipped = localSkip(live, "DECISION_TIMEOUT");
+          applyOutcome(skipped.match, skipped.events);
+          setError(null);
+          return;
+        }
+        const action = chooseLocalBotAction(live);
+        if (!action) return;
+        if (action.kind === "roll") {
+          const outcome = localRoll(live, rngRef.current);
+          applyOutcome(outcome.match, outcome.events);
+        } else if (action.kind === "move") {
+          const outcome = localMove(
+            live,
+            action.move.token_index,
+            action.move.route,
+          );
+          applyOutcome(outcome.match, outcome.events);
+        } else {
+          const outcome = localSkip(live, "SKIP");
+          applyOutcome(outcome.match, outcome.events);
+        }
+        setError(null);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Unable to play the AI turn");
+      }
+    }, 450);
+    return () => window.clearTimeout(timer);
+    // botTurnKey changes on every new decision (version/phase/player).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botTurnKey]);
+
   if (match) {
     return (
       <GameScreen
         match={match}
         events={events}
         viewerPlayerId={match.state?.current_player_id ?? null}
-        canAct
+        canAct={!localBotTurn}
         localMode
         localHouseIndex={viewHouseIndex}
         error={error}
@@ -242,6 +335,7 @@ export default function LocalGame({ onExit }: LocalGameProps) {
           <>
             <p className="muted small local-hint">
               Hot-seat pass &amp; play: hand the device to the player whose name appears above.
+              AI seats roll and choose moves automatically.
             </p>
             <div className="local-view-control">
               <label className="field">
@@ -356,20 +450,46 @@ export default function LocalGame({ onExit }: LocalGameProps) {
                     </div>
                   </div>
                 </div>
-                <div className="field-row">
-                  {Array.from({ length: draft.playerCount }, (_, seat) => (
-                    <label key={seat} className="field">
-                      <span>Player {seat + 1} name</span>
-                      <input
-                        type="text"
-                        maxLength={32}
-                        value={draft.names[seat]}
-                        placeholder={defaultName(index, seat, draft.playerCount)}
-                        onChange={(event) => updateName(index, seat as 0 | 1, event.target.value)}
-                        aria-label={`Team ${index + 1} player ${seat + 1} name`}
-                      />
-                    </label>
-                  ))}
+                <div className="field-row setup-player-row">
+                  {Array.from({ length: draft.playerCount }, (_, seat) => {
+                    const isBot = draft.bots[seat];
+                    return (
+                      <div key={seat} className="setup-player-slot">
+                        <label className="field">
+                          <span>Player {seat + 1} name</span>
+                          <input
+                            type="text"
+                            maxLength={32}
+                            value={draft.names[seat]}
+                            placeholder={
+                              isBot
+                                ? defaultBotName(draft.house, index, seat, draft.playerCount)
+                                : defaultName(index, seat, draft.playerCount)
+                            }
+                            onChange={(event) =>
+                              updateName(index, seat as 0 | 1, event.target.value)
+                            }
+                            aria-label={`Team ${index + 1} player ${seat + 1} name`}
+                          />
+                        </label>
+                        <label className="toggle toggle--inline setup-ai-toggle">
+                          <input
+                            type="checkbox"
+                            checked={isBot}
+                            onChange={(event) =>
+                              updateBot(index, seat as 0 | 1, event.target.checked)
+                            }
+                            aria-label={`Team ${index + 1} player ${seat + 1} AI`}
+                            data-testid={`team-${index}-player-${seat + 1}-bot`}
+                          />
+                          <span className="setup-ai-toggle__text">
+                            <strong>House AI</strong>
+                            <small>Auto-plays this seat</small>
+                          </span>
+                        </label>
+                      </div>
+                    );
+                  })}
                 </div>
               </fieldset>
             );

@@ -6,6 +6,7 @@ tokens, two-round interleaved scheduling, optional Friendly Fire, single
 extra-roll bonus policy (Six > Capture > Finish), multiple placements.
 """
 
+from .ai import choose_bot_action, choose_move, score_move
 from .board import (
     BALANCED_ACTIVE_HOUSES,
     BOARD_VERSION,
@@ -172,4 +173,7 @@ __all__ = [
     "config_to_dict",
     "state_from_dict",
     "state_to_dict",
+    "choose_bot_action",
+    "choose_move",
+    "score_move",
 ]

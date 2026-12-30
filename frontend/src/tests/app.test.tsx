@@ -324,7 +324,7 @@ describe("LocalGame setup", () => {
     expect(name2.value).toBe("Boreas");
 
     // The friendly-fire toggle is a plain checkbox documented inline.
-    const friendly = screen.getByRole("checkbox") as HTMLInputElement;
+    const friendly = screen.getByRole("checkbox", { name: /Enable Friendly Fire/i }) as HTMLInputElement;
     expect(friendly.checked).toBe(false);
     expect(screen.getByText(/captures your own teammate/)).toBeInTheDocument();
     fireEvent.click(friendly);
@@ -361,7 +361,7 @@ describe("LocalGame setup", () => {
 });
 
 describe("LocalGame battle flow", () => {
-  it("plays a deterministic seeded hot-seat sequence: roll 6, exit base, bonus roll, advance, pass turn", () => {
+  it("plays a deterministic seeded hot-seat sequence: roll 6, exit base, bonus roll, advance, pass turn", async () => {
     const seed = seedForRolls([6, 2, 1]);
     vi.spyOn(Math, "random").mockReturnValue((seed + 0.25) / 1_000_000_000);
     render(<LocalGame onExit={vi.fn()} />);
@@ -405,16 +405,13 @@ describe("LocalGame battle flow", () => {
     expect(screen.getByTestId("roll-button")).toBeEnabled();
     expect(screen.getByText("Astra's turn")).toBeInTheDocument();
 
-    // Bonus roll: a two advances the token on the main track.
+    // Bonus roll: a two has exactly one legal move, so it advances automatically.
     fireEvent.click(screen.getByTestId("roll-button"));
-    expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "2");
-    const advances = screen.getAllByTestId("move-option");
-    expect(advances).toHaveLength(1);
-    expect(advances[0]).toHaveAttribute("data-route", "MAIN_TRACK");
-    expect(advances[0]).toHaveTextContent("Advance on track");
-    fireEvent.click(advances[0]);
-    expect(token0()).toHaveAttribute("data-token-state", "MAIN_TRACK");
-    expect(token0()).toHaveAttribute("data-cell", "2");
+    await waitFor(() => {
+      expect(token0()).toHaveAttribute("data-token-state", "MAIN_TRACK");
+      expect(token0()).toHaveAttribute("data-cell", "2");
+    });
+    expect(screen.queryByTestId("move-list")).not.toBeInTheDocument();
 
     // No bonus on a plain move: the interleaved schedule passes to house two.
     expect(screen.getByText("Player 2's turn")).toBeInTheDocument();

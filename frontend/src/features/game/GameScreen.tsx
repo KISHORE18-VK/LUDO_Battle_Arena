@@ -156,6 +156,7 @@ export default function GameScreen({
   const [flashTokenIds, setFlashTokenIds] = useState<string[]>([]);
   const [houseFlashes, setHouseFlashes] = useState<Partial<Record<HouseId, HouseFlashEvent>>>({});
   const prevTeamsRef = useRef<Map<string, string>>(new Map());
+  const autoMoveAttemptedRef = useRef<string | null>(null);
 
   // The backend (or local engine) owns every dice result. This controller
   // reacts only to NEW authoritative roll transitions and animates towards
@@ -251,6 +252,61 @@ export default function GameScreen({
     return null;
   }, [events, state]);
 
+  // Auto-move when there is exactly one legal move. Multiple options (for
+  // example a 6 or 1 that can either leave base or move a token already on
+  // the track) always stay a player choice. The attempt is keyed by state
+  // version so a failed action can be retried manually without looping.
+  const autoState = state;
+  const autoEliminatedIds =
+    autoState?.eliminated_player_ids ?? match.eliminated_player_ids ?? [];
+  const autoViewerTeam =
+    autoState?.teams.find((team) => teamHasPlayer(team, viewerPlayerId)) ?? null;
+  const autoViewerEliminated =
+    !localMode &&
+    viewerPlayerId !== null &&
+    (Boolean(match.is_spectator) ||
+      autoEliminatedIds.includes(viewerPlayerId) ||
+      Boolean(
+        autoViewerTeam?.players.some(
+          (player) => player.id === viewerPlayerId && player.eliminated,
+        ),
+      ) ||
+      Boolean(autoViewerTeam?.is_eliminated));
+  const autoMyTurn =
+    canAct &&
+    !autoViewerEliminated &&
+    !abandoned &&
+    inProgress &&
+    autoState !== null &&
+    autoState.current_player_id !== null &&
+    autoState.current_player_id === viewerPlayerId;
+  const autoMoves =
+    autoMyTurn &&
+    autoState?.phase === "AWAITING_MOVE" &&
+    !dice.isAnimating &&
+    !coinMovement.isAnimating &&
+    !submitting
+      ? match.legal_moves ?? []
+      : [];
+  const autoSingleMove = autoMoves.length === 1 ? autoMoves[0] : null;
+  const autoMoveKey =
+    autoSingleMove && autoState
+      ? `${match.match_id ?? ""}:${autoState.version}:${autoSingleMove.token_id}:${autoSingleMove.route}`
+      : null;
+  useEffect(() => {
+    if (!autoSingleMove || !autoMoveKey) return;
+    if (autoMoveAttemptedRef.current === autoMoveKey) return;
+    // Defer one macrotask so a fresh roll's animation has time to synchronously
+    // enter its active phase before we act; if the die starts rolling, the
+    // cleanup cancels this timer and the effect re-runs once it settles.
+    const timer = setTimeout(() => {
+      if (autoMoveAttemptedRef.current === autoMoveKey) return;
+      autoMoveAttemptedRef.current = autoMoveKey;
+      onMove(autoSingleMove);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [autoMoveKey, autoSingleMove, onMove]);
+
   if (!state) {
     return (
       <div className="game-screen" data-testid="game-screen">
@@ -294,6 +350,12 @@ export default function GameScreen({
     currentPlayer?.display_name ??
     currentTeam?.players.find((player) => player.id === state.current_player_id)?.display_name ??
     "—";
+  const currentIsBot = Boolean(
+    currentPlayer?.is_bot ||
+      currentTeam?.players.some(
+        (player) => player.id === state.current_player_id && player.is_bot,
+      ),
+  );
   const myTurn =
     effectiveCanAct &&
     inProgress &&
@@ -674,7 +736,14 @@ export default function GameScreen({
                     {currentTeam.house_name.slice(0, 1)}
                   </span>
                   <div>
-                    <p className="eyebrow">{currentPlayerName}&apos;s turn</p>
+                    <p className="eyebrow">
+                      {currentPlayerName}&apos;s turn
+                      {currentIsBot && (
+                        <span className="badge badge--ai" data-testid="current-player-ai">
+                          AI
+                        </span>
+                      )}
+                    </p>
                     <h3 style={{ color: currentTeam.colour_hex }}>
                       {currentTeam.name}
                       <small> · {currentTeam.house_name}</small>
@@ -691,8 +760,10 @@ export default function GameScreen({
                           : showSixStreak
                             ? `Six streak ${state.consecutive_sixes}/3 — a third six forfeits the turn.`
                             : localMode
-                              ? `${currentPlayerName}, take the device and roll.`
-                              : "Roll the dice to begin the turn."}
+                            ? currentIsBot
+                              ? `${currentPlayerName} is rolling the dice…`
+                              : `${currentPlayerName}, take the device and roll.`
+                            : "Roll the dice to begin the turn."}
                       </p>
                     )}
                     {state.phase === "AWAITING_MOVE" && (
@@ -705,11 +776,15 @@ export default function GameScreen({
                           data-value={state.dice_value ?? ""}
                           aria-label={`Dice result: ${state.dice_value}`}
                         >{state.dice_value}</strong>.{" "}
-                        {myTurn
-                          ? usableMoves.length > 0
-                            ? "Choose a highlighted token or a move below."
-                            : "No legal move available — the turn will pass."
-                          : `Waiting for ${currentPlayerName} to move.`}
+                        {currentIsBot
+                          ? `${currentPlayerName} (AI) is choosing a move…`
+                          : myTurn
+                            ? usableMoves.length === 1
+                              ? "Only one legal move — moving automatically."
+                              : usableMoves.length > 1
+                                ? "Choose a highlighted token or a move below."
+                                : "No legal move available — the turn will pass."
+                            : `Waiting for ${currentPlayerName} to move.`}
                       </p>
                     )}
                     {state.phase !== "AWAITING_ROLL" && state.phase !== "AWAITING_MOVE" && (
@@ -788,7 +863,14 @@ export default function GameScreen({
                       ? "You are eliminated — spectating the battle."
                       : state.current_player_id === viewerPlayerId
                         ? "Please wait…"
-                        : `Waiting for ${currentPlayerName} (${currentTeam.name}) to act.`}
+                        : currentIsBot
+                          ? `${currentPlayerName} (AI, ${currentTeam.name}) is taking its turn…`
+                          : `Waiting for ${currentPlayerName} (${currentTeam.name}) to act.`}
+                  </p>
+                )}
+                {localMode && currentIsBot && inProgress && (
+                  <p className="muted small waiting-hint" data-testid="ai-turn-hint">
+                    {currentPlayerName} (AI) is taking its turn automatically…
                   </p>
                 )}
               </>
@@ -851,10 +933,21 @@ export default function GameScreen({
                                 >
                                   {index > 0 ? " · " : ""}
                                   {player.display_name}
+                                  {player.is_bot && (
+                                    <span className="badge badge--ai">AI</span>
+                                  )}
                                   {player.eliminated ? " (out)" : ""}
                                 </span>
                               ))
-                            : team.players.map((player) => player.display_name).join(" · ")}
+                            : team.players.map((player, index) => (
+                                <span key={player.id}>
+                                  {index > 0 ? " · " : ""}
+                                  {player.display_name}
+                                  {player.is_bot && (
+                                    <span className="badge badge--ai">AI</span>
+                                  )}
+                                </span>
+                              ))}
                         {isOffline && <span className="offline-dot"> · offline</span>}
                       </small>
                     </div>

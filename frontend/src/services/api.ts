@@ -380,6 +380,21 @@ export const matchApi = {
   start(matchId: string, token: string): Promise<MatchView> {
     return api.post<MatchView>(`${API_PREFIX}/matches/${encodeURIComponent(matchId)}/start`, undefined, token);
   },
+  addBot(
+    matchId: string,
+    token: string,
+    options: { teamId?: string; seat?: number; displayName?: string } = {},
+  ): Promise<MatchView> {
+    return api.post<MatchView>(
+      `${API_PREFIX}/matches/${encodeURIComponent(matchId)}/bots`,
+      {
+        ...(options.teamId ? { team_id: options.teamId } : {}),
+        ...(options.seat !== undefined ? { seat: options.seat } : {}),
+        ...(options.displayName ? { display_name: options.displayName } : {}),
+      },
+      token,
+    );
+  },
   cancel(matchId: string, token: string, reason?: string): Promise<MatchView> {
     const trimmed = reason?.trim();
     return api.post<MatchView>(

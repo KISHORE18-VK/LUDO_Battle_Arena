@@ -34,6 +34,7 @@ from app.game_engine.six_house import (
     TeamSpec,
     TurnPhase,
     UnauthorizedActionError,
+    choose_bot_action,
     state_from_dict,
     state_to_dict,
     state_to_public_dict,
@@ -109,6 +110,10 @@ class MatchService:
         self._locks: dict[str, asyncio.Lock] = {}
         self._lobby_locks: dict[str, asyncio.Lock] = {}
         self._queue_lock = asyncio.Lock()
+        # Guards bot-only advance loops so concurrent triggers (action + sweep)
+        # never spin against each other; per-action idempotency is the final
+        # safety net across worker processes.
+        self._bot_locks: dict[str, asyncio.Lock] = {}
         # Application-layer subscribers (e.g. the realtime WebSocket hub).
         # Listeners receive committed snapshots only and never influence rules.
         self._listeners: list[
@@ -252,6 +257,11 @@ class MatchService:
             doc = await self.repo.get_match(match_id)
             if doc is not None:
                 await self._finalize_stats(doc, current)
+        # Reconciliation safety net: if it is now an AI player's turn, let it act.
+        try:
+            await self._advance_bots(match_id)
+        except Exception:  # noqa: BLE001 - never fail a claimed job on bot play
+            logger.exception("Bot advance after job failed for %s", match_id)
 
     # ------------------------------------------------------------------
     # update listeners (realtime push; observational only)
@@ -344,8 +354,29 @@ class MatchService:
             self._locks[match_id] = lock
         return lock
 
+    def _bot_lock_for(self, match_id: str) -> asyncio.Lock:
+        lock = self._bot_locks.get(match_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._bot_locks[match_id] = lock
+        return lock
+
     def _new_match_id(self) -> str:
         return f"m_{uuid.uuid4().hex[:16]}"
+
+    @staticmethod
+    def _new_bot_id() -> str:
+        return f"bot_{uuid.uuid4().hex[:12]}"
+
+    @staticmethod
+    def _bot_ids(doc: dict[str, Any]) -> set[str]:
+        """Player ids controlled by the AI for a match document."""
+        ids = set(doc.get("bot_player_ids") or [])
+        for team in doc.get("teams") or []:
+            for seat in team.get("seats") or []:
+                if seat.get("is_bot") and seat.get("player_id"):
+                    ids.add(seat["player_id"])
+        return ids
 
     async def _new_invite_code(self) -> str:
         for _ in range(40):
@@ -398,6 +429,7 @@ class MatchService:
                     "player_id": None if hide_player_ids else seat.get("player_id"),
                     "display_name": seat.get("display_name") or (seat.get("player_id") if not hide_player_ids else None),
                     "filled": filled,
+                    "is_bot": bool(seat.get("is_bot")),
                 }
             )
         return {
@@ -418,6 +450,7 @@ class MatchService:
                     "display_name": s["display_name"] or s["player_id"],
                     "team_id": team["id"],
                     "seat": s["seat"],
+                    "is_bot": bool(s.get("is_bot")),
                 }
                 for s in team["seats"]
                 if s.get("player_id")
@@ -430,10 +463,14 @@ class MatchService:
         """Build the participant-facing match view (includes invite code)."""
         public_state: Optional[dict[str, Any]] = None
         legal_moves: list[dict[str, Any]] = []
+        bot_ids = self._bot_ids(doc)
         state_dict = doc.get("state")
         if state_dict is not None:
             state = state_from_dict(state_dict)
             public_state = state_to_public_dict(state, self.board)
+            for team in public_state["teams"]:
+                for player in team["players"]:
+                    player["is_bot"] = player.get("id") in bot_ids
             if state.phase == TurnPhase.AWAITING_MOVE and not state.is_complete:
                 legal_moves = [option.to_dict() for option in self.engine.legal_moves(state)]
 
@@ -445,6 +482,7 @@ class MatchService:
                     "display_name": p["display_name"],
                     "team_id": p["team_id"],
                     "seat": p["seat"],
+                    "is_bot": p["id"] in bot_ids,
                     "eliminated": bool(p.get("eliminated", False)),
                     "elimination_reason": p.get("elimination_reason"),
                 }
@@ -459,6 +497,7 @@ class MatchService:
                     "display_name": s["display_name"] or s["player_id"],
                     "team_id": t["id"],
                     "seat": s["seat"],
+                    "is_bot": bool(s.get("is_bot")) or s["player_id"] in bot_ids,
                 }
                 for t in doc.get("teams", [])
                 for s in t["seats"]
@@ -476,6 +515,13 @@ class MatchService:
             offline_map = doc.get("offline_since") or {}
             offline_remove = int(settings.offline_elimination_seconds)
             for pid in doc.get("player_ids", []):
+                if pid in bot_ids:
+                    presence[pid] = {
+                        "online": True,
+                        "offline_since": None,
+                        "reconnect_deadline": None,
+                    }
+                    continue
                 if pid in offline_map:
                     since = _as_utc(offline_map[pid])
                     reference = max(since, opp_started) if opp_started is not None else since
@@ -524,7 +570,9 @@ class MatchService:
             active_pids = [
                 p.get("player_id")
                 for p in players
-                if not p.get("eliminated") and p.get("player_id")
+                if not p.get("eliminated")
+                and p.get("player_id")
+                and p.get("player_id") not in bot_ids
             ]
             offline_map = doc.get("offline_since") or {}
             if active_pids and all(pid in offline_map for pid in active_pids):
@@ -629,6 +677,8 @@ class MatchService:
         teams_docs: list[dict[str, Any]] = []
         used_houses: set[int] = set()
         seen_players: set[str] = set()
+        bot_player_ids: list[str] = []
+        bot_count = 0
         random_houses = (
             self._assignment_rng.sample(range(self.board.house_count), len(request.teams))
             if request.assignment_mode == "RANDOM"
@@ -655,6 +705,24 @@ class MatchService:
             if request.assignment_mode == "RANDOM":
                 self._assignment_rng.shuffle(seat_specs)
             for seat_idx, seat in enumerate(seat_specs):
+                display = (seat.display_name or "").strip() or None
+                if seat.is_bot:
+                    bot_count += 1
+                    pid = self._new_bot_id()
+                    while pid in seen_players:
+                        pid = self._new_bot_id()
+                    seen_players.add(pid)
+                    bot_player_ids.append(pid)
+                    display = display or f"AI Bot {bot_count}"
+                    seats.append(
+                        {
+                            "seat": seat_idx,
+                            "player_id": pid,
+                            "display_name": display,
+                            "is_bot": True,
+                        }
+                    )
+                    continue
                 pid = seat.player_id.strip() if isinstance(seat.player_id, str) else None
                 pid = pid or None
                 if pid is not None:
@@ -664,8 +732,14 @@ class MatchService:
                             code="DUPLICATE_PLAYER",
                         )
                     seen_players.add(pid)
-                display = (seat.display_name or "").strip() or None
-                seats.append({"seat": seat_idx, "player_id": pid, "display_name": display})
+                seats.append(
+                    {
+                        "seat": seat_idx,
+                        "player_id": pid,
+                        "display_name": display,
+                        "is_bot": False,
+                    }
+                )
             house = self.board.houses[house_index]
             teams_docs.append(
                 {
@@ -730,6 +804,7 @@ class MatchService:
             "invite_code": invite_code,
             "host_player_id": host_player_id,
             "player_ids": list(dict.fromkeys(player_ids)),
+            "bot_player_ids": list(dict.fromkeys(bot_player_ids)),
             "status": "LOBBY",
             "revision": 0,
             "state_version": 0,
@@ -773,6 +848,132 @@ class MatchService:
         await self._schedule_waiting_job(match_id, now)
         await self._notify(match_id, doc, [], "room_created")
         return self._view(doc, host_player_id)
+
+    async def add_bot(
+        self,
+        actor_player_id: str,
+        match_id: str,
+        *,
+        team_id: Optional[str] = None,
+        seat_index: Optional[int] = None,
+        display_name: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Fill one open lobby seat with an AI-controlled player (host only)."""
+        async with self._lock_for(match_id):
+            doc = await self.repo.get_match(match_id)
+            if doc is None:
+                raise MatchNotFoundError("Match not found")
+            if actor_player_id != doc.get("host_player_id"):
+                raise MatchForbiddenError("Only the host may add AI players", code="HOST_ONLY")
+            if doc.get("status") != "LOBBY":
+                raise MatchConflictError(
+                    "AI players can only be added while the room is waiting",
+                    code="ROOM_NOT_IN_LOBBY",
+                )
+            now = self.now()
+            teams = copy.deepcopy(doc["teams"])
+            assignment_mode = doc.get("config", {}).get("assignment_mode", "MANUAL")
+            target: Optional[dict[str, Any]] = None
+            chosen: Optional[dict[str, Any]] = None
+            if assignment_mode == "RANDOM":
+                if team_id is not None or seat_index is not None:
+                    raise MatchValidationError(
+                        "Seat selection is disabled for random assignment",
+                        code="RANDOM_ASSIGNMENT_LOCKED",
+                    )
+                open_seats = [
+                    (team, seat)
+                    for team in teams
+                    for seat in team["seats"]
+                    if seat.get("player_id") is None
+                ]
+                if not open_seats:
+                    raise MatchConflictError("Room is full", code="ROOM_FULL")
+                target, chosen = self._assignment_rng.choice(open_seats)
+            elif team_id:
+                target = next((t for t in teams if t["id"] == team_id), None)
+                if target is None:
+                    raise MatchValidationError(f"Unknown team: {team_id}", code="UNKNOWN_TEAM")
+                if seat_index is not None:
+                    chosen = next(
+                        (
+                            s
+                            for s in target["seats"]
+                            if s.get("player_id") is None and s["seat"] == seat_index
+                        ),
+                        None,
+                    )
+                    if chosen is None:
+                        raise MatchConflictError(
+                            "Selected seat is unavailable", code="SEAT_UNAVAILABLE"
+                        )
+                else:
+                    chosen = next(
+                        (s for s in target["seats"] if s.get("player_id") is None), None
+                    )
+                    if chosen is None:
+                        raise MatchConflictError("Team is full", code="TEAM_FULL")
+            elif seat_index is not None:
+                raise MatchValidationError("Choose a team before choosing a seat", code="TEAM_REQUIRED")
+            else:
+                target = next(
+                    (
+                        t
+                        for t in teams
+                        if any(s.get("player_id") is None for s in t["seats"])
+                    ),
+                    None,
+                )
+                if target is None:
+                    raise MatchConflictError("Room is full", code="ROOM_FULL")
+                chosen = next(s for s in target["seats"] if s.get("player_id") is None)
+
+            existing_ids = {
+                s["player_id"] for t in teams for s in t["seats"] if s.get("player_id")
+            }
+            bot_id = self._new_bot_id()
+            while bot_id in existing_ids:
+                bot_id = self._new_bot_id()
+            existing_bots = self._bot_ids({**doc, "teams": teams})
+            bot_name = (display_name or "").strip() or f"AI Bot {len(existing_bots) + 1}"
+            chosen["player_id"] = bot_id
+            chosen["display_name"] = bot_name
+            chosen["is_bot"] = True
+            player_ids = [
+                s["player_id"] for t in teams for s in t["seats"] if s.get("player_id")
+            ]
+            bot_player_ids = list(
+                dict.fromkeys([*(doc.get("bot_player_ids") or []), bot_id])
+            )
+            updated = await self.repo.update_match(
+                match_id,
+                doc["revision"],
+                {
+                    "teams": teams,
+                    "player_ids": player_ids,
+                    "bot_player_ids": bot_player_ids,
+                    "updated_at": now,
+                },
+            )
+            if not updated:
+                raise MatchConflictError("Concurrent update; retry", code="CONCURRENT_UPDATE")
+            await self._audit(
+                match_id,
+                actor_player_id,
+                "BOT_ADDED",
+                now,
+                {"team_id": target["id"], "seat": chosen["seat"], "bot_player_id": bot_id},
+            )
+            new_doc = {
+                **doc,
+                "teams": teams,
+                "player_ids": player_ids,
+                "bot_player_ids": bot_player_ids,
+                "updated_at": now,
+                "revision": doc["revision"] + 1,
+            }
+            await self._notify(match_id, new_doc, [], "bot_added")
+            return self._view(new_doc, actor_player_id)
 
     async def preview_invite(self, invite_code: str) -> dict[str, Any]:
         doc = await self.repo.get_match_by_invite_code(invite_code.strip().upper())
@@ -894,6 +1095,14 @@ class MatchService:
             return self._view(new_doc, player_id)
 
     async def start_match(self, actor_player_id: str, match_id: str) -> dict[str, Any]:
+        view = await self._start_match_locked(actor_player_id, match_id)
+        await self._advance_bots(match_id)
+        fresh = await self.repo.get_match(match_id)
+        return self._view(fresh, actor_player_id) if fresh is not None else view
+
+    async def _start_match_locked(
+        self, actor_player_id: str, match_id: str
+    ) -> dict[str, Any]:
         async with self._lock_for(match_id):
             doc = await self.repo.get_match(match_id)
             if doc is None:
@@ -940,6 +1149,7 @@ class MatchService:
                                 "seat": seat_idx,
                                 "player_id": player.id,
                                 "display_name": player.name,
+                                "is_bot": bool(filled[seat_idx].get("is_bot")),
                             }
                             for seat_idx, player in enumerate(players)
                         ],
@@ -952,6 +1162,12 @@ class MatchService:
                 )
             player_ids = [
                 s["player_id"] for team in kept_teams for s in team["seats"] if s.get("player_id")
+            ]
+            bot_player_ids = [
+                s["player_id"]
+                for team in kept_teams
+                for s in team["seats"]
+                if s.get("player_id") and s.get("is_bot")
             ]
             config = doc["config"]
             try:
@@ -970,6 +1186,7 @@ class MatchService:
             set_fields: dict[str, Any] = {
                 "teams": kept_teams,
                 "player_ids": player_ids,
+                "bot_player_ids": bot_player_ids,
                 "state": state_to_dict(result.state),
                 "status": "IN_PROGRESS",
                 "state_version": result.state.version,
@@ -1576,7 +1793,147 @@ class MatchService:
             )
         return {**copy.deepcopy(existing["response"]), "replayed": True}
 
+    _MAX_BOT_STEPS_PER_ADVANCE = 512
+
     async def _action(
+        self,
+        *,
+        match_id: str,
+        actor_player_id: str,
+        client_action_id: str,
+        action: str,
+        payload: dict[str, Any],
+        expected_version: Optional[int],
+        apply_fn: Callable[[Any], Any],
+        guard: Optional[Callable[[dict[str, Any]], None]] = None,
+        audit_action: Optional[str] = None,
+        audit_details: Optional[dict[str, Any]] = None,
+        system: bool = False,
+        advance_bots: bool = True,
+    ) -> dict[str, Any]:
+        """Apply one action, then let any consecutive AI turns play out.
+
+        Bot advancement happens after the per-match action lock has been
+        released so the bot loop can safely re-enter ``_action``.
+        """
+        response = await self._apply_action(
+            match_id=match_id,
+            actor_player_id=actor_player_id,
+            client_action_id=client_action_id,
+            action=action,
+            payload=payload,
+            expected_version=expected_version,
+            apply_fn=apply_fn,
+            guard=guard,
+            audit_action=audit_action,
+            audit_details=audit_details,
+            system=system,
+        )
+        if advance_bots:
+            await self._advance_bots(match_id)
+            fresh = await self.repo.get_match(match_id)
+            if fresh is not None:
+                response["match"] = self._view(fresh, actor_player_id)
+        return response
+
+    async def _advance_bots(self, match_id: str) -> None:
+        """Play consecutive AI turns until a human decision is due or complete.
+
+        Each step selects only among engine-generated legal moves, so a bot can
+        never perform an illegal action.  Action ids are deterministic per
+        state version and action kind, making retries and multi-process
+        sweeps idempotent.
+        """
+        for _ in range(self._MAX_BOT_STEPS_PER_ADVANCE):
+            retry = False
+            async with self._bot_lock_for(match_id):
+                doc = await self.repo.get_match(match_id)
+                if doc is None or doc.get("status") != "IN_PROGRESS":
+                    return
+                state_dict = doc.get("state")
+                if not state_dict:
+                    return
+                current_player = state_dict.get("current_player_id")
+                if not current_player or current_player not in self._bot_ids(doc):
+                    return
+                state = state_from_dict(state_dict)
+                try:
+                    choice = choose_bot_action(state, self.board)
+                except Exception:  # noqa: BLE001 - never crash action/sweep paths
+                    logger.exception("Bot decision failed for %s", match_id)
+                    return
+                if choice is None:
+                    return
+                kind, option = choice
+                action_id = f"auto-bot:{match_id}:{state.version}:{kind}"
+                try:
+                    if kind == "roll_dice":
+                        await self._action(
+                            match_id=match_id,
+                            actor_player_id=current_player,
+                            client_action_id=action_id,
+                            action="roll_dice",
+                            payload={},
+                            expected_version=None,
+                            apply_fn=lambda s, pid=current_player: self.engine.roll_dice(s, pid),
+                            system=True,
+                            advance_bots=False,
+                        )
+                    elif kind == "move_token" and option is not None:
+                        token_index = option.token_index
+                        route = option.route.value
+                        await self._action(
+                            match_id=match_id,
+                            actor_player_id=current_player,
+                            client_action_id=action_id,
+                            action="move_token",
+                            payload={"token_index": token_index, "route": route},
+                            expected_version=None,
+                            apply_fn=lambda s, pid=current_player, ti=token_index, r=route: (
+                                self.engine.move_token(s, pid, ti, r)
+                            ),
+                            system=True,
+                            advance_bots=False,
+                        )
+                    else:
+                        await self._action(
+                            match_id=match_id,
+                            actor_player_id=current_player,
+                            client_action_id=action_id,
+                            action="skip_turn",
+                            payload={},
+                            expected_version=None,
+                            apply_fn=lambda s, pid=current_player: self.engine.skip_turn(
+                                s, pid, reason="SKIP"
+                            ),
+                            system=True,
+                            advance_bots=False,
+                        )
+                except MatchServiceError as exc:
+                    if exc.code == "CONCURRENT_UPDATE":
+                        retry = True
+                    elif exc.code in (
+                        "MATCH_COMPLETE",
+                        "MATCH_NOT_ACTIVE",
+                        "ACTION_IN_FLIGHT",
+                        "STALE_STATE",
+                    ):
+                        return
+                    else:
+                        logger.warning(
+                            "Bot action failed for %s (%s): %s",
+                            match_id,
+                            current_player,
+                            exc,
+                        )
+                        return
+                except ArenaEngineError as exc:
+                    logger.warning("Bot engine action failed for %s: %s", match_id, exc)
+                    return
+            if retry:
+                continue
+
+    async def _apply_action(
         self,
         *,
         match_id: str,
@@ -1818,6 +2175,9 @@ class MatchService:
         self, match_id: str, player_id: str, now: Optional[datetime] = None
     ) -> None:
         stamp = _as_utc(now or self.now())
+        current = await self.repo.get_match(match_id)
+        if current is not None and player_id in self._bot_ids(current):
+            return
 
         def mutate(offline: dict[str, Any]) -> bool:
             if player_id in offline:
@@ -1903,6 +2263,16 @@ class MatchService:
 
     async def _expire_current_decision(
         self, match_id: str, doc: dict[str, Any], now: datetime
+    ) -> Optional[dict[str, Any]]:
+        updated = await self._expire_decision_locked(match_id, now)
+        if updated is None:
+            return None
+        await self._advance_bots(match_id)
+        fresh = await self.repo.get_match(match_id)
+        return fresh or updated
+
+    async def _expire_decision_locked(
+        self, match_id: str, now: datetime
     ) -> Optional[dict[str, Any]]:
         """Auto-skip the expired decision and advance to the next player.
 
@@ -2005,6 +2375,7 @@ class MatchService:
     # Phase 4 lifecycle policies
     # ------------------------------------------------------------------
     def _active_player_ids(self, doc: dict[str, Any]) -> list[str]:
+        bot_ids = self._bot_ids(doc)
         state_dict = doc.get("state")
         if state_dict:
             try:
@@ -2013,11 +2384,11 @@ class MatchService:
                     p.id
                     for team in state.teams
                     for p in team.players
-                    if not p.eliminated
+                    if not p.eliminated and p.id not in bot_ids
                 ]
             except Exception:  # noqa: BLE001 - legacy/incomplete state
                 pass
-        return list(doc.get("player_ids") or [])
+        return [pid for pid in (doc.get("player_ids") or []) if pid not in bot_ids]
 
     def _is_player_eliminated(self, doc: dict[str, Any], player_id: str) -> bool:
         state_dict = doc.get("state")
@@ -2187,6 +2558,8 @@ class MatchService:
     ) -> bool:
         doc = await self.repo.get_match(match_id)
         if doc is None or doc.get("status") != "IN_PROGRESS":
+            return False
+        if player_id in self._bot_ids(doc):
             return False
         offline = doc.get("offline_since") or {}
         if player_id not in offline:
@@ -2394,6 +2767,14 @@ class MatchService:
             except MatchServiceError as exc:
                 if exc.code != "MATCH_COMPLETE":
                     logger.warning("Turn timeout sweep failed for %s: %s", match_id, exc)
+
+        # --- AI turn reconciliation -------------------------------------
+        for original in active:
+            match_id = original["match_id"]
+            try:
+                await self._advance_bots(match_id)
+            except Exception:  # noqa: BLE001 - keep sweeping other rooms
+                logger.exception("Bot advance sweep failed for %s", match_id)
 
         # --- idempotent ranked stats reconciliation ----------------------
         try:

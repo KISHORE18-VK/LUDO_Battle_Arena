@@ -56,6 +56,8 @@ export interface SeatView {
   player_id: string | null;
   display_name: string | null;
   filled: boolean;
+  /** True when this seat is controlled by the server/local AI. */
+  is_bot?: boolean;
 }
 
 export interface TeamPlayer {
@@ -63,6 +65,8 @@ export interface TeamPlayer {
   display_name: string;
   team_id: string;
   seat: number;
+  /** True when this player is controlled by the AI. */
+  is_bot?: boolean;
   /** Phase 4 per-player elimination/abandonment state (additive). */
   eliminated?: boolean;
   elimination_reason?: string | null;
@@ -93,6 +97,8 @@ export interface PlayerSeat {
   display_name: string;
   team_id: string;
   seat: number;
+  /** True when this player is controlled by the AI. */
+  is_bot?: boolean;
 }
 
 export type MoveRoute = "BASE_EXIT" | "MAIN_TRACK" | "ENTER_LANE" | "HOME_LANE";
@@ -457,7 +463,7 @@ export interface AvatarUploadResponse {
 export interface TeamSpecInput {
   name?: string;
   house?: HouseId | string;
-  players: Array<{ player_id?: string; display_name?: string }>;
+  players: Array<{ player_id?: string; display_name?: string; is_bot?: boolean }>;
 }
 
 export interface CreateMatchInput {

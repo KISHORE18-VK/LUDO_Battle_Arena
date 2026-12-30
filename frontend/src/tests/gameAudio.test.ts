@@ -181,21 +181,23 @@ describe("game audio engine", () => {
     expect(FakeAudioContext.instances).toHaveLength(1);
     const context = FakeAudioContext.instances[0];
     expect(context.state).toBe("running");
-    // 12 tone clacks + 1 whoosh noise + 12 click noises.
-    expect(context.oscillators).toHaveLength(12);
-    expect(context.noiseSources).toHaveLength(13);
-    expect(context.oscillators[0].started[0]).toBeCloseTo(1.5 + 0.1, 6);
-    expect(context.oscillators.at(-1)!.started[0]).toBeCloseTo(1.5 + 1.29, 6);
+    // Filtered-noise board impacts only: no pitched oscillator tones.
+    expect(context.oscillators).toHaveLength(0);
+    expect(context.noiseSources).toHaveLength(40);
+    expect(context.noiseSources[0].started[0]).toBeCloseTo(1.5 + 0.01, 6);
+    expect(context.noiseSources.at(-1)!.started[0]).toBeCloseTo(1.5 + 1.29, 6);
     // The final settled clack ends before the result phase begins (1450 ms).
-    expect(context.oscillators.at(-1)!.stopCalls.at(-1)!).toBeLessThanOrEqual(1.5 + 1.45);
+    expect(context.noiseSources.at(-1)!.stopCalls.at(-1)!).toBeLessThanOrEqual(1.5 + 1.45);
 
-    const before = context.oscillators.length;
+    const beforeNoise = context.noiseSources.length;
     expect(
       audio.playCoinSteps({ houseId: "DRAKONIS", tokenIndex: 2, stepCount: 4 }),
     ).toBe(true);
-    const coinOscillators = context.oscillators.slice(before);
-    expect(coinOscillators).toHaveLength(4);
-    expect(coinOscillators.map((oscillator) => oscillator.started[0])).toEqual([
+    const coinSources = context.noiseSources.slice(beforeNoise);
+    // Coin taps are wooden filtered-noise knocks too: 3 layers per step, no tones.
+    expect(context.oscillators).toHaveLength(0);
+    expect(coinSources).toHaveLength(12);
+    expect([...new Set(coinSources.map((source) => source.started[0]))]).toEqual([
       1.5 + 0.18,
       1.5 + 0.36,
       1.5 + 0.54,
@@ -207,22 +209,25 @@ describe("game audio engine", () => {
     installFakeAudioContext();
     const audio = await loadAudioModule();
     audio.playDiceRoll(3);
-    audio.playCoinSteps({ houseId: "NORTHWOLF", tokenIndex: 0, stepCount: 3 });
     const context = FakeAudioContext.instances[0];
-    const firstDice = [...context.oscillators.slice(0, 12)];
-    const coin = context.oscillators.slice(12);
+    const diceNoiseCount = context.noiseSources.length;
+    audio.playCoinSteps({ houseId: "NORTHWOLF", tokenIndex: 0, stepCount: 3 });
+    const firstDice = [...context.noiseSources.slice(0, diceNoiseCount)];
+    const coinNoise = context.noiseSources.slice(diceNoiseCount);
+    expect(coinNoise).toHaveLength(9);
+    expect(context.oscillators).toHaveLength(0);
     expect(firstDice.some((source) => source.wasCut())).toBe(false);
-    expect(coin.some((source) => source.wasCut())).toBe(false);
+    expect(coinNoise.some((source) => source.wasCut())).toBe(false);
 
     // A new roll cuts only the previous dice sounds.
     audio.playDiceSettle(5);
     expect(firstDice.every((source) => source.wasCut())).toBe(true);
-    expect(coin.some((source) => source.wasCut())).toBe(false);
+    expect(coinNoise.some((source) => source.wasCut())).toBe(false);
 
     // Stopping the coin channel leaves the current dice settle untouched.
-    const settle = context.oscillators.at(-1)!;
+    const settle = context.noiseSources.at(-1)!;
     audio.stopGameSfx("coin");
-    expect(coin.every((source) => source.wasCut())).toBe(true);
+    expect(coinNoise.every((source) => source.wasCut())).toBe(true);
     expect(settle.wasCut()).toBe(false);
 
     // Global stop cuts whatever remains.

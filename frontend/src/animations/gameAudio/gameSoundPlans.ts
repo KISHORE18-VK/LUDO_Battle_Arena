@@ -9,7 +9,6 @@
 import type { HouseId } from "@/types";
 import { COIN_MOVEMENT } from "../coins/constants/coinAnimationConfig";
 import {
-  degreeFreq,
   profileFor,
   type NoiseEvent,
   type ToneEvent,
@@ -18,15 +17,6 @@ import type { DiceValue } from "../dice/constants/diceConfig";
 
 /** The subset of sound events used by game feedback (no bells/reverb tails). */
 export type GameSoundEvent = ToneEvent | NoiseEvent;
-
-const tone = (
-  at: number,
-  freq: number,
-  duration: number,
-  wave: ToneEvent["wave"],
-  volume: number,
-  extra: Partial<ToneEvent> = {},
-): ToneEvent => ({ kind: "tone", at, freq, duration, wave, volume, ...extra });
 
 const noise = (
   at: number,
@@ -40,50 +30,106 @@ const noise = (
 /* ------------------------------- dice roll ------------------------------- */
 
 /**
- * Contact instants (seconds) for the tumbling die. They follow the dice
- * lifecycle: launch + roll (0-850ms), decaying bounces (850-1180ms), then a
- * final settle clack (1180-1450ms) that lands before RESULT_DISPLAYED.
- * The last offset leaves room for the tone tail inside DICE_TIMING.totalMs.
+ * Contact instants (seconds) for the tumbling die on a wooden board. They
+ * follow the dice lifecycle: launch + roll (0-850ms), decaying bounces
+ * (850-1180ms), then a final settle clack that lands before RESULT_DISPLAYED.
+ * The last offset leaves room for the tail inside DICE_TIMING.totalMs.
  */
-const DICE_CLACK_OFFSETS: readonly number[] = [
-  0.1, 0.27, 0.42, 0.56, 0.69, 0.8, 0.9, 0.99, 1.07, 1.15, 1.21, 1.29,
+const DICE_CONTACT_OFFSETS: readonly number[] = [
+  0.04, 0.105, 0.18, 0.265, 0.36, 0.47, 0.59, 0.725, 0.875, 1.04, 1.215, 1.29,
 ];
 
-/** Neutral ivory/wood die roll: throw whoosh, tumbling clacks, settle accent. */
+/** Per-contact timbre jitter so repeated bounces never sound mechanical. */
+const DICE_CONTACT_JITTER: readonly number[] = [
+  0.94, 1.07, 0.98, 1.1, 0.89, 1.04, 0.96, 1.09, 0.92, 1.03, 0.95, 1.0,
+];
+
+/**
+ * Wooden-dice-on-wooden-board clatter built from resonant filtered-noise
+ * knocks only (no pitched tones, no highpass hiss, no sharp plastic tick).
+ * Each contact layers a rounded low wood body (~360 Hz, high Q), a hollow
+ * woody "tock" an octave above, a soft contact transient while bounces still
+ * have energy, and a low board resonance on the heaviest hits. The final flat
+ * settle lands slightly firmer and longer than the preceding dying bounce.
+ */
 export function diceRollSoundPlan(value: DiceValue | null = null): GameSoundEvent[] {
+  const face = (value ?? 3) - 3;
   const events: GameSoundEvent[] = [
-    noise(0, 620, 0.18, "bandpass", 0.022, { sweepTo: 1900, q: 0.9 }),
+    // Faint wooden roll as the die leaves the hand and skims the board.
+    noise(0.01, 420 + face * 8, 0.16, "bandpass", 0.01, {
+      sweepTo: 270,
+      q: 1.0,
+    }),
   ];
-  // The authoritative face only nudges tuning, so every roll sounds like the
-  // same physical die while different results vary slightly in pitch.
-  const basePitch = 202 + ((value ?? 3) - 3) * 8;
-  DICE_CLACK_OFFSETS.forEach((at, index) => {
-    const final = index === DICE_CLACK_OFFSETS.length - 1;
-    const progress = index / (DICE_CLACK_OFFSETS.length - 1);
-    const pitch = basePitch * (1 + progress * 0.38) * (final ? 1.12 : 1);
-    const weight = final ? 1.3 : 1 - progress * 0.35;
+
+  DICE_CONTACT_OFFSETS.forEach((at, index) => {
+    const final = index === DICE_CONTACT_OFFSETS.length - 1;
+    const progress = index / (DICE_CONTACT_OFFSETS.length - 1);
+    const jitter = DICE_CONTACT_JITTER[index] ?? 1;
+    const weight = final ? 0.94 : Math.max(0.3, 1 - progress * 0.5);
+    const bodyCenter = Math.round((365 + face * 7) * jitter);
+
+    // Rounded wooden body of the die meeting the board.
     events.push(
-      tone(at, pitch, final ? 0.095 : 0.055, "triangle", 0.06 * weight, {
-        slideTo: pitch * 0.62,
-        attack: 0.002,
-      }),
-      noise(at, 2800 + progress * 900, final ? 0.035 : 0.022, "highpass", 0.028 * weight, {
-        q: 0.8,
-      }),
+      noise(
+        at,
+        bodyCenter,
+        final ? 0.09 : 0.062,
+        "bandpass",
+        (final ? 0.078 : 0.066) * weight,
+        { q: 3.1 },
+      ),
     );
+    // Second woody mode gives the hollow "tock" character.
+    events.push(
+      noise(
+        at,
+        Math.round(bodyCenter * 2.05),
+        final ? 0.065 : 0.048,
+        "bandpass",
+        (final ? 0.062 : 0.05) * weight,
+        { q: 3.8 },
+      ),
+    );
+    // Soft wooden contact transient; fades out as bounces lose energy.
+    if (progress < 0.68 || final) {
+      events.push(
+        noise(
+          at,
+          Math.round(bodyCenter * 3.9),
+          final ? 0.03 : 0.022,
+          "bandpass",
+          0.02 * weight,
+          { q: 2.2 },
+        ),
+      );
+    }
+    // Low board resonance on the heaviest impacts and the final settle.
+    if (progress < 0.38 || final) {
+      events.push(
+        noise(
+          at,
+          Math.round((165 + face * 4) * jitter),
+          0.072,
+          "lowpass",
+          0.032 * weight,
+          { q: 1.0 },
+        ),
+      );
+    }
   });
   return events;
 }
 
-/** Short single-die clack for reduced-motion / instant-settle rolls. */
+/** Short single wooden-die knock on the board for reduced-motion rolls. */
 export function diceSettleSoundPlan(value: DiceValue | null = null): GameSoundEvent[] {
-  const pitch = 202 + ((value ?? 3) - 3) * 8;
+  const face = (value ?? 3) - 3;
+  const bodyCenter = 365 + face * 7;
   return [
-    tone(0, pitch, 0.09, "triangle", 0.07, {
-      slideTo: pitch * 0.62,
-      attack: 0.002,
-    }),
-    noise(0, 3200, 0.03, "highpass", 0.03, { q: 0.8 }),
+    noise(0, bodyCenter, 0.082, "bandpass", 0.08, { q: 3.1 }),
+    noise(0, Math.round(bodyCenter * 2.05), 0.06, "bandpass", 0.065, { q: 3.8 }),
+    noise(0, Math.round(bodyCenter * 3.9), 0.026, "bandpass", 0.026, { q: 2.2 }),
+    noise(0, 165 + face * 4, 0.065, "lowpass", 0.035, { q: 1.0 }),
   ];
 }
 
@@ -92,8 +138,8 @@ export function diceSettleSoundPlan(value: DiceValue | null = null): GameSoundEv
 /** Hard cap so malformed payloads can never schedule an unbounded plan. */
 export const COIN_STEP_MAX_COUNT = 64;
 
-/** Gentle scale walk so repeated hops stay musical rather than monotone. */
-const COIN_STEP_WALK: readonly number[] = [0, 1, 2, 1, 0, 2];
+/** Tiny per-hop variation so repeated wooden taps feel hand-made. */
+const COIN_TAP_JITTER: readonly number[] = [1, 1.025, 0.98, 1.015, 0.99, 1.02];
 
 export interface CoinStepSoundInput {
   readonly houseId: HouseId;
@@ -106,10 +152,13 @@ export interface CoinStepSoundInput {
 }
 
 /**
- * One short house-tuned landing tap per authoritative step. Step i lands at
- * `(i + 1) * stepMs`, matching the coin animation's hop boundaries; the final
- * landing is slightly longer and accented. The tail fits inside the animation's
- * settle window (COIN_MOVEMENT.settleMs).
+ * One wooden-token tap on the wooden board per authoritative step. Step i
+ * lands at `(i + 1) * stepMs`, matching the coin animation's hop boundaries;
+ * the final landing is slightly lower, longer and louder. Each tap is a
+ * resonant filtered-noise knock (no pitched tones) whose pitch is derived
+ * from the house root and token index, so houses/tokens stay distinct while
+ * every step still reads as wood on wood. Fits inside the animation's settle
+ * window (COIN_MOVEMENT.settleMs).
  */
 export function coinStepSoundPlan(input: CoinStepSoundInput): GameSoundEvent[] {
   const profile = profileFor(input.houseId);
@@ -120,22 +169,46 @@ export function coinStepSoundPlan(input: CoinStepSoundInput): GameSoundEvent[] {
     Number.isFinite(rawStepMs) && rawStepMs > 0 ? rawStepMs : COIN_MOVEMENT.stepMs;
   const tokenIndex =
     ((Math.max(0, Math.trunc(input.tokenIndex ?? 0)) % 4) + 4) % 4;
+  // Map each house tuning root onto a warm wooden tap range (~290-450 Hz).
+  const houseBase = 290 + (profile.root - 174.61) * 0.6;
+  const base = houseBase + tokenIndex * 24;
 
   const events: GameSoundEvent[] = [];
   for (let index = 0; index < count; index += 1) {
     const accent = index === count - 1;
     const at = ((index + 1) * stepMs) / 1000;
-    const degree =
-      4 + tokenIndex + COIN_STEP_WALK[index % COIN_STEP_WALK.length];
-    const freq = degreeFreq(profile, degree);
+    const jitter = COIN_TAP_JITTER[index % COIN_TAP_JITTER.length];
+    // The final press sits a touch lower and fuller, like a piece set down flat.
+    const bodyCenter = Math.round(base * jitter * (accent ? 0.94 : 1));
+
     events.push(
-      tone(at, freq, accent ? 0.11 : 0.07, profile.pad, accent ? 0.075 : 0.05, {
-        slideTo: freq * 0.7,
-        attack: 0.002,
-      }),
-      noise(at, 2800 + (index % 3) * 280, accent ? 0.03 : 0.018, "highpass", accent ? 0.032 : 0.022, {
-        q: 0.9,
-      }),
+      // Rounded wooden body of the piece meeting the board.
+      noise(
+        at,
+        bodyCenter,
+        accent ? 0.075 : 0.05,
+        "bandpass",
+        accent ? 0.078 : 0.055,
+        { q: 3.2 },
+      ),
+      // Hollow woody knock an octave above for the crisp "tok".
+      noise(
+        at,
+        Math.round(bodyCenter * 2.05),
+        accent ? 0.055 : 0.038,
+        "bandpass",
+        accent ? 0.062 : 0.042,
+        { q: 3.9 },
+      ),
+      // Soft contact transient so each hop has a clear attack.
+      noise(
+        at,
+        Math.round(bodyCenter * 3.9),
+        accent ? 0.028 : 0.02,
+        "bandpass",
+        accent ? 0.026 : 0.018,
+        { q: 2.2 },
+      ),
     );
   }
   return events;

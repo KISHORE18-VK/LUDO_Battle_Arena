@@ -112,6 +112,39 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(options.every((option) => !(option as HTMLButtonElement).disabled)).toBe(true);
   });
 
+  it("auto-moves the single legal move only after the roll animation settles", () => {
+    vi.useFakeTimers();
+    const single = cloneMatch(views.rolled.match);
+    single.legal_moves = [single.legal_moves[0]];
+    const { rerenderWith, onMove } = renderScreen();
+    rerenderWith({ match: single, events: eventsUpTo(single.last_event_seq) });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "ROLLING");
+    expect(onMove).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.rollMs + DICE_TIMING.bounceMs);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "SETTLING");
+    expect(onMove).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.settleMs);
+    });
+    expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
+    expect(onMove).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledWith(single.legal_moves[0]);
+
+    // Finishing the result hold/fade never resubmits the same move.
+    act(() => {
+      vi.advanceTimersByTime(DICE_TIMING.resultHoldMs + DICE_TIMING.fadeOutMs);
+    });
+    expect(onMove).toHaveBeenCalledTimes(1);
+  });
+
   it("animates only on a new authoritative roll, holds the result, fades out and leaves the board clean", () => {
     vi.useFakeTimers();
     const { rerenderWith, onMove } = renderScreen();

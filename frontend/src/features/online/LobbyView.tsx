@@ -16,6 +16,7 @@ export interface LobbyViewProps {
   /** Optional header controls (e.g. online voice chat) rendered in the aside. */
   headerExtra?: ReactNode;
   onStart: () => void;
+  onAddBot?: (options?: { teamId?: string; seat?: number }) => Promise<boolean> | boolean | void;
   onLeave: () => void;
   onCancel?: (reason?: string) => Promise<boolean> | boolean | void;
   onDismissError?: () => void;
@@ -38,6 +39,7 @@ export default function LobbyView({
   notice,
   headerExtra,
   onStart,
+  onAddBot,
   onLeave,
   onCancel,
   onDismissError,
@@ -58,6 +60,14 @@ export default function LobbyView({
   const totalSeats = match.teams.reduce((total, team) => total + (team.seats ?? []).length, 0);
   const canStart = isHost && populatedTeams.length >= 2 && !submitting;
   const canCancel = isHost && match.status === "LOBBY" && Boolean(onCancel);
+  const openSeatEntries = match.teams.flatMap((team) =>
+    (team.seats ?? [])
+      .filter((seat) => !seat.filled)
+      .map((seat) => ({ team, seat })),
+  );
+  const canAddBot =
+    isHost && match.status === "LOBBY" && Boolean(onAddBot) && openSeatEntries.length > 0;
+  const randomAssignment = match.assignment_mode === "RANDOM";
 
   useEffect(() => {
     if (!match.waiting_expires_at || match.status !== "LOBBY") return undefined;
@@ -228,6 +238,11 @@ export default function LobbyView({
                       {seat.filled ? (
                         <>
                           {seat.display_name ?? seat.player_id ?? "Player"}
+                          {seat.is_bot && (
+                            <span className="badge badge--ai" data-testid="seat-ai-badge">
+                              AI
+                            </span>
+                          )}
                           {seat.player_id === match.host_player_id && (
                             <span className="badge badge--gold">host</span>
                           )}
@@ -256,6 +271,41 @@ export default function LobbyView({
                   : "Houses without seated players are dropped when the battle starts. Each player controls their house's four shared tokens."}
               </p>
             </div>
+            {canAddBot && (
+              <div className="lobby-ai-picker" data-testid="lobby-ai-picker">
+                <p className="eyebrow">Add AI players</p>
+                <p className="muted small">
+                  Fill any open seat with a bot — solo house or as a duo teammate. Bots play
+                  legal tactical turns automatically.
+                </p>
+                {randomAssignment ? (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => void onAddBot?.()}
+                    disabled={submitting}
+                    data-testid="add-bot-random"
+                  >
+                    Add AI player (random open seat)
+                  </button>
+                ) : (
+                  <div className="button-row">
+                    {openSeatEntries.map(({ team, seat }) => (
+                      <button
+                        key={`${team.id}:${seat.seat}`}
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => void onAddBot?.({ teamId: team.id, seat: seat.seat })}
+                        disabled={submitting}
+                        data-testid={`add-bot-${team.id}-${seat.seat}`}
+                      >
+                        + AI · {team.name} seat {seat.seat + 1}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="lobby-actions__buttons">
               {canCancel && (
                 <button

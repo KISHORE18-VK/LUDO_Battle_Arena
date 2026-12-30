@@ -52,6 +52,7 @@ export interface MatchChannel {
   dismissError: () => void;
   sendAction: (action: ActionName, fields?: ActionRequestFields) => Promise<boolean>;
   startMatch: () => Promise<boolean>;
+  addBot: (options?: { teamId?: string; seat?: number; displayName?: string }) => Promise<boolean>;
   cancelMatch: (reason?: string) => Promise<boolean>;
   resync: () => void;
   refresh: () => Promise<void>;
@@ -505,6 +506,38 @@ export function useMatchChannel({
     }
   }, [applyMatch, recoverAuth, refresh]);
 
+  const addBot = useCallback(
+    async (options: { teamId?: string; seat?: number; displayName?: string } = {}): Promise<boolean> => {
+      const { matchId: id, token: authToken } = optionsRef.current;
+      if (pendingRef.current || cancellingRef.current) return false;
+      cancellingRef.current = true;
+      setSubmitting(true);
+      setError(null);
+      setNotice(null);
+      try {
+        const updated = await matchApi.addBot(id, authToken, options);
+        applyMatch(updated);
+        return true;
+      } catch (cause) {
+        if (cause instanceof ApiError) {
+          if (cause.status === 401) {
+            recoverAuth(authToken);
+            return false;
+          }
+          setError(cause.message);
+          if (cause.status === 409) void refresh();
+        } else {
+          setError("Unable to add an AI player.");
+        }
+        return false;
+      } finally {
+        cancellingRef.current = false;
+        setSubmitting(false);
+      }
+    },
+    [applyMatch, recoverAuth, refresh],
+  );
+
   const cancelMatch = useCallback(async (reason?: string): Promise<boolean> => {
     const { matchId: id, token: authToken } = optionsRef.current;
     if (pendingRef.current || cancellingRef.current) return false;
@@ -574,6 +607,7 @@ export function useMatchChannel({
     dismissError,
     sendAction,
     startMatch,
+    addBot,
     cancelMatch,
     resync,
     refresh,

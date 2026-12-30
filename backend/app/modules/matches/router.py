@@ -18,6 +18,7 @@ from .dependencies import get_match_service
 from .errors import MatchServiceError
 from .schemas import (
     AbandonRequest,
+    AddBotRequest,
     CancelMatchRequest,
     CreateMatchRequest,
     JoinMatchRequest,
@@ -151,6 +152,27 @@ async def start_match(
     """Host starts a private room; engine state is created and frozen config begins."""
     try:
         return await service.start_match(player_id, match_id)
+    except MatchServiceError as exc:
+        raise _http(exc) from exc
+
+
+@router.post("/{match_id}/bots")
+async def add_bot(
+    match_id: str,
+    request: Optional[AddBotRequest] = None,
+    player_id: str = Depends(get_current_player),
+    service: MatchService = Depends(get_match_service),
+) -> dict[str, Any]:
+    """Host fills one open lobby seat with an AI-controlled player."""
+    payload = request or AddBotRequest()
+    try:
+        return await service.add_bot(
+            player_id,
+            match_id,
+            team_id=payload.team_id,
+            seat_index=payload.seat,
+            display_name=payload.display_name,
+        )
     except MatchServiceError as exc:
         raise _http(exc) from exc
 

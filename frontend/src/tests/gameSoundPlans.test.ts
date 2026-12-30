@@ -16,7 +16,6 @@ import { COIN_MOVEMENT } from "@/animations/coins/constants/coinAnimationConfig"
 import {
   HOUSE_SOUND_PROFILES,
   soundPlanEnd,
-  type ToneEvent,
 } from "@/animations/coins/cinematics/cinematicSoundPlans";
 import { DICE_TIMING, type DiceValue } from "@/animations/dice/constants/diceConfig";
 import type { HouseId } from "@/types";
@@ -47,35 +46,46 @@ function assertSafe(events: readonly GameSoundEvent[]): void {
   }
 }
 
-function tonesOf(events: readonly GameSoundEvent[]): ToneEvent[] {
-  return events.filter((event): event is ToneEvent => event.kind === "tone");
-}
-
 describe("dice roll sound plan", () => {
   it("keeps every face safe and inside the dice tumble window", () => {
     for (const value of DICE_FACES) {
       const plan = diceRollSoundPlan(value);
       assertSafe(plan);
       expect(soundPlanEnd(plan)).toBeLessThanOrEqual(DICE_TIMING.totalMs / 1000);
-      // One whoosh plus repeated tone+click clacks through the tumble.
-      expect(plan[0].kind).toBe("noise");
-      expect(plan[0].at).toBe(0);
-      expect(tonesOf(plan)).toHaveLength(12);
-      expect(plan.length).toBe(25);
+      // Resonant wooden-noise knocks only: no pitched tones and no highpass hiss.
+      expect(plan.every((event) => event.kind === "noise")).toBe(true);
+      expect(plan.filter((event) => event.kind === "noise" && event.filter === "highpass"))
+        .toHaveLength(0);
+      // Every contact is built from low/mid wooden resonances, not plastic ticks.
+      for (const event of plan) {
+        if (event.kind === "noise") expect(event.freq).toBeLessThan(2500);
+      }
+      // One soft friction sweep plus 12 multi-layer wooden contacts.
+      expect(plan[0].at).toBe(0.01);
+      expect(plan).toHaveLength(40);
+      expect(new Set(plan.slice(1).map((event) => event.at)).size).toBe(12);
     }
   });
 
   it("leaves a repeating tumble rhythm and accents the final settle", () => {
-    const tones = tonesOf(diceRollSoundPlan(4));
-    const offsets = tones.map((event) => event.at);
+    const plan = diceRollSoundPlan(4);
+    const offsets = [...new Set(plan.slice(1).map((event) => event.at))];
     expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
-    expect(new Set(offsets).size).toBe(12);
+    expect(offsets).toHaveLength(12);
     for (let index = 1; index < offsets.length; index += 1) {
       expect(offsets[index]).toBeGreaterThan(offsets[index - 1]);
     }
-    // Final landing is both longer and louder than the previous bounce.
-    expect(tones.at(-1)!.duration).toBeGreaterThan(tones[0].duration);
-    expect(tones.at(-1)!.volume).toBeGreaterThan(tones[0].volume);
+    const finalLayer = plan.filter((event) => event.at === offsets.at(-1));
+    const previousLayer = plan.filter((event) => event.at === offsets[offsets.length - 2]);
+    const peak = (group: readonly GameSoundEvent[]) =>
+      Math.max(...group.map((event) => event.volume));
+    const longest = (group: readonly GameSoundEvent[]) =>
+      Math.max(...group.map((event) => event.duration));
+    // Final landing is both louder and more resonant than the dying bounce.
+    expect(peak(finalLayer)).toBeGreaterThan(peak(previousLayer));
+    expect(longest(finalLayer)).toBeGreaterThan(longest(previousLayer));
+    // Every impact layers at least the two core woody modes.
+    expect(plan.filter((event) => event.kind === "noise").length).toBeGreaterThanOrEqual(24);
   });
 
   it("is deterministic for a face and varies subtly between results", () => {
@@ -84,31 +94,33 @@ describe("dice roll sound plan", () => {
     expect(diceRollSoundPlan(null)).toEqual(diceRollSoundPlan(3));
   });
 
-  it("provides a short single settle clack for reduced-motion rolls", () => {
+  it("provides a short single settle knock for reduced-motion rolls", () => {
     for (const value of DICE_FACES) {
       const plan = diceSettleSoundPlan(value);
       assertSafe(plan);
-      expect(plan).toHaveLength(2);
+      expect(plan).toHaveLength(4);
+      expect(plan.every((event) => event.kind === "noise")).toBe(true);
       expect(soundPlanEnd(plan)).toBeLessThanOrEqual(0.15);
     }
   });
 });
 
 describe("coin step sound plan", () => {
-  it("schedules exactly one landing tap per authoritative step at hop boundaries", () => {
+  it("schedules one wooden tap per authoritative step at hop boundaries", () => {
     const stepSeconds = COIN_MOVEMENT.stepMs / 1000;
     for (const houseId of HOUSES) {
       for (let tokenIndex = 0; tokenIndex < 4; tokenIndex += 1) {
         for (const stepCount of [1, 2, 3, 4, 5, 6]) {
           const plan = coinStepSoundPlan({ houseId, tokenIndex, stepCount });
           assertSafe(plan);
-          const tones = tonesOf(plan);
-          expect(tones).toHaveLength(stepCount);
-          tones.forEach((tone, index) => {
-            expect(tone.at).toBeCloseTo((index + 1) * stepSeconds, 6);
+          // Wooden knocks are filtered noise only (no pitched tones/hiss).
+          expect(plan.every((event) => event.kind === "noise")).toBe(true);
+          expect(plan).toHaveLength(stepCount * 3);
+          const offsets = [...new Set(plan.map((event) => event.at))];
+          expect(offsets).toHaveLength(stepCount);
+          offsets.forEach((at, index) => {
+            expect(at).toBeCloseTo((index + 1) * stepSeconds, 6);
           });
-          // Every step also carries a crisp landing click.
-          expect(plan.filter((event) => event.kind === "noise")).toHaveLength(stepCount);
           // Fits inside the move (N hops) plus its landing settle window.
           expect(soundPlanEnd(plan)).toBeLessThanOrEqual(
             stepCount * stepSeconds + COIN_MOVEMENT.settleMs / 1000,
@@ -120,11 +132,15 @@ describe("coin step sound plan", () => {
 
   it("accents the final landing while keeping earlier steps light", () => {
     const plan = coinStepSoundPlan({ houseId: "ELDERGROVE", tokenIndex: 1, stepCount: 4 });
-    const tones = tonesOf(plan);
-    const final = tones.at(-1)!;
-    for (const earlier of tones.slice(0, -1)) {
-      expect(final.volume).toBeGreaterThan(earlier.volume);
-      expect(final.duration).toBeGreaterThan(earlier.duration);
+    const offsets = [...new Set(plan.map((event) => event.at))];
+    const finalAt = offsets.at(-1)!;
+    const finalGroup = plan.filter((event) => event.at === finalAt);
+    const finalPeak = Math.max(...finalGroup.map((event) => event.volume));
+    const finalLongest = Math.max(...finalGroup.map((event) => event.duration));
+    for (const at of offsets.slice(0, -1)) {
+      const group = plan.filter((event) => event.at === at);
+      expect(finalPeak).toBeGreaterThan(Math.max(...group.map((event) => event.volume)));
+      expect(finalLongest).toBeGreaterThan(Math.max(...group.map((event) => event.duration)));
     }
   });
 
@@ -150,8 +166,8 @@ describe("coin step sound plan", () => {
     expect(coinStepSoundPlan({ houseId: "VALKYRIE", stepCount: Number.NaN })).toEqual([]);
 
     const capped = coinStepSoundPlan({ houseId: "VALKYRIE", stepCount: 10_000 });
-    expect(tonesOf(capped)).toHaveLength(COIN_STEP_MAX_COUNT);
-    expect(capped).toHaveLength(COIN_STEP_MAX_COUNT * 2);
+    expect(capped).toHaveLength(COIN_STEP_MAX_COUNT * 3);
+    expect(new Set(capped.map((event) => event.at)).size).toBe(COIN_STEP_MAX_COUNT);
     assertSafe(capped);
 
     const fallbackTiming = coinStepSoundPlan({
@@ -161,7 +177,7 @@ describe("coin step sound plan", () => {
       stepMs: 0,
     });
     assertSafe(fallbackTiming);
-    expect(tonesOf(fallbackTiming).map((tone) => tone.at)).toEqual([
+    expect([...new Set(fallbackTiming.map((event) => event.at))]).toEqual([
       COIN_MOVEMENT.stepMs / 1000,
       (2 * COIN_MOVEMENT.stepMs) / 1000,
     ]);

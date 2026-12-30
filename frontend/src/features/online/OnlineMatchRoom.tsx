@@ -39,7 +39,7 @@ export default function OnlineMatchRoom({
     initialMatch,
     onSessionExpired,
   });
-  const { match, events, connection, loading, submitting, error, notice, dismissError, sendAction, startMatch, cancelMatch, resync, refresh, sendVoiceSignal, subscribeVoiceSignals } = channel;
+  const { match, events, connection, loading, submitting, error, notice, dismissError, sendAction, startMatch, addBot, cancelMatch, resync, refresh, sendVoiceSignal, subscribeVoiceSignals } = channel;
 
   const participantNames = useMemo(() => {
     const names: Record<string, string> = {};
@@ -53,7 +53,22 @@ export default function OnlineMatchRoom({
     }
     return names;
   }, [match?.players, match?.teams]);
-  const participantIds = useMemo(() => Object.keys(participantNames), [participantNames]);
+  const botIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const player of match?.players ?? []) {
+      if (player.is_bot) ids.add(player.player_id);
+    }
+    for (const team of match?.teams ?? []) {
+      for (const player of team.players ?? []) {
+        if (player.is_bot) ids.add(player.id);
+      }
+    }
+    return ids;
+  }, [match?.players, match?.teams]);
+  const participantIds = useMemo(
+    () => Object.keys(participantNames).filter((playerId) => !botIds.has(playerId)),
+    [participantNames, botIds],
+  );
   const voice = useVoiceChat({
     matchId: match?.match_id ?? matchId,
     viewerPlayerId: session.playerId,
@@ -143,6 +158,7 @@ export default function OnlineMatchRoom({
         headerExtra={voiceControl}
         onDismissError={dismissError}
         onStart={() => void startMatch()}
+        onAddBot={(options) => addBot(options)}
         onCancel={(reason) => cancelMatch(reason)}
         onLeave={onLeave}
       />

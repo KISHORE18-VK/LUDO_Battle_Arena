@@ -38,6 +38,8 @@ import {
 
 export interface LocalPlayerInput {
   name: string;
+  /** True when the AI controls this seat. */
+  is_bot?: boolean;
 }
 
 export interface LocalTeamInput {
@@ -402,6 +404,7 @@ function snapshotFrom(
       display_name: player.display_name,
       team_id: player.team_id,
       seat: player.seat,
+      is_bot: Boolean(player.is_bot),
     })),
   );
   const legal_moves = computeLocalLegalMoves(
@@ -775,6 +778,7 @@ export function createLocalMatch(config: LocalMatchConfig): LocalMatchView {
       display_name: player.name.trim() || `${house.name} ${seat + 1}`,
       team_id: id,
       seat,
+      is_bot: Boolean(player.is_bot),
     }));
     const tokens: TokenView[] = Array.from({ length: 4 }, (_, tokenIndex) => ({
       id: `${id}:token:${tokenIndex}`,

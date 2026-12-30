@@ -8,10 +8,21 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 
 class SeatSpec(BaseModel):
-    """A planned seat in a private room. ``player_id`` None means an open seat."""
+    """A planned seat in a private room. ``player_id`` None means an open seat.
+
+    ``is_bot`` reserves the seat for an AI-controlled player (single-player
+    team or one half of a duo team); the server generates its player id.
+    """
 
     player_id: Optional[str] = Field(default=None, max_length=64)
     display_name: Optional[str] = Field(default=None, max_length=40)
+    is_bot: bool = False
+
+    @model_validator(mode="after")
+    def validate_bot_seat(self) -> "SeatSpec":
+        if self.is_bot and self.player_id:
+            raise ValueError("Bot seats cannot specify a player_id")
+        return self
 
 
 class TeamConfigRequest(BaseModel):
@@ -86,6 +97,14 @@ class CancelMatchRequest(BaseModel):
 
 class TerminateRequest(ActionRequest):
     reason: Literal["ADMIN"] = "ADMIN"
+
+
+class AddBotRequest(BaseModel):
+    """Add one AI player to an open seat in a LOBBY room (host only)."""
+
+    team_id: Optional[str] = Field(default=None, max_length=64)
+    seat: Optional[int] = Field(default=None, ge=0, le=1)
+    display_name: Optional[str] = Field(default=None, max_length=40)
 
 
 class EnqueueRequest(BaseModel):

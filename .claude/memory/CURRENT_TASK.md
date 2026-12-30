@@ -1,6 +1,32 @@
 # Current Task
 
-## Latest task (2026-12-30): Online voice chat (WebRTC mesh + match-socket signalling) — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+## Latest task (2026-12-30): Auto-move when exactly one legal move exists — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Behaviour:** `GameScreen.tsx` now auto-submits the single entry in the
+  authoritative `match.legal_moves` when it is the viewer's turn and the state
+  is `AWAITING_MOVE`, on both local hot-seat and online play. Multiple legal
+  moves always stay a player choice (e.g. a 6/1 where a base coin can exit or a
+  track coin can advance, several base coins on a 6, or one token with two
+  routes). When only one coin remains movable (others finished in the citadel),
+  or only one base exit exists, that single move auto-moves. `2/3/4/5` with one
+  movable coin auto-move as well.
+- **Guards:** waits for dice/coin animation to settle (deferred one macrotask
+  so a new roll's active phase propagates; timer cancelled if animation starts),
+  skips while `submitting`, for spectators/eliminated/non-current viewers and
+  when `canAct` is false. Deduped by
+  `matchId:state.version:tokenId:route` so a submitted/rejected move is never
+  auto-retried; manual retry remains available. Turn card shows "Only one legal
+  move — moving automatically."
+- **Tests:** new `autoMove.test.tsx` 9/9 (GameScreen auto once/no resend,
+  all-in-citadel single coin, lone 1 base exit, 6 base+track choice, multi-base
+  choice, submitting gate, spectator/eliminated/disabled viewers, online WS
+  auto move once and no auto on multi-move). Added animation-gating test to
+  `diceIntegration.test.tsx` (passes). Existing flow tests updated for
+  auto-move (`app.test.tsx`, `matchRoom.test.tsx`). `tsc --noEmit` clean;
+  `ui.test.tsx` 47/48 (known stale board geometry); `diceIntegration` 11/12
+  (known stale rolling move-option expectation).
+- **Next:** commit after review.
+
+## Previous task (2026-12-30): Online voice chat (WebRTC mesh + match-socket signalling) — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
 - **Scope:** optional live voice chat between participants of the same online
   match (lobby and battle). Games/permissions/state untouched by signalling.
 - **Backend:** `protocol.py` strict `VoiceSignalPayload` (`offer|answer|ice|
@@ -43,6 +69,7 @@
   mic/audio not verified in a real browser in this environment.
 
 ## Previous task (2026-12-30): Game sound effects (dice roll + per-step coin movement) — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Dice + coin sound revision (2026-12-30):** both now use resonant wooden-board knocks built only from filtered-noise events (no pitched tones, no highpass hiss, no plastic tick). Dice roll: faint low wooden roll sweep + 12 momentum-decaying contacts, each stacking a rounded low wood body (~365Hz, bandpass Q 3.1), a hollow woody tock (~2.05x, Q 3.8), a soft upper contact transient while bounces have energy, and a low board resonance (~165Hz lowpass) on heaviest hits/final settle; face value slightly shifts resonances, deterministic jitter per contact. Reduced-motion dice settle is a single 4-layer wooden knock. Coin steps: one house/token-tuned wooden tap per hop at exact hop boundaries (3 noise layers: body bandpass Q 3.2, knock 2.05x Q 3.9, soft transient 3.9x Q 2.2), base pitch mapped from house root + token offset, final landing lower/longer/louder. `gameAudio.ts` noise envelope attack now `min(0.005, max(0.0012, duration*0.08))` for a fast percussive wood attack. Tests updated (`gameSoundPlans` 8, `gameAudio` 5, `gameSfxHook` 10 = 23/23 pass; `tsc` clean).
 - **Scope:** synthesized WebAudio SFX for every authoritative dice roll and each
   authoritative coin-movement step, plus a persisted game-sound mute toggle.
   Presentation-only; no game rules/state/engine changes and zero audio assets.

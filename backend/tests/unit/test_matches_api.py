@@ -667,3 +667,80 @@ async def test_cancel_arena_http_contract_and_recovery():
         assert (await client.get(f"/api/v1/matches/{second_id}", headers=alice)).json()[
             "status"
         ] == "IN_PROGRESS"
+
+
+async def test_private_room_bot_seats_and_host_add_bot_endpoint():
+    app, service, repo = build_app(dice=[2, 6, 2])
+    alice, bob = headers("alice"), headers("bob")
+    async with client_for(app) as client:
+        created = await client.post(
+            "/api/v1/matches",
+            json={
+                "teams": [
+                    {"house": "VALKYRIE", "players": [{}, {}]},
+                    {
+                        "house": "DRAKONIS",
+                        "players": [{"is_bot": True, "display_name": "Robby"}],
+                    },
+                ]
+            },
+            headers=alice,
+        )
+        assert created.status_code == 201, created.text
+        room = created.json()
+        match_id = room["match_id"]
+        assert room["teams"][0]["seats"][0]["player_id"] == "alice"
+        assert room["teams"][0]["seats"][1]["filled"] is False
+        reserve = room["teams"][1]["seats"][0]
+        assert reserve["is_bot"] is True
+        assert reserve["player_id"].startswith("bot_")
+        assert reserve["display_name"] == "Robby"
+
+        added = await client.post(
+            f"/api/v1/matches/{match_id}/bots",
+            json={"team_id": "team_1", "seat": 1},
+            headers=alice,
+        )
+        assert added.status_code == 200, added.text
+        added_body = added.json()
+        seat = next(
+            s for s in added_body["teams"][0]["seats"] if s["seat"] == 1
+        )
+        assert seat["filled"] is True
+        assert seat["is_bot"] is True
+        assert seat["player_id"].startswith("bot_")
+        assert seat["display_name"].startswith("AI Bot")
+        assert len(added_body["players"]) == 3
+
+        full = await client.post(f"/api/v1/matches/{match_id}/bots", headers=alice)
+        assert full.status_code == 409
+        assert full.json()["detail"]["code"] == "ROOM_FULL"
+
+        forbidden = await client.post(
+            f"/api/v1/matches/{match_id}/bots",
+            json={"team_id": "team_1"},
+            headers=bob,
+        )
+        assert forbidden.status_code == 403
+        assert forbidden.json()["detail"]["code"] == "HOST_ONLY"
+
+        started = await client.post(
+            f"/api/v1/matches/{match_id}/start", headers=alice
+        )
+        assert started.status_code == 200, started.text
+        state = started.json()["state"]
+        assert state["current_player_id"] == "alice"
+        bot_players = [
+            player
+            for team in state["teams"]
+            for player in team["players"]
+            if player["is_bot"]
+        ]
+        assert len(bot_players) == 2
+        assert all(player["id"].startswith("bot_") for player in bot_players)
+        doc = await repo.get_match(match_id)
+        assert len(doc["bot_player_ids"]) == 2
+
+        late = await client.post(f"/api/v1/matches/{match_id}/bots", headers=alice)
+        assert late.status_code == 409
+        assert late.json()["detail"]["code"] == "ROOM_NOT_IN_LOBBY"

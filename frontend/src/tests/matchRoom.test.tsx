@@ -318,12 +318,12 @@ describe("OnlineMatchRoom WebSocket actions", () => {
       payload: views.bonus_rolled,
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "2");
-    const advances = screen.getAllByTestId("move-option");
-    expect(advances).toHaveLength(1);
-    expect(advances[0]).toHaveAttribute("data-route", "MAIN_TRACK");
-
-    fireEvent.click(advances[0]);
+    // Exactly one legal move: sent automatically without a second click.
+    await waitFor(() => {
+      expect(actionMessages(socket).filter((m) => m.payload.action === "move")).toHaveLength(2);
+    });
     const bonusMove = lastAction(socket);
+    expect(bonusMove.clientMsgId).not.toBe(bonusRoll.clientMsgId);
     expect(bonusMove.payload).toEqual({
       action: "move",
       expected_version: 4,
