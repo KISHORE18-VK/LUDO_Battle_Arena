@@ -15,6 +15,8 @@ import type {
   PresencePayload,
   ServerEnvelope,
   SyncPayload,
+  VoiceSignalPayload,
+  VoiceSignalRequest,
 } from "@/types";
 
 export type ConnectionStatus =
@@ -43,6 +45,7 @@ export interface MatchSocketHandlers {
   onAck?: (payload: ActionResponse, clientMsgId: string | null) => void;
   onError?: (payload: ErrorPayload, clientMsgId: string | null) => void;
   onPresence?: (payload: PresencePayload) => void;
+  onVoiceSignal?: (payload: VoiceSignalPayload) => void;
   onStatus?: (status: ConnectionStatus, detail: { attempt: number; code?: number }) => void;
   onPong?: (serverTime: string | null) => void;
 }
@@ -97,6 +100,7 @@ export class MatchSocket {
       onAck: options.onAck,
       onError: options.onError,
       onPresence: options.onPresence,
+      onVoiceSignal: options.onVoiceSignal,
       onStatus: options.onStatus,
       onPong: options.onPong,
     };
@@ -324,6 +328,23 @@ export class MatchSocket {
     return sent ? clientMsgId : null;
   }
 
+  /**
+   * Send a WebRTC voice signalling payload. Returns ``false`` when the socket
+   * is not open so the voice hook can wait for the next reconnect. Signalling
+   * is separate from gameplay actions and never uses the action idempotency
+   * fallback path.
+   */
+  sendVoiceSignal(payload: VoiceSignalRequest): boolean {
+    if (this.status !== "open") return false;
+    const clientMsgId = this.nextClientMessageId();
+    const body: Record<string, unknown> = { signal: payload.signal };
+    if (payload.to !== undefined) body.to = payload.to;
+    if (payload.sdp !== undefined) body.sdp = payload.sdp;
+    if (payload.candidate !== undefined) body.candidate = payload.candidate;
+    if (payload.muted !== undefined) body.muted = payload.muted;
+    return this.sendRaw({ type: "voice_signal", clientMsgId, payload: body });
+  }
+
   sendPing(): boolean {
     return this.sendRaw({ type: "ping", clientMsgId: `ping-${++this.counter}` });
   }
@@ -391,6 +412,13 @@ export class MatchSocket {
       }
       case "presence": {
         this.handlers.onPresence?.(message.payload as PresencePayload);
+        break;
+      }
+      case "voice_signal": {
+        const payload = message.payload as VoiceSignalPayload | null;
+        if (payload && typeof payload === "object" && typeof payload.signal === "string") {
+          this.handlers.onVoiceSignal?.(payload);
+        }
         break;
       }
       case "pong": {

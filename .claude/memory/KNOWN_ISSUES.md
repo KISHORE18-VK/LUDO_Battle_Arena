@@ -8,9 +8,20 @@
   (`node node_modules/vite/bin/vite.js build`).
 - Frontend tests need `VITE_API_BASE_URL=http://localhost:8000` (Vitest has no
   `.env.test` while tests expect localhost:8000).
-- Git repo exists (branch `developer`); Phase 4 changes are currently
-  uncommitted. Tracked legacy temp scripts `backend/.tmp_gen.py` and
+- Git repo exists (branch `developer`); Phase 4 is committed at `e0ec68c`;
+  the 2026-12-30 login/profile/Online Arena UX rework, game SFX and online
+  voice chat are currently uncommitted.
+- Voice chat: peer-to-peer WebRTC audio mesh using public Google STUN by
+  default; no TURN server is bundled, so participants behind restrictive/
+  symmetric NATs may not connect. Override with `VITE_VOICE_ICE_SERVERS`
+  (JSON array of `RTCIceServer`). Microphone capture requires HTTPS or
+  localhost. Live mic/audio could not be verified in a real browser here;
+  verification used mocked media/WebRTC plus backend signalling tests.
+  Tracked legacy temp scripts `backend/.tmp_gen.py` and
   `backend/.tmp_probe.py` exist in repo; left untouched.
+- Online Arena recent-battle recovery window (30 min) is enforced client-side
+  against `updated_at`/`server_time`; `/api/v1/matches/me/active` itself still
+  returns any active match regardless of age.
 - MongoDB local at 127.0.0.1:27017 reachable (DB `ludo_battle_arena`). Deployed
   Render backend/DB could not be verified (`/health` timeout); remote
   migration/backup verification still pending approved access.

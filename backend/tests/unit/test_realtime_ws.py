@@ -1172,3 +1172,268 @@ def test_ws_arena_cancel_broadcasts_after_persist_and_resync_reports_cancelled()
                 assert initial["type"] == "sync"
                 assert initial["payload"]["match"]["status"] == "CANCELLED"
                 assert initial["payload"]["match"]["cancellation_reason"] == "Insufficient players"
+
+
+# ---------------------------------------------------------------------------
+# voice chat signalling relay (WebRTC offer/answer/ICE over match socket)
+# ---------------------------------------------------------------------------
+def test_ws_voice_signalling_relays_inside_match_without_mutating_game_state():
+    with realtime_env(dice=[6]) as env:
+        setup = env.run(_make_started, env.service)
+        match_id = setup["match_id"]
+        before = env.run(env.repo.get_match, match_id)
+        events_before = env.run(env.repo.get_events, match_id)
+
+        # A second match proves voice signals never cross match boundaries.
+        async def _make_other() -> str:
+            room = await env.service.create_room(
+                "carol", _private_request(host="carol", guest="dave")
+            )
+            await env.service.start_match("carol", room["match_id"])
+            return room["match_id"]
+
+        other_match = env.run(_make_other)
+
+        with env.client.websocket_connect(_ws_url(match_id, "alice")) as alice:
+            alice.receive_json()  # sync
+            with env.client.websocket_connect(_ws_url(match_id, "bob")) as bob:
+                bob.receive_json()  # sync
+                with env.client.websocket_connect(
+                    _ws_url(other_match, "carol")
+                ) as carol:
+                    carol.receive_json()  # sync
+
+                    # hello broadcasts to other participants, never to self.
+                    alice.send_json(
+                        {
+                            "type": "voice_signal",
+                            "clientMsgId": "v-hello",
+                            "payload": {"signal": "hello"},
+                        }
+                    )
+                    hello = bob.receive_json()
+                    assert hello["type"] == "voice_signal"
+                    assert hello["payload"] == {
+                        "match_id": match_id,
+                        "from": "alice",
+                        "signal": "hello",
+                    }
+                    assert "timestamp" in hello and "clientMsgId" not in hello
+
+                    # Targeted offer / answer relay to one recipient.
+                    alice.send_json(
+                        {
+                            "type": "voice_signal",
+                            "clientMsgId": "v-offer",
+                            "payload": {
+                                "signal": "offer",
+                                "to": "bob",
+                                "sdp": "v=0\r\no=alice 1 1 IN IP4 127.0.0.1",
+                            },
+                        }
+                    )
+                    offer = bob.receive_json()
+                    assert offer["type"] == "voice_signal"
+                    assert offer["payload"] == {
+                        "match_id": match_id,
+                        "from": "alice",
+                        "signal": "offer",
+                        "to": "bob",
+                        "sdp": "v=0\r\no=alice 1 1 IN IP4 127.0.0.1",
+                    }
+
+                    bob.send_json(
+                        {
+                            "type": "voice_signal",
+                            "clientMsgId": "v-answer",
+                            "payload": {
+                                "signal": "answer",
+                                "to": "alice",
+                                "sdp": "v=0\r\no=bob 1 1 IN IP4 127.0.0.1",
+                            },
+                        }
+                    )
+                    answer = alice.receive_json()
+                    assert answer["type"] == "voice_signal"
+                    assert answer["payload"]["from"] == "bob"
+                    assert answer["payload"]["signal"] == "answer"
+                    assert answer["payload"]["to"] == "alice"
+                    assert answer["payload"]["sdp"].startswith("v=0")
+
+                    # ICE candidates relay with the validated candidate subset.
+                    candidate = {
+                        "candidate": "candidate:1 1 UDP 2122252543 10.0.0.2 50000 typ host",
+                        "sdpMid": "0",
+                        "sdpMLineIndex": 0,
+                        "usernameFragment": "abcd",
+                    }
+                    alice.send_json(
+                        {
+                            "type": "voice_signal",
+                            "clientMsgId": "v-ice",
+                            "payload": {
+                                "signal": "ice",
+                                "to": "bob",
+                                "candidate": candidate,
+                            },
+                        }
+                    )
+                    ice = bob.receive_json()
+                    assert ice["type"] == "voice_signal"
+                    assert ice["payload"]["from"] == "alice"
+                    assert ice["payload"]["signal"] == "ice"
+                    assert ice["payload"]["to"] == "bob"
+                    assert ice["payload"]["candidate"] == candidate
+
+                    # Mute state is broadcast to everyone else in the match.
+                    bob.send_json(
+                        {
+                            "type": "voice_signal",
+                            "clientMsgId": "v-mute",
+                            "payload": {"signal": "mute", "muted": True},
+                        }
+                    )
+                    mute = alice.receive_json()
+                    assert mute["type"] == "voice_signal"
+                    assert mute["payload"] == {
+                        "match_id": match_id,
+                        "from": "bob",
+                        "signal": "mute",
+                        "muted": True,
+                    }
+
+                    # Invalid payloads are rejected outright and never relayed.
+                    invalid_payloads = [
+                        ["offer"],
+                        {},
+                        {"signal": "broadcast"},
+                        {"signal": "offer", "to": "bob"},
+                        {"signal": "offer", "sdp": "v=0"},
+                        {"signal": "offer", "to": "alice", "sdp": "v=0"},
+                        {"signal": "offer", "to": "bob", "sdp": "v=0", "extra": 1},
+                        {"signal": "offer", "to": "bob", "sdp": "v=0", "muted": False},
+                        {"signal": "answer", "to": 42, "sdp": "v=0"},
+                        {"signal": "ice", "to": "bob"},
+                        {"signal": "ice", "to": "bob", "candidate": {"bad": "x"}},
+                        {
+                            "signal": "ice",
+                            "to": "bob",
+                            "candidate": {"candidate": "x", "evil": "y"},
+                        },
+                        {"signal": "ice", "to": "bob", "candidate": "not-an-object"},
+                        {"signal": "hello", "to": "bob"},
+                        {"signal": "mute"},
+                        {"signal": "mute", "muted": "yes"},
+                        {"signal": "bye", "sdp": "v=0"},
+                        {"signal": "mute", "muted": False, "dice": 6},
+                    ]
+                    for idx, payload in enumerate(invalid_payloads):
+                        key = f"v-bad-{idx}"
+                        alice.send_json(
+                            {
+                                "type": "voice_signal",
+                                "clientMsgId": key,
+                                "payload": payload,
+                            }
+                        )
+                        err = alice.receive_json()
+                        assert err["type"] == "error", payload
+                        assert err["clientMsgId"] == key, payload
+                        assert err["payload"]["code"] == "INVALID_VOICE_PAYLOAD", payload
+
+                    # Target not connected in this match (even if online in another
+                    # match) reports a typed, non-fatal error to the sender.
+                    for target_idx, target in enumerate(("carol", "nobody")):
+                        key = f"v-offline-{target_idx}"
+                        alice.send_json(
+                            {
+                                "type": "voice_signal",
+                                "clientMsgId": key,
+                                "payload": {
+                                    "signal": "offer",
+                                    "to": target,
+                                    "sdp": "v=0",
+                                },
+                            }
+                        )
+                        err = alice.receive_json()
+                        assert err["type"] == "error"
+                        assert err["clientMsgId"] == key
+                        assert err["payload"]["code"] == "VOICE_TARGET_OFFLINE"
+                        assert err["payload"]["details"] == {"target": target}
+
+                    # A valid signal still arrives cleanly after all rejected ones:
+                    # none of the invalid payloads were relayed to bob.
+                    alice.send_json(
+                        {
+                            "type": "voice_signal",
+                            "clientMsgId": "v-final",
+                            "payload": {
+                                "signal": "bye",
+                                "to": "bob",
+                            },
+                        }
+                    )
+                    bye = bob.receive_json()
+                    assert bye["type"] == "voice_signal"
+                    assert bye["payload"] == {
+                        "match_id": match_id,
+                        "from": "alice",
+                        "signal": "bye",
+                        "to": "bob",
+                    }
+
+        after = env.run(env.repo.get_match, match_id)
+        assert after["state_version"] == before["state_version"]
+        assert env.run(env.repo.get_events, match_id) == events_before
+
+
+def test_ws_voice_disconnect_broadcasts_bye_only_for_active_voice():
+    with realtime_env(dice=[6]) as env:
+        setup = env.run(_make_started, env.service)
+        match_id = setup["match_id"]
+
+        alice_ws = env.client.websocket_connect(_ws_url(match_id, "alice"))
+        alice = alice_ws.__enter__()
+        alice.receive_json()  # sync
+        try:
+            with env.client.websocket_connect(_ws_url(match_id, "bob")) as bob:
+                bob.receive_json()  # sync
+
+                alice.send_json(
+                    {
+                        "type": "voice_signal",
+                        "clientMsgId": "v-hello",
+                        "payload": {"signal": "hello"},
+                    }
+                )
+                assert bob.receive_json()["payload"]["signal"] == "hello"
+
+                alice_ws.__exit__(None, None, None)
+                bye = bob.receive_json()
+                assert bye["type"] == "voice_signal"
+                assert bye["payload"] == {
+                    "match_id": match_id,
+                    "from": "alice",
+                    "signal": "bye",
+                }
+                presence = bob.receive_json()
+                assert presence["type"] == "presence"
+                assert presence["payload"]["player_id"] == "alice"
+                assert presence["payload"]["online"] is False
+                alice_ws = None
+        finally:
+            if alice_ws is not None:
+                alice_ws.__exit__(None, None, None)
+
+        # A second disconnect with no announced voice session stays presence-only.
+        with env.client.websocket_connect(_ws_url(match_id, "bob")) as bob:
+            bob.receive_json()  # sync
+            bob.send_json(
+                {
+                    "type": "voice_signal",
+                    "clientMsgId": "v-explicit-bye",
+                    "payload": {"signal": "bye"},
+                }
+            )
+            assert env.hub.is_voice_active(match_id, "bob") is False

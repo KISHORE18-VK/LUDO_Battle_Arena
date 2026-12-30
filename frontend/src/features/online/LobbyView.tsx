@@ -1,6 +1,6 @@
 /* Private room lobby: invite code, live seat list, host start control. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MatchView } from "@/types";
 import type { ConnectionStatus } from "@/services/realtime";
 import { houseById, formatMinutes, statusLabel } from "@/game/format";
@@ -13,6 +13,8 @@ export interface LobbyViewProps {
   submitting?: boolean;
   error?: string | null;
   notice?: string | null;
+  /** Optional header controls (e.g. online voice chat) rendered in the aside. */
+  headerExtra?: ReactNode;
   onStart: () => void;
   onLeave: () => void;
   onCancel?: (reason?: string) => Promise<boolean> | boolean | void;
@@ -34,6 +36,7 @@ export default function LobbyView({
   submitting = false,
   error,
   notice,
+  headerExtra,
   onStart,
   onLeave,
   onCancel,
@@ -137,6 +140,7 @@ export default function LobbyView({
           </div>
         </div>
         <div className="game-header__aside">
+          {headerExtra}
           {connection && (
             <span
               className={`connection-pill connection-pill--${connection}`}

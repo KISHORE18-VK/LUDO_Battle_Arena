@@ -42,7 +42,8 @@ afterEach(() => {
 /* --------------------------------- App ---------------------------------- */
 
 describe("App shell", () => {
-  it("renders the home hero, feature cards and rules without a session", () => {
+  it("renders the home hero, feature cards and rules for a signed-in player", () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
     render(<App />);
     expect(screen.getByTestId("home-screen")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Ludo Battle Arena");
@@ -69,11 +70,21 @@ describe("App shell", () => {
     expect(within(nav).getByRole("button", { name: "Pass & Play" })).not.toHaveAttribute(
       "aria-current",
     );
-    expect(screen.queryByTestId("user-chip")).not.toBeInTheDocument();
+    expect(screen.getByTestId("user-chip")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ludo Battle Arena home" })).toBeInTheDocument();
   });
 
-  it("navigates between home, offline pass-and-play and the online arena", () => {
+  it("navigates between home, offline pass-and-play and the online arena", async () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
+    installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/matches/me/active") {
+        return { body: { status: "none" } };
+      }
+      if (call.method === "GET" && call.path === "/api/v1/matches") {
+        return { body: { matches: [] } };
+      }
+      return undefined;
+    });
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
 
@@ -95,7 +106,8 @@ describe("App shell", () => {
     expect(screen.getByTestId("home-screen")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Enter Online Arena" }));
-    expect(screen.getByTestId("auth-panel")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument());
+    expect(screen.queryByTestId("auth-panel")).not.toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: "Online Arena" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -103,24 +115,42 @@ describe("App shell", () => {
 
     fireEvent.click(within(nav).getByRole("button", { name: "Home" }));
     fireEvent.click(within(nav).getByRole("button", { name: "Online Arena" }));
-    expect(screen.getByTestId("auth-panel")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument());
+    expect(screen.queryByTestId("auth-panel")).not.toBeInTheDocument();
   });
 
-  it("shows a persisted session chip and revokes it on sign out", async () => {
+  it("shows a persisted session chip, opens the profile page and signs out there", async () => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
     const { calls } = installFetch((call) => {
+      if (call.method === "GET" && call.path === "/api/v1/auth/me") {
+        return {
+          body: {
+            id: SESSION.playerId,
+            username: SESSION.username,
+            display_name: SESSION.displayName,
+            email: "astra@example.com",
+            avatar_url: null,
+            account_status: "ACTIVE",
+          },
+        };
+      }
+      if (call.method === "GET" && call.path === "/api/v1/auth/sessions") return { body: [] };
       if (call.method === "POST" && call.path === "/api/v1/auth/logout") {
         return { body: { message: "Logged out" } };
       }
-      return { body: { matches: [] } };
+      return undefined;
     });
     render(<App />);
 
     const chip = screen.getByTestId("user-chip");
     expect(chip).toHaveTextContent("Astra");
     expect(within(chip).getByText("A")).toHaveClass("user-chip__avatar");
+    expect(within(chip).queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
 
-    fireEvent.click(within(chip).getByRole("button", { name: "Sign out" }));
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.getByTestId("profile-screen")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("profile-logout"));
+    await waitFor(() => expect(screen.getByTestId("auth-panel")).toBeInTheDocument());
     expect(screen.queryByTestId("user-chip")).not.toBeInTheDocument();
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
 
@@ -139,13 +169,15 @@ describe("App shell", () => {
       throw new Error("server down");
     });
     render(<App />);
-    const chip = screen.getByTestId("user-chip");
-    fireEvent.click(within(chip).getByRole("button", { name: "Sign out" }));
+    fireEvent.click(screen.getByTestId("user-chip"));
+    await waitFor(() => expect(screen.getByTestId("profile-screen")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("profile-logout"));
     await waitFor(() => expect(screen.queryByTestId("user-chip")).not.toBeInTheDocument());
+    expect(screen.getByTestId("auth-panel")).toBeInTheDocument();
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
   });
 
-  it("opens the online hub with a stored session and returns to auth after expiry", async () => {
+  it("opens the online hub with a stored session and returns to login after expiry", async () => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
     let expired = false;
     const { calls } = installFetch((call) => {
@@ -163,6 +195,8 @@ describe("App shell", () => {
     });
 
     render(<App />);
+    expect(screen.getByTestId("home-screen")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Online Arena" }));
     await waitFor(() => expect(screen.getByTestId("online-hub")).toHaveTextContent("Choose your battle, Astra"));
     await waitFor(() =>
       expect(screen.getByText(/No battles yet\. Find a public match/)).toBeInTheDocument(),

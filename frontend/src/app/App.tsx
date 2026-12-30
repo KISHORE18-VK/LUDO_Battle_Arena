@@ -1,17 +1,30 @@
 /* Ludo Battle Arena application shell: home, offline pass-and-play and the
  * online arena (authentication, hub, lobby and realtime battle screen). */
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import Starfield from "@/components/Starfield";
 import { HOUSE_CINEMATIC_IDENTITIES } from "@/animations/coins/cinematics/houseCinematicIdentity";
 import { CHARACTER_ROLES, CHARACTER_ROLE_LABELS } from "@/animations/coins/characterRegistry";
 import LocalGame from "@/features/game/LocalGame";
+import AuthPanel from "@/features/online/AuthPanel";
 import OnlineArea from "@/features/online/OnlineArea";
-import { clearSession, loadSession, subscribeSession } from "@/features/online/session";
+import {
+  clearSession,
+  loadSession,
+  saveSession,
+  sessionFromAuth,
+  subscribeSession,
+} from "@/features/online/session";
+import ProfileScreen from "@/features/profile/ProfileScreen";
 import { authApi, resolveMediaUrl } from "@/services/api";
-import type { HouseId, Session } from "@/types";
+import type {
+  HouseId,
+  PlayerProfile,
+  Session,
+  TokenResponse,
+} from "@/types";
 
-type Screen = "home" | "local" | "online";
+type Screen = "login" | "home" | "local" | "online" | "profile";
 
 /* Display order matches the board's house catalogue (Valkyrie first). */
 const HOUSE_ORDER: readonly HouseId[] = [
@@ -58,9 +71,9 @@ function houseVars(houseId: HouseId, index: number): CSSProperties {
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
-  // A persisted authenticated session enters the online recovery gate first,
-  // preventing a refresh from briefly routing the player to the home screen.
-  const [screen, setScreen] = useState<Screen>(() => (session ? "online" : "home"));
+  // First visit starts at the dedicated login page; returning players land on
+  // home and only enter the Online Arena when they choose to.
+  const [screen, setScreen] = useState<Screen>(() => (loadSession() ? "home" : "login"));
   // The house under the pointer or keyboard focus tints the space background.
   const [focusHouse, setFocusHouse] = useState<HouseId | null>(null);
 
@@ -69,14 +82,46 @@ export default function App() {
     () =>
       subscribeSession((next) => {
         setSession(next);
+        if (!next) setScreen("login");
       }),
     [],
   );
 
-  const handleLogout = async () => {
+  const handleSessionExpired = useCallback(() => {
+    clearSession();
+    setSession(null);
+    setScreen("login");
+  }, []);
+
+  const handleAuthenticated = useCallback(
+    (tokens: TokenResponse, profile: PlayerProfile) => {
+      const next = sessionFromAuth(tokens, profile);
+      if (profile.avatar_url) next.avatarUrl = profile.avatar_url;
+      saveSession(next);
+      setSession(next);
+      setScreen("home");
+    },
+    [],
+  );
+
+  const handleProfileUpdated = useCallback((profile: PlayerProfile) => {
+    setSession((current) => {
+      if (!current) return current;
+      const next: Session = {
+        ...current,
+        displayName: profile.display_name?.trim() || profile.username,
+        avatarUrl: profile.avatar_url,
+      };
+      saveSession(next);
+      return next;
+    });
+  }, []);
+
+  const handleLogout = useCallback(async () => {
     const current = session;
     clearSession();
     setSession(null);
+    setScreen("login");
     if (current) {
       try {
         await authApi.logout(current.refreshToken);
@@ -84,7 +129,11 @@ export default function App() {
         // Best-effort token revocation; the local session is already cleared.
       }
     }
-  };
+  }, [session]);
+
+  // No protected page is reachable without a session; the login page is the
+  // only unauthenticated screen (Online Arena never renders a login form).
+  const activeScreen: Screen = session ? screen : "login";
 
   const nebulaTint = focusHouse
     ? HOUSE_CINEMATIC_IDENTITIES[focusHouse].palette.primary
@@ -100,7 +149,7 @@ export default function App() {
         <button
           type="button"
           className="brand"
-          onClick={() => setScreen("home")}
+          onClick={() => setScreen(session ? "home" : "login")}
           aria-label="Ludo Battle Arena home"
         >
           <span className="brand__crest" aria-hidden="true">
@@ -109,35 +158,52 @@ export default function App() {
           <span className="brand__title">Ludo Battle Arena</span>
         </button>
 
-        <nav className="app-nav" aria-label="Primary">
-          <button
-            type="button"
-            className={`nav-link ${screen === "home" ? "nav-link--active" : ""}`}
-            onClick={() => setScreen("home")}
-            aria-current={screen === "home" ? "page" : undefined}
-          >
-            Home
-          </button>
-          <button
-            type="button"
-            className={`nav-link ${screen === "local" ? "nav-link--active" : ""}`}
-            onClick={() => setScreen("local")}
-            aria-current={screen === "local" ? "page" : undefined}
-          >
-            Pass &amp; Play
-          </button>
-          <button
-            type="button"
-            className={`nav-link ${screen === "online" ? "nav-link--active" : ""}`}
-            onClick={() => setScreen("online")}
-            aria-current={screen === "online" ? "page" : undefined}
-          >
-            Online Arena
-          </button>
-        </nav>
+        {session && (
+          <nav className="app-nav" aria-label="Primary">
+            <button
+              type="button"
+              className={`nav-link ${activeScreen === "home" ? "nav-link--active" : ""}`}
+              onClick={() => setScreen("home")}
+              aria-current={activeScreen === "home" ? "page" : undefined}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${activeScreen === "local" ? "nav-link--active" : ""}`}
+              onClick={() => setScreen("local")}
+              aria-current={activeScreen === "local" ? "page" : undefined}
+            >
+              Pass &amp; Play
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${activeScreen === "online" ? "nav-link--active" : ""}`}
+              onClick={() => setScreen("online")}
+              aria-current={activeScreen === "online" ? "page" : undefined}
+            >
+              Online Arena
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${activeScreen === "profile" ? "nav-link--active" : ""}`}
+              onClick={() => setScreen("profile")}
+              aria-current={activeScreen === "profile" ? "page" : undefined}
+            >
+              Profile
+            </button>
+          </nav>
+        )}
 
         {session && (
-          <div className="user-chip" data-testid="user-chip">
+          <button
+            type="button"
+            className={`user-chip user-chip--button ${activeScreen === "profile" ? "user-chip--active" : ""}`}
+            onClick={() => setScreen("profile")}
+            data-testid="user-chip"
+            aria-label="Open player profile"
+            title="Open player profile"
+          >
             <span className="user-chip__avatar" aria-hidden="true">
               {session.avatarUrl ? (
                 <img src={resolveMediaUrl(session.avatarUrl) ?? undefined} alt="" />
@@ -146,15 +212,12 @@ export default function App() {
               )}
             </span>
             <span className="user-chip__name">{session.displayName}</span>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => void handleLogout()}>
-              Sign out
-            </button>
-          </div>
+          </button>
         )}
       </header>
 
       <main className="app-main">
-        {screen === "home" && (
+        {activeScreen === "home" && (
           <section className="home" data-testid="home-screen">
             <div className="home-hero">
               <div>
@@ -295,10 +358,29 @@ export default function App() {
           </section>
         )}
 
-        {screen === "local" && <LocalGame onExit={() => setScreen("home")} />}
+        {activeScreen === "local" && <LocalGame onExit={() => setScreen("home")} />}
 
-        {screen === "online" && (
-          <OnlineArea session={session} onSessionChange={setSession} />
+        {activeScreen === "online" && session && (
+          <OnlineArea
+            session={session}
+            onSessionExpired={handleSessionExpired}
+            onOpenProfile={() => setScreen("profile")}
+          />
+        )}
+
+        {activeScreen === "profile" && session && (
+          <ProfileScreen
+            session={session}
+            onProfileUpdated={handleProfileUpdated}
+            onSessionExpired={handleSessionExpired}
+            onLogout={handleLogout}
+            onBackToHome={() => setScreen("home")}
+            onEnterArena={() => setScreen("online")}
+          />
+        )}
+
+        {activeScreen === "login" && (
+          <AuthPanel onAuthenticated={handleAuthenticated} onHouseFocus={setFocusHouse} />
         )}
       </main>
 

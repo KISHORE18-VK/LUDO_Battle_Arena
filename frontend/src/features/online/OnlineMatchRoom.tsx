@@ -1,11 +1,13 @@
 /* Live match room for private lobbies and in-progress/completed battles. */
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import type { ActionRequestFields } from "@/services/api";
 import type { LegalMove, MatchView, Session } from "@/types";
 import GameScreen from "@/features/game/GameScreen";
 import LobbyView from "./LobbyView";
+import VoiceChatControl from "./VoiceChatControl";
 import { useMatchChannel } from "./useMatchChannel";
+import { useVoiceChat } from "./useVoiceChat";
 
 export interface OnlineMatchRoomProps {
   session: Session;
@@ -37,7 +39,38 @@ export default function OnlineMatchRoom({
     initialMatch,
     onSessionExpired,
   });
-  const { match, events, connection, loading, submitting, error, notice, dismissError, sendAction, startMatch, cancelMatch, resync, refresh } = channel;
+  const { match, events, connection, loading, submitting, error, notice, dismissError, sendAction, startMatch, cancelMatch, resync, refresh, sendVoiceSignal, subscribeVoiceSignals } = channel;
+
+  const participantNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const player of match?.players ?? []) {
+      names[player.player_id] = player.display_name || "Player";
+    }
+    for (const team of match?.teams ?? []) {
+      for (const player of team.players ?? []) {
+        if (!names[player.id]) names[player.id] = player.display_name || "Player";
+      }
+    }
+    return names;
+  }, [match?.players, match?.teams]);
+  const participantIds = useMemo(() => Object.keys(participantNames), [participantNames]);
+  const voice = useVoiceChat({
+    matchId: match?.match_id ?? matchId,
+    viewerPlayerId: session.playerId,
+    participantIds,
+    connection,
+    sendSignal: sendVoiceSignal,
+    subscribeSignals: subscribeVoiceSignals,
+  });
+  const stopVoice = voice.stop;
+  const hasOtherPlayers = participantIds.some((playerId) => playerId !== session.playerId);
+  const voiceControl = match ? (
+    <VoiceChatControl
+      voice={voice}
+      participantNames={participantNames}
+      hasOtherPlayers={hasOtherPlayers}
+    />
+  ) : null;
 
   const matchStatus = match?.status;
   const cancellationReason = match?.cancellation_reason ?? null;
@@ -45,6 +78,9 @@ export default function OnlineMatchRoom({
     if (matchStatus !== "CANCELLED" || !onCancelled) return;
     onCancelled(cancellationNotice(cancellationReason));
   }, [matchStatus, cancellationReason, onCancelled]);
+  useEffect(() => {
+    if (matchStatus === "CANCELLED") stopVoice();
+  }, [matchStatus, stopVoice]);
 
   if (!match && loading) {
     return (
@@ -104,6 +140,7 @@ export default function OnlineMatchRoom({
         submitting={submitting}
         error={error}
         notice={notice}
+        headerExtra={voiceControl}
         onDismissError={dismissError}
         onStart={() => void startMatch()}
         onCancel={(reason) => cancelMatch(reason)}
@@ -160,6 +197,7 @@ export default function OnlineMatchRoom({
       submitting={submitting}
       error={error}
       notice={notice}
+      headerExtra={voiceControl}
       onDismissError={dismissError}
       onRoll={handleRoll}
       onMove={handleMove}

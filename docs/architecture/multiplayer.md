@@ -106,3 +106,39 @@ The frontend online game experience, production deployment hardening and
 end-to-end verification remain. The backend domain engine, room/session
 management, WebSocket routes, matchmaking, match/event persistence and
 reconnect handling are present in the repository.
+
+## Voice chat (WebRTC signalling over the match socket)
+
+Online match participants can optionally join live voice chat from the lobby or
+battle header. Microphone permission is requested only when the player
+explicitly clicks **Voice**; denying or missing permission shows an inline
+explanation and never affects gameplay.
+
+- **Media path:** peer-to-peer WebRTC audio mesh (each participant connects to
+  every other participant in voice). Audio never passes through or is recorded
+  by the application server, and nothing is persisted.
+- **Signalling:** the existing authenticated match WebSocket relays small
+  `voice_signal` client messages (`signal` in `offer | answer | ice | hello |
+  bye | mute`) scoped strictly to the sender's match. Payloads are validated
+  server-side (`INVALID_VOICE_PAYLOAD`); targeting a player without an open
+  socket in the same match returns `VOICE_TARGET_OFFLINE`. Both error codes are
+  surfaced only to voice callers and are isolated from gameplay error banners
+  and action idempotency. Voice signalling never mutates match state or events.
+- **Negotiation:** peers announce availability with `hello`; the participant
+  with the lexicographically smaller player id creates the offer for a pair,
+  the other answers. ICE candidates are relayed as a strict subset
+  (`candidate`, optional `sdpMid`, `sdpMLineIndex`, `usernameFragment`, max
+  4096 chars) and buffered until the remote description is set. `mute`
+  broadcasts microphone mute state; `bye` tears down a peer or the whole voice
+  session. On disconnect the hub broadcasts `bye` only if that socket had
+  announced an active voice session (`hello`), preserving presence-only wire
+  behavior for non-voice sockets.
+- **Client lifecycle:** `useVoiceChat` owns `getUserMedia` (echo cancellation,
+  noise suppression, auto-gain), peer connections, remote audio streams, mute
+  and cleanup. Leaving voice, cancellation, match switch or unmount stops all
+  local tracks, closes every peer connection and broadcasts `bye`.
+- **ICE configuration:** defaults to public Google STUN servers. Deployments
+  can override via `VITE_VOICE_ICE_SERVERS` (JSON array of `RTCIceServer`).
+  No TURN relay is bundled: participants behind restrictive/symmetric NATs may
+  fail to establish audio, and device capture requires a secure context
+  (HTTPS or localhost).

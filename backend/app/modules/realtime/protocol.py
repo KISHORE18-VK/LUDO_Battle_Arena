@@ -4,6 +4,7 @@ Client → server envelope (matches ``docs/architecture/multiplayer.md``)::
 
     {"type": "action", "clientMsgId": "...", "payload": {"action": "roll", ...}}
     {"type": "resync", "clientMsgId": "...", "payload": {"since_seq": 12}}
+    {"type": "voice_signal", "clientMsgId": "...", "payload": {"signal": "offer", ...}}
     {"type": "ping", "clientMsgId": "..."}
 
 Server → client messages always carry ``type``, ``payload`` and ``timestamp``,
@@ -13,6 +14,10 @@ Nothing a client sends is trusted for gameplay: dice, legal moves, captures,
 bonus rolls, scheduling, winners and match status are always produced by the
 server engine. Unknown payload fields (for example a client-supplied ``dice``
 or ``winner``) are rejected outright rather than silently ignored.
+
+Voice chat is peer-to-peer WebRTC audio. The WebSocket only relays small,
+strictly validated signalling envelopes between participants of the same match;
+the server never records, inspects or stores SDP/ICE contents.
 """
 
 from __future__ import annotations
@@ -59,6 +64,49 @@ class ResyncPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     since_seq: int = Field(default=0, ge=0)
+
+
+MAX_VOICE_ID_LENGTH = 64
+MAX_VOICE_SDP_LENGTH = 65_536
+MAX_VOICE_CANDIDATE_LENGTH = 4_096
+
+VOICE_SIGNALS = ("offer", "answer", "ice", "hello", "bye", "mute")
+
+_VOICE_FIELDS: dict[str, frozenset[str]] = {
+    "offer": frozenset({"signal", "to", "sdp"}),
+    "answer": frozenset({"signal", "to", "sdp"}),
+    "ice": frozenset({"signal", "to", "candidate"}),
+    "hello": frozenset({"signal"}),
+    "bye": frozenset({"signal", "to"}),
+    "mute": frozenset({"signal", "muted"}),
+}
+
+
+class VoiceCandidatePayload(BaseModel):
+    """Strict subset of ``RTCIceCandidate.toJSON()`` accepted for signalling."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    candidate: str = Field(min_length=1, max_length=MAX_VOICE_CANDIDATE_LENGTH)
+    sdpMid: Optional[str] = Field(default=None, max_length=256)
+    sdpMLineIndex: Optional[int] = Field(default=None, ge=0, le=65_535)
+    usernameFragment: Optional[str] = Field(default=None, max_length=256)
+
+
+class VoiceSignalPayload(BaseModel):
+    """Signalling payload relayed between participants of one match.
+
+    ``to`` is required for targeted peer-to-peer signals (offer/answer/ice) and
+    optional for broadcast signals (bye can target one peer or everyone).
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    signal: Literal["offer", "answer", "ice", "hello", "bye", "mute"]
+    to: Optional[str] = Field(default=None, min_length=1, max_length=MAX_VOICE_ID_LENGTH)
+    sdp: Optional[str] = Field(default=None, min_length=1, max_length=MAX_VOICE_SDP_LENGTH)
+    candidate: Optional[VoiceCandidatePayload] = None
+    muted: Optional[bool] = None
 
 
 def utcnow_iso() -> str:
@@ -147,4 +195,61 @@ def parse_action_payload(
             client_msg_id=client_msg_id,
             details={"field": "token_index"},
         )
+    return parsed, None
+
+
+def parse_voice_signal_payload(
+    raw_payload: Any,
+    *,
+    client_msg_id: Optional[str] = None,
+    sender_id: Optional[str] = None,
+) -> tuple[Optional[VoiceSignalPayload], Optional[dict[str, Any]]]:
+    """Validate a voice signalling payload without touching match state.
+
+    Returns ``(payload, None)`` on success or ``(None, error_message)``. The
+    relayed payload is limited to SDP / ICE candidate data; any other fields are
+    rejected outright so signalling can never smuggle gameplay mutations.
+    """
+
+    def _invalid(message: str, details: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        return error_message(
+            "INVALID_VOICE_PAYLOAD",
+            message,
+            client_msg_id=client_msg_id,
+            details=details or {},
+        )
+
+    if not isinstance(raw_payload, dict):
+        return None, _invalid("Voice signal payload must be a JSON object")
+    try:
+        parsed = VoiceSignalPayload.model_validate(raw_payload)
+    except ValidationError as exc:
+        return None, _invalid(
+            "Invalid voice signal payload",
+            {"errors": validation_errors(exc)},
+        )
+
+    allowed = _VOICE_FIELDS[parsed.signal]
+    unexpected = sorted(set(raw_payload) - allowed)
+    if unexpected:
+        return None, _invalid(
+            f"Fields not allowed for voice signal {parsed.signal!r}: {', '.join(unexpected)}",
+            {"fields": unexpected, "signal": parsed.signal},
+        )
+
+    if parsed.signal in {"offer", "answer", "ice"} and not parsed.to:
+        return None, _invalid(
+            f"to is required for voice signal {parsed.signal!r}",
+            {"field": "to"},
+        )
+    if parsed.signal in {"offer", "answer"} and not parsed.sdp:
+        return None, _invalid("sdp is required for voice offer/answer", {"field": "sdp"})
+    if parsed.signal == "ice" and parsed.candidate is None:
+        return None, _invalid(
+            "candidate is required for voice ice signals", {"field": "candidate"}
+        )
+    if parsed.signal == "mute" and parsed.muted is None:
+        return None, _invalid("muted is required for voice mute signals", {"field": "muted"})
+    if sender_id is not None and parsed.to == sender_id:
+        return None, _invalid("A voice signal cannot target its own sender", {"to": parsed.to})
     return parsed, None

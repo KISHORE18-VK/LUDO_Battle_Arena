@@ -7,20 +7,17 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
-import { ApiError, authApi, matchApi, playerApi, queueApi, resolveMediaUrl } from "@/services/api";
+import { ApiError, matchApi, queueApi } from "@/services/api";
 import type {
   CreateMatchInput,
   HouseId,
   InvitePreview,
   MatchView,
-  PlayerProfile,
   QueueCriteria,
   QueueStatus,
   Session,
-  SessionInfo,
 } from "@/types";
 import { BALANCED_HOUSES, HOUSES } from "@/game/board";
 import { formatMinutes, houseById, statusLabel } from "@/game/format";
@@ -29,26 +26,15 @@ export interface OnlineHubProps {
   session: Session;
   onOpenMatch: (match: MatchView) => void;
   onSessionExpired: () => void;
-  /** Called after profile display name / avatar changes so the shell updates. */
-  onProfileUpdated?: (profile: PlayerProfile) => void;
+  onOpenProfile?: () => void;
+  /** Recent active battle discovered on entering the Online Arena, if any. */
+  resumeMatch?: MatchView | null;
+  resumeLoading?: boolean;
+  resumeError?: string | null;
+  onRetryResume?: () => void;
   notice?: string | null;
   onDismissNotice?: () => void;
 }
-
-function statNumber(value: unknown): number {
-  const parsed = typeof value === "number" ? value : Number(value ?? 0);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function formatSessionDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) return "—";
-  return new Date(parsed).toLocaleString();
-}
-
-const AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 
 type HubTab = "quick" | "create" | "join";
 
@@ -80,7 +66,11 @@ export default function OnlineHub({
   session,
   onOpenMatch,
   onSessionExpired,
-  onProfileUpdated,
+  onOpenProfile,
+  resumeMatch = null,
+  resumeLoading = false,
+  resumeError = null,
+  onRetryResume,
   notice,
   onDismissNotice,
 }: OnlineHubProps) {
@@ -93,8 +83,6 @@ export default function OnlineHub({
   onOpenMatchRef.current = onOpenMatch;
   const onSessionExpiredRef = useRef(onSessionExpired);
   onSessionExpiredRef.current = onSessionExpired;
-  const onProfileUpdatedRef = useRef(onProfileUpdated);
-  onProfileUpdatedRef.current = onProfileUpdated;
 
   const handleApiError = useCallback((cause: unknown, fallback: string): string => {
     if (cause instanceof ApiError) {
@@ -106,164 +94,6 @@ export default function OnlineHub({
     }
     return fallback;
   }, []);
-
-  /* --------------------------- profile & sessions ------------------------- */
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [accountSessions, setAccountSessions] = useState<SessionInfo[]>([]);
-  const [accountLoading, setAccountLoading] = useState(false);
-  const [accountBusy, setAccountBusy] = useState(false);
-  const [accountError, setAccountError] = useState<string | null>(null);
-  const [accountNotice, setAccountNotice] = useState<string | null>(null);
-  const [displayNameDraft, setDisplayNameDraft] = useState(session.displayName);
-  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
-
-  const applyProfile = useCallback((next: PlayerProfile, notifyProfile = false) => {
-    setProfile(next);
-    setDisplayNameDraft(next.display_name?.trim() || next.username);
-    if (notifyProfile) onProfileUpdatedRef.current?.(next);
-  }, []);
-
-  const loadAccount = useCallback(async () => {
-    setAccountLoading(true);
-    setAccountError(null);
-    try {
-      const [me, sessions] = await Promise.all([
-        authApi.me(session.token),
-        authApi.sessions(session.token),
-      ]);
-      applyProfile(me);
-      setAccountSessions(Array.isArray(sessions) ? sessions : []);
-    } catch (cause) {
-      setAccountError(handleApiError(cause, "Unable to load account details."));
-    } finally {
-      setAccountLoading(false);
-    }
-  }, [applyProfile, handleApiError, session.token]);
-
-  useEffect(() => {
-    if (!accountOpen) return;
-    void loadAccount();
-  }, [accountOpen, loadAccount]);
-
-  const handleSaveDisplayName = async (event: FormEvent) => {
-    event.preventDefault();
-    if (accountBusy) return;
-    const trimmed = displayNameDraft.trim();
-    if (!trimmed) {
-      setAccountError("Display name cannot be blank.");
-      return;
-    }
-    setAccountBusy(true);
-    setAccountError(null);
-    setAccountNotice(null);
-    try {
-      const next = await authApi.updateProfile(session.token, { displayName: trimmed });
-      applyProfile(next, true);
-      setAccountNotice("Display name updated.");
-    } catch (cause) {
-      setAccountError(handleApiError(cause, "Unable to update your profile."));
-    } finally {
-      setAccountBusy(false);
-    }
-  };
-
-  const handleAvatarSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || accountBusy) return;
-    if (!AVATAR_TYPES.has(file.type)) {
-      setAccountError("Choose a PNG, JPEG or WebP image.");
-      return;
-    }
-    if (file.size > AVATAR_MAX_BYTES) {
-      setAccountError("Avatar must be 2 MB or smaller.");
-      return;
-    }
-    setAccountBusy(true);
-    setAccountError(null);
-    setAccountNotice(null);
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.onerror = () => reject(new Error("Unable to read the selected image."));
-        reader.readAsDataURL(file);
-      });
-      await playerApi.uploadAvatar(dataUrl, session.token);
-      const next = await authApi.me(session.token);
-      applyProfile(next, true);
-      setAccountNotice("Avatar updated.");
-    } catch (cause) {
-      setAccountError(handleApiError(cause, "Unable to upload your avatar."));
-    } finally {
-      setAccountBusy(false);
-    }
-  };
-
-  const handleAvatarDelete = async () => {
-    if (accountBusy) return;
-    setAccountBusy(true);
-    setAccountError(null);
-    setAccountNotice(null);
-    try {
-      await playerApi.deleteAvatar(session.token);
-      const next = await authApi.me(session.token);
-      applyProfile(next, true);
-      setAccountNotice("Avatar removed.");
-    } catch (cause) {
-      setAccountError(handleApiError(cause, "Unable to remove your avatar."));
-    } finally {
-      setAccountBusy(false);
-    }
-  };
-
-  const handleRevokeSession = async (target: SessionInfo) => {
-    if (accountBusy) return;
-    setAccountBusy(true);
-    setAccountError(null);
-    setAccountNotice(null);
-    try {
-      await authApi.revokeSession(target.session_id, session.token);
-      if (target.current) {
-        onSessionExpiredRef.current();
-        return;
-      }
-      setAccountSessions((previous) =>
-        previous.map((candidate) =>
-          candidate.session_id === target.session_id
-            ? {
-                ...candidate,
-                active: false,
-                revoked_at: new Date().toISOString(),
-                revoke_reason: "USER_REVOKED",
-              }
-            : candidate,
-        ),
-      );
-      setAccountNotice("Session revoked.");
-    } catch (cause) {
-      setAccountError(handleApiError(cause, "Unable to revoke that session."));
-    } finally {
-      setAccountBusy(false);
-    }
-  };
-
-  const handleLogoutEverywhere = async () => {
-    if (accountBusy) return;
-    setAccountBusy(true);
-    setAccountError(null);
-    setAccountNotice(null);
-    try {
-      await authApi.logoutAll(session.token);
-      onSessionExpiredRef.current();
-    } catch (cause) {
-      setAccountError(handleApiError(cause, "Unable to sign out all sessions."));
-      setConfirmLogoutAll(false);
-      setAccountBusy(false);
-    }
-  };
 
   const loadRecent = useCallback(async () => {
     setRecentLoading(true);
@@ -517,220 +347,73 @@ export default function OnlineHub({
             Online games are server-authoritative with realtime updates.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          onClick={() => {
-            setAccountOpen((open) => !open);
-            setConfirmLogoutAll(false);
-          }}
-          aria-expanded={accountOpen}
-          aria-controls="hub-account-panel"
-          data-testid="account-toggle"
-        >
-          {accountOpen ? "Close account" : "Account & security"}
-        </button>
+        {onOpenProfile && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={onOpenProfile}
+            data-testid="open-profile"
+          >
+            Player profile
+          </button>
+        )}
       </header>
 
-      {accountOpen && (
-        <section
-          className="panel account-panel"
-          id="hub-account-panel"
-          aria-label="Account and security"
-          data-testid="account-panel"
-        >
-          <div className="account-panel__columns">
-            <div className="account-panel__profile">
-              <p className="eyebrow">Commander profile</p>
-              <div className="account-panel__identity">
-                <span className="account-avatar" aria-hidden="true">
-                  {resolveMediaUrl(profile?.avatar_url ?? session.avatarUrl) ? (
-                    <img
-                      src={resolveMediaUrl(profile?.avatar_url ?? session.avatarUrl) ?? undefined}
-                      alt=""
-                    />
-                  ) : (
-                    session.displayName.slice(0, 1).toUpperCase()
-                  )}
-                </span>
-                <div>
-                  <strong>{profile?.display_name?.trim() || session.displayName}</strong>
-                  <p className="muted small">
-                    @{profile?.username ?? session.username}
-                    {profile?.account_status ? ` · ${profile.account_status}` : ""}
-                  </p>
-                </div>
-              </div>
-
-              {accountLoading && !profile && (
-                <p className="muted small">Loading account details…</p>
-              )}
-
-              {profile && (
-                <dl className="account-stats" data-testid="account-stats">
-                  <div>
-                    <dt>Ranked games</dt>
-                    <dd>{statNumber(profile.match_stats?.games_played)}</dd>
-                  </div>
-                  <div>
-                    <dt>Wins</dt>
-                    <dd>{statNumber(profile.match_stats?.wins ?? profile.win_stats?.total_wins)}</dd>
-                  </div>
-                  <div>
-                    <dt>Losses</dt>
-                    <dd>{statNumber(profile.match_stats?.losses)}</dd>
-                  </div>
-                  <div>
-                    <dt>Win rate</dt>
-                    <dd>{statNumber(profile.win_stats?.win_percentage).toFixed(1)}%</dd>
-                  </div>
-                  <div>
-                    <dt>Ranking</dt>
-                    <dd>{profile.ranking ?? "—"}</dd>
-                  </div>
-                </dl>
-              )}
-
-              <form className="account-panel__form" onSubmit={handleSaveDisplayName} noValidate>
-                <label className="field">
-                  <span>Display name</span>
-                  <input
-                    type="text"
-                    maxLength={50}
-                    value={displayNameDraft}
-                    onChange={(event) => setDisplayNameDraft(event.target.value)}
-                    disabled={accountBusy}
-                    data-testid="display-name-input"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="btn btn--primary btn--sm"
-                  disabled={accountBusy || accountLoading}
-                  data-testid="save-display-name"
-                >
-                  Save name
-                </button>
-              </form>
-
-              <div className="account-panel__avatar">
-                <input
-                  ref={avatarInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="visually-hidden"
-                  onChange={(event) => void handleAvatarSelected(event)}
-                  data-testid="avatar-input"
-                  tabIndex={-1}
-                />
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={() => avatarInputRef.current?.click()}
-                  disabled={accountBusy}
-                  data-testid="upload-avatar"
-                >
-                  Upload avatar
-                </button>
-                {(profile?.avatar_url ?? session.avatarUrl) && (
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    onClick={() => void handleAvatarDelete()}
-                    disabled={accountBusy}
-                    data-testid="remove-avatar"
-                  >
-                    Remove avatar
-                  </button>
-                )}
-                <span className="muted small">PNG, JPEG or WebP · max 2 MB</span>
-              </div>
-            </div>
-
-            <div className="account-panel__sessions">
-              <p className="eyebrow">Active sessions</p>
-              {accountSessions.length === 0 && !accountLoading && (
-                <p className="muted small">No session records returned.</p>
-              )}
-              <ul className="session-list" data-testid="session-list">
-                {accountSessions.map((entry) => (
-                  <li key={entry.session_id} className="session-row" data-testid="session-row">
-                    <div>
-                      <strong>
-                        {entry.session_id.slice(0, 10)}…
-                        {entry.current && <span className="badge badge--gold">this device</span>}
-                        {!entry.active && <span className="badge">revoked</span>}
-                      </strong>
-                      <small className="muted">
-                        Last used {formatSessionDate(entry.last_used_at)} · expires{" "}
-                        {formatSessionDate(entry.expires_at)}
-                      </small>
-                    </div>
-                    {entry.active && (
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        onClick={() => void handleRevokeSession(entry)}
-                        disabled={accountBusy}
-                        data-testid="revoke-session"
-                      >
-                        {entry.current ? "Sign out" : "Revoke"}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <div className="account-panel__danger">
-                {confirmLogoutAll ? (
-                  <>
-                    <span className="muted small">
-                      Sign out of every device, including this one?
-                    </span>
-                    <div className="button-row">
-                      <button
-                        type="button"
-                        className="btn btn--danger btn--sm"
-                        onClick={() => void handleLogoutEverywhere()}
-                        disabled={accountBusy}
-                        data-testid="confirm-logout-all"
-                      >
-                        Sign out everywhere
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        onClick={() => setConfirmLogoutAll(false)}
-                        disabled={accountBusy}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    onClick={() => setConfirmLogoutAll(true)}
-                    disabled={accountBusy}
-                    data-testid="logout-all"
-                  >
-                    Sign out of all devices
-                  </button>
-                )}
-              </div>
-            </div>
+      {resumeMatch && (
+        <section className="panel active-battle-card" data-testid="active-battle-card">
+          <div className="active-battle-card__info">
+            <p className="eyebrow">Recent battle found</p>
+            <h3>{resumeMatch.name}</h3>
+            <p className="muted small">
+              {resumeMatch.status === "LOBBY" ? "Waiting lobby" : "Battle in progress"} ·{" "}
+              {resumeMatch.mode === "public" ? "Quick Match" : "Private"} ·{" "}
+              {resumeMatch.teams.map((team) => team.name).join(" · ")}
+            </p>
+            <p className="muted small">
+              Rejoin where you left off, or start a new match below.
+            </p>
           </div>
-          {accountError && (
-            <p className="banner banner--error" role="alert" data-testid="account-error">
-              {accountError}
-            </p>
-          )}
-          {accountNotice && (
-            <p className="banner banner--info" role="status" data-testid="account-notice">
-              {accountNotice}
-            </p>
-          )}
+          <div className="button-row">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => onOpenMatch(resumeMatch)}
+              data-testid="rejoin-active-battle"
+            >
+              Rejoin battle
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setTab("create")}
+              data-testid="new-battle-from-active"
+            >
+              Create a new match
+            </button>
+          </div>
         </section>
+      )}
+
+      {resumeLoading && !resumeMatch && (
+        <p className="banner banner--info" role="status" data-testid="active-battle-checking">
+          Checking for a recent battle…
+        </p>
+      )}
+
+      {resumeError && (
+        <div className="banner banner--error" role="alert" data-testid="active-battle-error">
+          <span>{resumeError}</span>
+          {onRetryResume && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={onRetryResume}
+              data-testid="retry-active-battle"
+            >
+              Retry
+            </button>
+          )}
+        </div>
       )}
 
       {notice && (

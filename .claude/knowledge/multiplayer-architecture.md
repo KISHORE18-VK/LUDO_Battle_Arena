@@ -97,3 +97,31 @@ or legal moves.
 ## Remaining work
 
 Online frontend gameplay, production hardening and end-to-end verification.
+
+## Voice chat signalling (added 2026-12-30)
+
+- Optional peer-to-peer WebRTC audio mesh among participants of one match
+  (lobby or in-progress). No server media relay, recording or persistence; no
+  gameplay state/event writes.
+- Transport: existing authenticated match WebSocket, client message
+  `type="voice_signal"` with strict payload (`signal` in `offer|answer|ice|
+  hello|bye|mute`, optional `to`, `sdp`, `candidate`, `muted`; extra fields
+  rejected with `INVALID_VOICE_PAYLOAD`). Server relays `{match_id, from,
+  signal, ...}` to the targeted in-match socket, or all other in-match sockets
+  for broadcast signals (`hello`, `mute`, broadcast `bye`). Missing target in
+  the same match -> `VOICE_TARGET_OFFLINE`. Self-targeting is rejected.
+- Hub tracks voice-active sockets via `hello` / broadcast `bye`; disconnect
+  only emits a `voice_signal` `bye` when the socket announced voice, so existing
+  presence-only disconnect tests/behavior remain unchanged.
+- Frontend: `MatchSocket.sendVoiceSignal` / `onVoiceSignal`; `useMatchChannel`
+  adds `sendVoiceSignal` / `subscribeVoiceSignals` and filters
+  `INVALID_VOICE_PAYLOAD` / `VOICE_TARGET_OFFLINE` from gameplay errors;
+  `useVoiceChat` (mic permission, deterministic offerer by smaller player id,
+  ICE buffering, remote streams, mute, stop/cleanup, reconnect re-hello);
+  `VoiceChatControl` rendered via `headerExtra` in `GameScreen` and `LobbyView`
+  from `OnlineMatchRoom`. Remote audio plays in hidden `<audio>` sinks.
+- Defaults to public Google STUN; override with `VITE_VOICE_ICE_SERVERS`
+  (JSON `RTCIceServer[]`). No TURN bundled; HTTPS/localhost required for mic.
+- Tests: `backend/tests/unit/test_realtime_ws.py` voice relay/validation/
+  disconnect tests; `frontend/src/tests/voiceChat.test.tsx` and
+  `realtime.test.ts` voice coverage.

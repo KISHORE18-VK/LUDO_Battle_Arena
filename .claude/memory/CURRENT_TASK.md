@@ -1,6 +1,123 @@
 # Current Task
 
-## Latest task (2026-12-29): Phase 4 production hardening — IMPLEMENTED & VERIFIED LOCALLY
+## Latest task (2026-12-30): Online voice chat (WebRTC mesh + match-socket signalling) — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Scope:** optional live voice chat between participants of the same online
+  match (lobby and battle). Games/permissions/state untouched by signalling.
+- **Backend:** `protocol.py` strict `VoiceSignalPayload` (`offer|answer|ice|
+  hello|bye|mute`, `extra="forbid"`, per-signal required fields, ICE subset
+  max 4096 chars, `INVALID_VOICE_PAYLOAD`); `hub.py` `connections_for_player`,
+  `relay_voice_signal`, `mark_voice_active/inactive`, `is_voice_active`,
+  voice-only disconnect `bye`; `router.py` `voice_signal` route, self-target
+  rejection, `VOICE_TARGET_OFFLINE`, disconnect bye in `_finalize_disconnect`.
+- **Frontend:**
+  - `types/index.ts`: voice signal request/payload/candidate types and
+    `voice_signal` server message.
+  - `services/realtime.ts`: `MatchSocket.sendVoiceSignal` (open-socket only)
+    and `onVoiceSignal` dispatch (malformed frames ignored, cursor untouched).
+  - `features/online/useMatchChannel.ts`: `sendVoiceSignal`,
+    `subscribeVoiceSignals`; voice error codes never clear pending actions or
+    trigger gameplay error banners.
+  - `features/online/useVoiceChat.ts` (new): explicit-join `getUserMedia`
+    prompt, friendly denied/unsupported/no-device/busy errors, deterministic
+    offerer (smaller player id offers), hello/offer/answer/ICE buffering,
+    remote stream map, mute broadcast, bye/stop/unmount/match-switch cleanup,
+    reconnect re-hello + re-offer, `VITE_VOICE_ICE_SERVERS` override with
+    public STUN default.
+  - `features/online/VoiceChatControl.tsx` (new): Join/Retry voice, active
+    status + connected peer count, Mute/Unmute, Leave, inline error notice,
+    hidden remote `<audio>` sinks. Injected via `headerExtra` slot in
+    `GameScreen.tsx`/`LobbyView.tsx` from `OnlineMatchRoom.tsx` (participant
+    names/other-player availability; stops voice if match is CANCELLED).
+  - `styles/app.css`: voice control/notice/audio-sink styles + narrow-screen
+    notice positioning.
+- **Verification:** Backend `pytest tests/unit/test_realtime_ws.py` 11/11
+  (incl. 2 new voice relay/validation/isolation/state-immutability and
+  active-voice-disconnect tests). Frontend `tsc --noEmit` clean; `vite build`
+  succeeds (existing chunk-size warning); `voiceChat.test.tsx` 9/9;
+  `realtime.test.ts` passes; `matchRoom`/`ui` only known baseline stale
+  geometry/dice failures.
+- **Docs:** `docs/architecture/multiplayer.md` and
+  `.claude/knowledge/multiplayer-architecture.md` updated.
+- **Next:** commit after review. No TURN server bundled (restrictive NATs may
+  fail; configure `VITE_VOICE_ICE_SERVERS` with TURN for production); live
+  mic/audio not verified in a real browser in this environment.
+
+## Previous task (2026-12-30): Game sound effects (dice roll + per-step coin movement) — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Scope:** synthesized WebAudio SFX for every authoritative dice roll and each
+  authoritative coin-movement step, plus a persisted game-sound mute toggle.
+  Presentation-only; no game rules/state/engine changes and zero audio assets.
+- **New module `frontend/src/animations/gameAudio/`:**
+  - `gameSoundPlans.ts`: pure `diceRollSoundPlan` (throw whoosh + 12 tumbling
+    tone/click clacks inside `DICE_TIMING.totalMs`), `diceSettleSoundPlan`
+    (single clack for reduced-motion/instant rolls), and `coinStepSoundPlan`
+    (exactly one house/token-tuned landing tap per authoritative step at
+    `(i + 1) * stepMs`, accented final step; count clamped to 64).
+  - `gameAudio.ts`: zero-asset WebAudio engine with independent `dice` / `coin`
+    source channels (so stopping/superseding one never cuts cinematics), shared
+    master compressor/noise buffer, safe no-ops without WebAudio/autoplay, and
+    persisted mute key `ludo-battle-arena.game-sfx.muted.v1`.
+  - `useGameSfx.ts`: watches authoritative dice/coin animation sequences; plays
+    once per sequence id, stops dice channel on result/fade/idle/resync, stops
+    coin channel when movement clears/supersedes, unlocks context on real user
+    gestures, cleans up on unmount, exposes `muted/setMuted/toggleMuted`.
+- **UI:** `GameScreen.tsx` calls `useGameSfx({ dice, coinMovement })` and adds
+  header button `data-testid="game-sound-toggle"` ("Sound on"/"Sound off",
+  `aria-pressed`, accessible labels) in `.game-header__aside`.
+- **Tests added:** `gameSoundPlans.test.ts` (plan safety/counts/timing/voice
+  distinctness/determinism), `gameAudio.test.ts` (fake AudioContext channel
+  isolation/supersede/mute/no-WebAudio safety), `gameSfxHook.test.tsx` (dice,
+  coin, mute, unlock, cleanup, GameScreen toggle + authoritative roll trigger).
+- **Verification:** `tsc --noEmit` clean; `vite build` succeeds (existing >500 kB
+  chunk warning only); focused `gameSoundPlans` + `gameAudio` + `gameSfxHook` =
+  **23/23 pass**; `localGameOrientation` 3/3; `ui.test.tsx` only known baseline
+  geometry failure; `characterCoins` only 2 known baseline geometry failures;
+  `diceIntegration` existing 1 failure (`move-option`) reproduces with SFX hook
+  removed (baseline stale 60-cell fixture), unrelated to this change.
+- **Next:** commit after review; optional future polish: nontrivial sound choice
+  for coin moves when reduced motion disables movement animation.
+
+## Previous task (2026-12-30): Frontend login/profile/Online Arena UX rework — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Scope:** standalone login page, home-first landing for persisted sessions,
+  dedicated profile page, non-blocking 30-minute recent-battle discovery in
+  Online Arena, logout moved out of header/hub account panel to profile page.
+- **Changes:**
+  - `App.tsx`: explicit screens `login | home | local | online | profile`;
+    initial screen is `login` without a persisted session, `home` with one;
+    login -> home; logout/expiry -> login; protected screens guarded by session.
+    Header nav only shown when signed in; user chip is a button opening Profile
+    (no Sign out in header).
+  - `AuthPanel.tsx`: rendered as the dedicated login screen; redesigned with an
+    interactive "six houses" banner showcase (HouseSigil medallions, hover/tap
+    spotlight for house motto + battle cry, tints the nebula through
+    `onHouseFocus`) and a crest-themed sign-in card. No login UI inside Online
+    Arena. Verified with headless Chrome screenshots at 1440px and 560px.
+  - `features/profile/ProfileScreen.tsx` (new): polished profile page with
+    avatar/identity, display-name edit, avatar upload/delete, career stats,
+    active-session list/revoke, logout-all confirmation, and Sign out.
+  - `OnlineArea.tsx`: no auto-restore/auto-room entry; discovers active match
+    non-blockingly on entering Online Arena; only offers `LOBBY`/`IN_PROGRESS`
+    matches updated within the last 30 minutes (vs `server_time`, fallback now);
+    clears stale hints; 401 -> session expired; errors show retry banner while
+    hub stays usable; explicit rejoin passes match to room.
+  - `OnlineHub.tsx`: removed account/security panel and inline auth; added
+    `active-battle-card` (Rejoin battle / Create a new match), checking banner,
+    retryable error banner, and "Player profile" link. Existing quick/create/join
+    and recent-list flows unchanged.
+  - `styles/app.css`: styles for user-chip button, active-battle card, profile
+    banner/stats/layout/responsive.
+  - Tests updated/added: `onlineArea.test.tsx` (login -> home, persisted session
+    lands home and only checks active battle inside Online Arena, retry banner,
+    rejoin card vs new match, >30-min stale match ignored, cancellation flows),
+    `app.test.tsx` (signed-in home render, nav, profile chip logout, expiry ->
+    login), `phase4.test.tsx` (profile page replaces hub account panel).
+- **Verification:** `tsc --noEmit` clean; `vite build` succeeds (existing >500 kB
+  chunk warning only); targeted Vitest (`onlineArea`, `phase4`, `app`, `hub`,
+  `apiAuth`) = **62/63 pass**, the only failure being the pre-existing stale
+  LocalGame seeded dice test in `app.test.tsx` (same as baseline).
+- **Next:** commit the UI rework after review; consider adding a backend helper
+  if server-side 30-minute filtering is later desired (currently frontend-only).
+
+## Previous task (2026-12-29): Phase 4 production hardening — IMPLEMENTED & VERIFIED LOCALLY (committed e0ec68c)
 - **Scope:** MongoDB persistence/auth/sessions, match lifecycle + durable worker,
   presence/recovery, stats projection, logging/observability, avatar upload,
   backup/migration scripts, focused tests, frontend UX. Existing IDs, live

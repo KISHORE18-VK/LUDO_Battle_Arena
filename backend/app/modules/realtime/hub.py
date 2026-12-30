@@ -86,6 +86,7 @@ class RealtimeHub:
         self._service: Optional["MatchService"] = None
         self._connections: dict[str, set[Connection]] = defaultdict(set)
         self._player_connections: dict[tuple[str, str], set[Connection]] = defaultdict(set)
+        self._voice_active: set[tuple[str, str]] = set()
         self._seen_versions: dict[str, tuple[Any, Any, Any]] = {}
         self._poll_task: Optional[asyncio.Task[None]] = None
 
@@ -147,6 +148,9 @@ class RealtimeHub:
 
     def connections_for(self, match_id: str) -> list[Connection]:
         return list(self._connections.get(match_id, ()))
+
+    def connections_for_player(self, match_id: str, player_id: str) -> list[Connection]:
+        return list(self._player_connections.get((match_id, player_id), ()))
 
     def connection_count(self, match_id: Optional[str] = None) -> int:
         if match_id is not None:
@@ -327,6 +331,68 @@ class RealtimeHub:
                     )
                 )
             await self._send_many(cancellation_deliveries)
+
+    async def relay_voice_signal(
+        self, recipients: list[Connection], payload: dict[str, Any]
+    ) -> int:
+        """Relay one validated WebRTC signalling payload to specific sockets.
+
+        Unlike match broadcasts this never mutates match state or sequence
+        numbers. Sends are serialized per connection and best-effort; a dead
+        recipient is force-closed so its own presence cleanup can run.
+        """
+        if not recipients:
+            return 0
+        message = {
+            "type": "voice_signal",
+            "payload": payload,
+            "timestamp": utcnow_iso(),
+        }
+        await self._send_many([(conn, message) for conn in recipients])
+        return len(recipients)
+
+    def mark_voice_active(self, match_id: str, player_id: str) -> None:
+        """Remember that a player announced an active voice session."""
+        self._voice_active.add((match_id, player_id))
+
+    def mark_voice_inactive(self, match_id: str, player_id: str) -> None:
+        self._voice_active.discard((match_id, player_id))
+
+    def is_voice_active(self, match_id: str, player_id: str) -> bool:
+        return (match_id, player_id) in self._voice_active
+
+    async def broadcast_voice_bye(
+        self,
+        match_id: str,
+        player_id: str,
+        *,
+        exclude_connection_id: Optional[str] = None,
+    ) -> None:
+        """Tell remaining match sockets that an active voice session ended.
+
+        Only emits a frame when the player had announced ``hello`` on this
+        match, so ordinary disconnects (and all non-voice sockets) keep the
+        existing presence-only wire behaviour.
+        """
+        if not self.is_voice_active(match_id, player_id):
+            return
+        self.mark_voice_inactive(match_id, player_id)
+        recipients = [
+            conn
+            for conn in self.connections_for(match_id)
+            if conn.player_id != player_id
+            and conn.connection_id != exclude_connection_id
+        ]
+        if not recipients:
+            return
+        await self.relay_voice_signal(
+            recipients,
+            {
+                "match_id": match_id,
+                "from": player_id,
+                "signal": "bye",
+            },
+        )
 
     async def broadcast_presence(
         self,

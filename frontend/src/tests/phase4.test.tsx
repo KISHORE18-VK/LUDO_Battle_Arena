@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GameScreen from "@/features/game/GameScreen";
 import { useMatchChannel } from "@/features/online/useMatchChannel";
 import OnlineMatchRoom from "@/features/online/OnlineMatchRoom";
-import OnlineHub from "@/features/online/OnlineHub";
+import ProfileScreen from "@/features/profile/ProfileScreen";
 import {
   clearSession,
   loadSession,
@@ -415,20 +415,20 @@ const SESSIONS: SessionInfo[] = [
   },
 ];
 
-function renderHub(overrides: Partial<React.ComponentProps<typeof OnlineHub>> = {}) {
-  const onOpenMatch = vi.fn();
+function renderProfile(overrides: Partial<React.ComponentProps<typeof ProfileScreen>> = {}) {
   const onSessionExpired = vi.fn();
+  const onLogout = vi.fn();
   const onProfileUpdated = vi.fn();
   render(
-    <OnlineHub
+    <ProfileScreen
       session={SESSION}
-      onOpenMatch={onOpenMatch}
       onSessionExpired={onSessionExpired}
+      onLogout={onLogout}
       onProfileUpdated={onProfileUpdated}
       {...overrides}
     />,
   );
-  return { onOpenMatch, onSessionExpired, onProfileUpdated };
+  return { onSessionExpired, onLogout, onProfileUpdated };
 }
 
 function hubFetch(call: FetchCall): ReturnType<Parameters<typeof installFetch>[0]> {
@@ -454,20 +454,18 @@ function hubFetch(call: FetchCall): ReturnType<Parameters<typeof installFetch>[0
   return undefined;
 }
 
-describe("OnlineHub account and security panel", () => {
-  it("opens on demand and shows profile stats, avatar and sessions", async () => {
+describe("Player profile page", () => {
+  it("loads the profile page with stats, avatar and sessions", async () => {
     const { calls } = installFetch(hubFetch);
-    renderHub();
-    await waitFor(() => expect(screen.getByTestId("online-hub")).toBeInTheDocument());
-    expect(screen.queryByTestId("account-panel")).not.toBeInTheDocument();
+    renderProfile();
 
-    fireEvent.click(screen.getByTestId("account-toggle"));
     await waitFor(() => expect(screen.getByTestId("account-stats")).toBeInTheDocument());
+    expect(screen.getByTestId("profile-screen")).toHaveTextContent("Astra");
     expect(screen.getByTestId("account-stats")).toHaveTextContent("Ranked games");
     expect(screen.getByTestId("account-stats")).toHaveTextContent("75.0%");
     expect(screen.getAllByTestId("session-row")).toHaveLength(2);
     expect(screen.getAllByTestId("session-row")[0]).toHaveTextContent("this device");
-    const avatar = screen.getByTestId("account-panel").querySelector("img");
+    const avatar = screen.getByTestId("profile-avatar").querySelector("img");
     expect(avatar?.getAttribute("src")).toBe(`${API_BASE_URL}/api/v1/players/player-host/avatar?v=1`);
     expect(calls.some((call) => call.method === "GET" && call.path === "/api/v1/auth/sessions")).toBe(
       true,
@@ -476,8 +474,7 @@ describe("OnlineHub account and security panel", () => {
 
   it("updates the display name and notifies the shell", async () => {
     const { calls } = installFetch(hubFetch);
-    const { onProfileUpdated } = renderHub();
-    fireEvent.click(screen.getByTestId("account-toggle"));
+    const { onProfileUpdated } = renderProfile();
     await waitFor(() => expect(screen.getByTestId("display-name-input")).toHaveValue("Astra"));
     fireEvent.change(screen.getByTestId("display-name-input"), {
       target: { value: "Astra Prime" },
@@ -495,9 +492,8 @@ describe("OnlineHub account and security panel", () => {
 
   it("validates avatar type client-side and uploads a valid image", async () => {
     const { calls } = installFetch(hubFetch);
-    const { onProfileUpdated } = renderHub();
-    fireEvent.click(screen.getByTestId("account-toggle"));
-    await waitFor(() => expect(screen.getByTestId("account-panel")).toBeInTheDocument());
+    const { onProfileUpdated } = renderProfile();
+    await waitFor(() => expect(screen.getByTestId("account-stats")).toBeInTheDocument());
 
     const input = screen.getByTestId("avatar-input") as HTMLInputElement;
     const bad = new File(["plain"], "notes.txt", { type: "text/plain" });
@@ -528,8 +524,7 @@ describe("OnlineHub account and security panel", () => {
 
   it("revokes another session and signs out everywhere after confirmation", async () => {
     const { calls } = installFetch(hubFetch);
-    const { onSessionExpired } = renderHub();
-    fireEvent.click(screen.getByTestId("account-toggle"));
+    const { onSessionExpired } = renderProfile();
     await waitFor(() => expect(screen.getAllByTestId("session-row")).toHaveLength(2));
 
     fireEvent.click(screen.getAllByTestId("revoke-session")[1]);
@@ -551,18 +546,24 @@ describe("OnlineHub account and security panel", () => {
     expect(calls.some((call) => call.path === "/api/v1/auth/logout-all")).toBe(true);
   });
 
-  it("surfaces account load errors without crashing the hub", async () => {
+  it("provides the sign-out action on the profile page", async () => {
+    installFetch(hubFetch);
+    const { onLogout } = renderProfile();
+    await waitFor(() => expect(screen.getByTestId("profile-logout")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("profile-logout"));
+    expect(onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces profile load errors without crashing the page", async () => {
     installFetch((call) => {
-      if (call.method === "GET" && call.path === "/api/v1/matches") return { body: { matches: [] } };
       if (call.path === "/api/v1/auth/me") return apiError(503, "UNAVAILABLE", "Profile offline");
       if (call.path === "/api/v1/auth/sessions") return { body: [] };
       return undefined;
     });
-    renderHub();
-    fireEvent.click(screen.getByTestId("account-toggle"));
+    renderProfile();
     await waitFor(() =>
       expect(screen.getByTestId("account-error")).toHaveTextContent("Profile offline"),
     );
-    expect(screen.getByTestId("online-hub")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-screen")).toBeInTheDocument();
   });
 });

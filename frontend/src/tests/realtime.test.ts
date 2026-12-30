@@ -340,6 +340,71 @@ describe("MatchSocket actions and server frames", () => {
     stale.emit({ type: "ack", clientMsgId: "x", payload: {} });
     expect(onAck).not.toHaveBeenCalled();
   });
+
+  it("sends voice signals and dispatches voice_signal frames without touching game state", () => {
+    const onVoiceSignal = vi.fn();
+    let n = 0;
+    const { socket } = makeSocket({
+      onVoiceSignal,
+      idFactory: () => `voice-${++n}`,
+    });
+    expect(socket.sendVoiceSignal({ signal: "hello" })).toBe(false);
+    socket.connect();
+    expect(socket.sendVoiceSignal({ signal: "hello" })).toBe(false);
+    const fake = FakeSocket.instances[0];
+    fake.open();
+
+    expect(socket.sendVoiceSignal({ signal: "hello" })).toBe(true);
+    expect(
+      socket.sendVoiceSignal({
+        signal: "offer",
+        to: "bob",
+        sdp: "v=0 offer",
+      }),
+    ).toBe(true);
+    expect(
+      socket.sendVoiceSignal({
+        signal: "ice",
+        to: "bob",
+        candidate: { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 },
+      }),
+    ).toBe(true);
+    expect(socket.sendVoiceSignal({ signal: "mute", muted: true })).toBe(true);
+    expect(fake.messages()).toEqual([
+      { type: "voice_signal", clientMsgId: "voice-1", payload: { signal: "hello" } },
+      {
+        type: "voice_signal",
+        clientMsgId: "voice-2",
+        payload: { signal: "offer", to: "bob", sdp: "v=0 offer" },
+      },
+      {
+        type: "voice_signal",
+        clientMsgId: "voice-3",
+        payload: {
+          signal: "ice",
+          to: "bob",
+          candidate: { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 },
+        },
+      },
+      { type: "voice_signal", clientMsgId: "voice-4", payload: { signal: "mute", muted: true } },
+    ]);
+
+    const incoming = {
+      match_id: "m1",
+      from: "bob",
+      signal: "offer",
+      to: "alice",
+      sdp: "v=0 remote",
+    };
+    fake.emit({ type: "voice_signal", payload: incoming });
+    expect(onVoiceSignal).toHaveBeenCalledWith(incoming);
+    // Malformed voice frames are ignored safely.
+    fake.emit({ type: "voice_signal", payload: null });
+    fake.emit({ type: "voice_signal", payload: { signal: 123 } });
+    expect(onVoiceSignal).toHaveBeenCalledTimes(1);
+    // Voice frames never move the gameplay resume cursor.
+    expect(socket.getLastSeq()).toBe(0);
+  });
 });
 
 describe("MatchSocket sync, gap detection and resync", () => {

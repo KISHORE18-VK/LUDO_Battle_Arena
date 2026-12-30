@@ -16,6 +16,8 @@ import type {
   MatchView,
   PresencePayload,
   SyncPayload,
+  VoiceSignalPayload,
+  VoiceSignalRequest,
 } from "@/types";
 import {
   ApiError,
@@ -53,6 +55,8 @@ export interface MatchChannel {
   cancelMatch: (reason?: string) => Promise<boolean>;
   resync: () => void;
   refresh: () => Promise<void>;
+  sendVoiceSignal: (payload: VoiceSignalRequest) => boolean;
+  subscribeVoiceSignals: (listener: (payload: VoiceSignalPayload) => void) => () => void;
 }
 
 const AUTH_EXPIRED_CODES = new Set(["SESSION_EXPIRED", "AUTH_EXPIRED"]);
@@ -63,6 +67,9 @@ const TERMINAL_CONNECTION_CODES = new Set([
   "MATCH_NOT_FOUND",
   "CONNECTION_CLOSED",
 ]);
+
+/** Voice signalling errors must never surface as gameplay errors or clear actions. */
+const VOICE_ERROR_CODES = new Set(["INVALID_VOICE_PAYLOAD", "VOICE_TARGET_OFFLINE"]);
 
 const CONFLICT_CODES = new Set([
   "STALE_STATE",
@@ -120,6 +127,7 @@ export function useMatchChannel({
   }, [token]);
 
   const socketRef = useRef<MatchSocket | null>(null);
+  const voiceListenersRef = useRef<Set<(payload: VoiceSignalPayload) => void>>(new Set());
   const pendingRef = useRef<PendingAction | null>(null);
   const cancellingRef = useRef(false);
   const hadOpenRef = useRef(false);
@@ -364,10 +372,24 @@ export function useMatchChannel({
       },
       onError: (payload: ErrorPayload, clientMsgId: string | null) => {
         if (cancelled) return;
+        // Voice signalling failures (offline target, malformed handshake) are
+        // isolated from the game channel: never clear an action or show a
+        // gameplay error banner for them.
+        if (VOICE_ERROR_CODES.has(payload.code)) return;
         if (!clientMsgId || !pendingRef.current || pendingRef.current.clientMsgId === clientMsgId) {
           clearPending();
         }
         handleServerError(payload);
+      },
+      onVoiceSignal: (payload: VoiceSignalPayload) => {
+        if (cancelled) return;
+        for (const listener of [...voiceListenersRef.current]) {
+          try {
+            listener(payload);
+          } catch {
+            // A voice listener must never break match state handling.
+          }
+        }
       },
       onPresence: (payload: PresencePayload) => {
         if (cancelled) return;
@@ -524,6 +546,23 @@ export function useMatchChannel({
 
   const dismissError = useCallback(() => setError(null), []);
 
+  const sendVoiceSignal = useCallback((payload: VoiceSignalRequest): boolean => {
+    const socket = socketRef.current;
+    if (!socket || socket.getStatus() !== "open") return false;
+    return socket.sendVoiceSignal(payload);
+  }, []);
+
+  const subscribeVoiceSignals = useCallback(
+    (listener: (payload: VoiceSignalPayload) => void) => {
+      const listeners = voiceListenersRef.current;
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    [],
+  );
+
   return {
     match,
     events,
@@ -538,5 +577,7 @@ export function useMatchChannel({
     cancelMatch,
     resync,
     refresh,
+    sendVoiceSignal,
+    subscribeVoiceSignals,
   };
 }

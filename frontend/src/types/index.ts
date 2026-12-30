@@ -299,6 +299,37 @@ export interface PresencePayload {
   reconnect_window_seconds: number;
 }
 
+/* ------------------------------- voice chat ------------------------------ */
+
+export type VoiceSignalKind = "offer" | "answer" | "ice" | "hello" | "bye" | "mute";
+
+export interface VoiceIceCandidate {
+  candidate: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  usernameFragment?: string | null;
+}
+
+/** Client → server WebRTC signalling payload relayed by the match socket. */
+export interface VoiceSignalRequest {
+  signal: VoiceSignalKind;
+  to?: string;
+  sdp?: string;
+  candidate?: VoiceIceCandidate;
+  muted?: boolean;
+}
+
+/** Server → client relayed signalling envelope (never touches game state). */
+export interface VoiceSignalPayload {
+  match_id?: string;
+  from?: string;
+  signal: VoiceSignalKind;
+  to?: string | null;
+  sdp?: string;
+  candidate?: VoiceIceCandidate | null;
+  muted?: boolean;
+}
+
 export interface ArenaCancelledPayload {
   match_id: string;
   cancelled_by: string | null;
@@ -321,6 +352,7 @@ export type ServerMessageType =
   | "sync"
   | "state_sync"
   | "arena_cancelled"
+  | "voice_signal"
   | "ack"
   | "error"
   | "presence"

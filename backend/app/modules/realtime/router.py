@@ -40,6 +40,7 @@ from .protocol import (
     envelope,
     error_message,
     parse_action_payload,
+    parse_voice_signal_payload,
     validation_errors,
 )
 
@@ -135,6 +136,67 @@ async def _dispatch_action(
     raise MatchServiceError("Unsupported action", code="UNKNOWN_ACTION", status_code=400)
 
 
+async def _handle_voice_signal(
+    conn: Connection,
+    payload: Any,
+    hub: RealtimeHub,
+    client_msg_id: Optional[str],
+) -> None:
+    """Relay one validated WebRTC signalling payload inside the same match.
+
+    Voice signalling is completely separate from authoritative gameplay state:
+    it never calls MatchService, never persists, and never advances event
+    sequence numbers. Recipients are limited to sockets already authenticated
+    and authorized for this match.
+    """
+    parsed, error = parse_voice_signal_payload(
+        payload,
+        client_msg_id=client_msg_id,
+        sender_id=conn.player_id,
+    )
+    if error is not None:
+        await conn.send(error)
+        return
+    assert parsed is not None
+
+    # Track voice presence for disconnect cleanup without touching match state.
+    if parsed.signal == "hello":
+        hub.mark_voice_active(conn.match_id, conn.player_id)
+    elif parsed.signal == "bye" and parsed.to is None:
+        hub.mark_voice_inactive(conn.match_id, conn.player_id)
+
+    relay_payload: dict[str, Any] = {
+        "match_id": conn.match_id,
+        "from": conn.player_id,
+        **parsed.model_dump(exclude_none=True),
+    }
+
+    if parsed.to:
+        recipients = hub.connections_for_player(conn.match_id, parsed.to)
+        if not recipients:
+            await conn.send(
+                error_message(
+                    "VOICE_TARGET_OFFLINE",
+                    f"Voice recipient {parsed.to!r} is not connected to this match",
+                    client_msg_id=client_msg_id,
+                    details={"target": parsed.to},
+                )
+            )
+            return
+    else:
+        # Broadcast signals (hello / mute / bye) never echo to the sender's
+        # own tabs and never cross the match boundary.
+        recipients = [
+            candidate
+            for candidate in hub.connections_for(conn.match_id)
+            if candidate.player_id != conn.player_id
+        ]
+        if not recipients:
+            return
+
+    await hub.relay_voice_signal(recipients, relay_payload)
+
+
 async def _handle_message(
     conn: Connection,
     message: Any,
@@ -205,6 +267,10 @@ async def _handle_message(
         await conn.send(
             envelope("sync", {**snapshot, "reason": "resync"}, client_msg_id)
         )
+        return
+
+    if msg_type == "voice_signal":
+        await _handle_voice_signal(conn, payload, hub, client_msg_id)
         return
 
     if msg_type != "action":
@@ -292,6 +358,12 @@ async def _finalize_disconnect(
         except Exception:  # noqa: BLE001
             logger.exception("Failed restoring %s online in %s", player_id, match_id)
         return
+    # Notify voice peers promptly; P2P media cleanup otherwise depends on ICE
+    # state timeouts. Best effort and safe if no voice session was active.
+    try:
+        await hub.broadcast_voice_bye(match_id, player_id)
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed broadcasting voice bye for %s in %s", player_id, match_id)
     snapshot = None
     try:
         snapshot = await service.get_sync_snapshot(match_id, player_id, since_seq=0)

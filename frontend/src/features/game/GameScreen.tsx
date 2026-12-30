@@ -11,6 +11,7 @@ import TurnTimer from "@/features/game/components/TurnTimer";
 import Dice3D from "@/animations/dice/components/Dice3D";
 import { useAuthoritativeDiceAnimation } from "@/animations/dice/hooks/useAuthoritativeDiceAnimation";
 import { useAuthoritativeCoinMovement, type HouseFlashEvent } from "@/animations/coins";
+import { useGameSfx } from "@/animations/gameAudio";
 import { HOUSES } from "@/game/board";
 import {
   CinematicOverlayHost,
@@ -67,6 +68,8 @@ export interface GameScreenProps {
   onResync?: () => void;
   onRematch?: () => void;
   leaveLabel?: string;
+  /** Optional header controls (e.g. online voice chat) rendered in the aside. */
+  headerExtra?: ReactNode;
   /** Extra controls rendered under the turn card (e.g. local setup info). */
   sidebarFooter?: ReactNode;
 }
@@ -138,6 +141,7 @@ export default function GameScreen({
   onResync,
   onRematch,
   leaveLabel = "Leave arena",
+  headerExtra,
   sidebarFooter,
 }: GameScreenProps) {
   const state = match.state as PublicState | null;
@@ -177,6 +181,11 @@ export default function GameScreen({
     connection,
   });
   const coinsAnimating = coinMovement.isAnimating;
+
+  // Dice roll and per-step coin movement sounds. Presentation-only: each new
+  // authoritative animation sequence plays its plan once, respects mute and
+  // never changes game state or animation timings.
+  const gameSfx = useGameSfx({ dice, coinMovement });
 
   // Capture / friendly-fire / victory cinematics: driven purely by new
   // authoritative event sequences, baselined on mount and resynced cleanly.
@@ -411,6 +420,7 @@ export default function GameScreen({
           </div>
         </div>
         <div className="game-header__aside">
+          {headerExtra}
           {connection && (
             <span
               className={`connection-pill connection-pill--${connection}`}
@@ -421,6 +431,17 @@ export default function GameScreen({
               {CONNECTION_LABEL[connection]}
             </span>
           )}
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm game-sound-toggle"
+            onClick={gameSfx.toggleMuted}
+            aria-pressed={gameSfx.muted}
+            aria-label={gameSfx.muted ? "Turn game sounds on" : "Mute game sounds"}
+            title={gameSfx.muted ? "Turn game sounds on" : "Mute game sounds"}
+            data-testid="game-sound-toggle"
+          >
+            {gameSfx.muted ? "Sound off" : "Sound on"}
+          </button>
           <div className={`match-clock ${timeDanger ? "match-clock--danger" : ""}`} data-testid="match-clock">
             <span className="match-clock__label">Battle clock</span>
             <span className="match-clock__value">{formatClock(elapsedSeconds)}</span>
