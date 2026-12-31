@@ -14,8 +14,8 @@ export default function BoardGeometryPreview() {
       data-testid="board-geometry-preview"
     >
       <BoardHouses />
-      <BoardCells />
       <BoardCenter />
+      <BoardCells />
     </svg>
   );
 }

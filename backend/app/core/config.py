@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     reconnect_window_seconds: int = Field(default=60, env="RECONNECT_WINDOW_SECONDS")
     sweeper_interval_seconds: float = Field(default=1.0, env="SWEEPER_INTERVAL_SECONDS")
     turn_timeout_seconds: int = Field(default=60, env="TURN_TIMEOUT_SECONDS")
+    # AI pacing mirrors local pass-and-play: wait after a bot decision so the
+    # client can finish the dice / coin animation before the next bot action.
+    bot_roll_delay_seconds: float = Field(default=1.6, env="BOT_ROLL_DELAY_SECONDS")
+    bot_move_delay_seconds: float = Field(default=2.8, env="BOT_MOVE_DELAY_SECONDS")
 
     # ------------------------------------------------------------------
     # Match lifecycle policies (Phase 4 production hardening)

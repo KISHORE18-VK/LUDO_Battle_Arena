@@ -1,6 +1,54 @@
 # Current Task
 
-## Latest task (2026-12-30): Auto-move when exactly one legal move exists — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+## Latest task (2026-12-31): Online AI dice/coin animation pacing — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Goal:** make online AI turns visibly roll the dice and move coins step by
+  step like local pass-and-play instead of resolving the whole bot turn in one
+  state-version jump (which the animation hooks suppress).
+- **Backend pacing:** replaced the synchronous `_advance_bots` multi-step loop
+  with a per-match background asyncio runner (`_schedule_bot_advance` /
+  `_run_bot_turns` / `_advance_bots_once`) that commits exactly one bot action
+  (roll, move or skip) at a time through the normal `_action` + `_notify`
+  pipeline. Each action broadcasts its own `state_sync` with `version + 1`, so
+  `useAuthoritativeDiceAnimation` / `useAuthoritativeCoinMovement` animate the
+  bot roll and coin steps exactly like local play.
+- **Timing:** settings `bot_roll_delay_seconds=1.6` and
+  `bot_move_delay_seconds=2.8` (env `BOT_ROLL_DELAY_SECONDS` /
+  `BOT_MOVE_DELAY_SECONDS`, documented in `.env.example`), matching
+  `LocalGame.tsx`'s 1600 ms roll / 2800 ms move bot delays. Delays are
+  constructor-injectable for tests. `start_match`, human `_action`, sweeper,
+  job processing and decision expiry only schedule the paced runner (never
+  resolve bots synchronously); deterministic `auto-bot:{match}:{version}:{kind}`
+  action ids and the per-match bot lock keep sweeps/retries idempotent.
+- **Response semantics:** `_action` no longer overwrites `response["match"]`
+  after bot steps; the human/actor ack reflects the state immediately after
+  their own action, and subsequent bot steps arrive as separate `state_sync`
+  updates. Added `service.wait_for_bots(match_id)` for deterministic tests.
+- **Tests:** `backend/tests/unit/test_matches_bots.py` updated for paced runner
+  and adds `test_online_bot_turn_commits_one_animated_step_per_update` (asserts
+  each realtime update advances version by exactly 1 and roll/move events are
+  in separate updates) plus `test_bot_pacing_delays_mirror_local_pass_and_play`.
+  `backend/tests/unit/test_matches_api.py` bot endpoint test waits for bots.
+  Verified: `test_arena_bot_ai.py` + `test_matches_bots.py` 16 passed; API bot
+  tests 7 passed; `test_matches_service.py`/lifecycle/worker/realtime only the
+  pre-existing stale gateway-route failure; `tsc --noEmit` clean;
+  `autoMove.test.tsx` + `localGameOrientation.test.tsx` pass. Frontend animation
+  hooks needed no changes (they already animate single-version updates).
+- **Docs:** `docs/architecture/multiplayer.md` and
+  `.claude/knowledge/multiplayer-architecture.md` updated with AI bot seats and
+  paced turn architecture.
+- **Next:** commit after review. Note: preset timings assume the client is
+  connected and rendering; disconnected clients resync silently to latest
+  state (existing behavior).
+
+## Previous task (2026-12-30): AI bot seats for local and online play — IMPLEMENTED (committed 53224b2)
+- **Scope:** deterministic rule-based bots in local pass-and-play and private
+  online rooms (solo or duo seats), host add-bot API/UI, create-room fill-AI
+  option, AI badges/hints, bot exclusion from presence/offline/voice, legal
+  state scoring on both local and server (`localAi.ts`, `ai.py`).
+- **Tests:** `test_arena_bot_ai.py` (7), `test_matches_bots.py` (7), API bot
+  endpoint test, backend and `tsc` clean.
+
+## Previous task (2026-12-30): Auto-move when exactly one legal move exists — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
 - **Behaviour:** `GameScreen.tsx` now auto-submits the single entry in the
   authoritative `match.legal_moves` when it is the viewer's turn and the state
   is `AWAITING_MOVE`, on both local hot-seat and online play. Multiple legal

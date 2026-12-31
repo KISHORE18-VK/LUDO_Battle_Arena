@@ -97,6 +97,8 @@ class MatchService:
         clock: Optional[Callable[[], datetime]] = None,
         seed_factory: Optional[Callable[[], int]] = None,
         stats_repository: Any = None,
+        bot_roll_delay_seconds: Optional[float] = None,
+        bot_move_delay_seconds: Optional[float] = None,
     ) -> None:
         self.repo = repository
         self.stats = stats_repository or InMemoryStatsRepository()
@@ -114,6 +116,26 @@ class MatchService:
         # never spin against each other; per-action idempotency is the final
         # safety net across worker processes.
         self._bot_locks: dict[str, asyncio.Lock] = {}
+        # Pacing matches local pass-and-play so each bot roll/move is a distinct
+        # realtime update that clients can animate.
+        self._bot_roll_delay = max(
+            0.0,
+            float(
+                settings.bot_roll_delay_seconds
+                if bot_roll_delay_seconds is None
+                else bot_roll_delay_seconds
+            ),
+        )
+        self._bot_move_delay = max(
+            0.0,
+            float(
+                settings.bot_move_delay_seconds
+                if bot_move_delay_seconds is None
+                else bot_move_delay_seconds
+            ),
+        )
+        # One background runner per match drives AI turns one action at a time.
+        self._bot_tasks: dict[str, asyncio.Task[None]] = {}
         # Application-layer subscribers (e.g. the realtime WebSocket hub).
         # Listeners receive committed snapshots only and never influence rules.
         self._listeners: list[
@@ -231,6 +253,86 @@ class MatchService:
                 idempotency_key=f"all_offline:{match_id}:{latest.isoformat()}",
             )
 
+    def _forget_bot_task(self, match_id: str, task: asyncio.Task[None]) -> None:
+        if self._bot_tasks.get(match_id) is task:
+            self._bot_tasks.pop(match_id, None)
+        if task.cancelled():
+            return
+        try:
+            exc = task.exception()
+        except Exception:  # noqa: BLE001 - callback must never raise
+            exc = None
+        if exc is not None:
+            logger.warning("Bot turn task failed for %s: %s", match_id, exc)
+
+    def _schedule_bot_advance(self, match_id: str) -> None:
+        """Start one background AI runner for a match if none is active."""
+        existing = self._bot_tasks.get(match_id)
+        if existing is not None and not existing.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        task = loop.create_task(
+            self._run_bot_turns(match_id), name=f"bot-turn:{match_id}"
+        )
+        self._bot_tasks[match_id] = task
+        task.add_done_callback(
+            lambda done, mid=match_id: self._forget_bot_task(mid, done)
+        )
+
+    async def wait_for_bots(self, match_id: str) -> None:
+        """Await the in-process AI runner until the human turn or completion."""
+        while True:
+            task = self._bot_tasks.get(match_id)
+            if task is None:
+                return
+            try:
+                await task
+            except asyncio.CancelledError:
+                return
+            if self._bot_tasks.get(match_id) is task:
+                self._bot_tasks.pop(match_id, None)
+                return
+
+    def _bot_decision_delay(self, doc: dict[str, Any]) -> float:
+        phase = (doc.get("state") or {}).get("phase")
+        if phase == TurnPhase.AWAITING_MOVE.value:
+            return self._bot_move_delay
+        return self._bot_roll_delay
+
+    async def _run_bot_turns(self, match_id: str) -> None:
+        """Play an AI turn one observable step at a time.
+
+        Each roll/move is a separate committed action + realtime update,
+        spaced like local pass-and-play so the dice roll and coin movement can
+        animate before the next AI decision.
+        """
+        while True:
+            doc = await self.repo.get_match(match_id)
+            if not self._doc_has_bot_turn(doc):
+                return
+            delay = self._bot_decision_delay(doc)
+            if delay > 0:
+                await asyncio.sleep(delay)
+            # If another trigger advanced the state while we waited, loop and
+            # re-apply the pacing delay to the new state instead of accelerating.
+            doc = await self.repo.get_match(match_id)
+            if not self._doc_has_bot_turn(doc):
+                return
+            expected_version = int((doc.get("state") or {}).get("version", 0))
+            outcome = await self._advance_bots_once(
+                match_id, expected_version=expected_version
+            )
+            if outcome == "retry":
+                await asyncio.sleep(0)
+                continue
+            if outcome == "stale":
+                continue
+            if outcome != "done":
+                return
+
     async def process_job(self, job: dict[str, Any], now: Optional[datetime] = None) -> None:
         """Execute one claimed lifecycle job; handlers are idempotent."""
         current = _as_utc(now or self.now())
@@ -257,9 +359,12 @@ class MatchService:
             doc = await self.repo.get_match(match_id)
             if doc is not None:
                 await self._finalize_stats(doc, current)
-        # Reconciliation safety net: if it is now an AI player's turn, let it act.
+        # Reconciliation safety net: if it is now an AI player's turn, schedule
+        # the paced bot runner (never resolve the whole turn inside the job).
         try:
-            await self._advance_bots(match_id)
+            doc = await self.repo.get_match(match_id)
+            if self._doc_has_bot_turn(doc):
+                self._schedule_bot_advance(match_id)
         except Exception:  # noqa: BLE001 - never fail a claimed job on bot play
             logger.exception("Bot advance after job failed for %s", match_id)
 
@@ -377,6 +482,27 @@ class MatchService:
                 if seat.get("is_bot") and seat.get("player_id"):
                     ids.add(seat["player_id"])
         return ids
+
+    def _doc_has_bot_turn(self, doc: Optional[dict[str, Any]]) -> bool:
+        if doc is None or doc.get("status") != "IN_PROGRESS":
+            return False
+        state = doc.get("state") or {}
+        current_player = state.get("current_player_id")
+        return bool(current_player) and current_player in self._bot_ids(doc)
+
+    @staticmethod
+    def _bot_turn_in_view(view: Any) -> bool:
+        if not isinstance(view, dict) or view.get("status") != "IN_PROGRESS":
+            return False
+        state = view.get("state") or {}
+        current_player = state.get("current_player_id")
+        if not current_player:
+            return False
+        for team in state.get("teams") or []:
+            for player in team.get("players") or []:
+                if player.get("id") == current_player:
+                    return bool(player.get("is_bot"))
+        return False
 
     async def _new_invite_code(self) -> str:
         for _ in range(40):
@@ -1096,9 +1222,9 @@ class MatchService:
 
     async def start_match(self, actor_player_id: str, match_id: str) -> dict[str, Any]:
         view = await self._start_match_locked(actor_player_id, match_id)
-        await self._advance_bots(match_id)
-        fresh = await self.repo.get_match(match_id)
-        return self._view(fresh, actor_player_id) if fresh is not None else view
+        if self._bot_turn_in_view(view):
+            self._schedule_bot_advance(match_id)
+        return view
 
     async def _start_match_locked(
         self, actor_player_id: str, match_id: str
@@ -1793,8 +1919,6 @@ class MatchService:
             )
         return {**copy.deepcopy(existing["response"]), "replayed": True}
 
-    _MAX_BOT_STEPS_PER_ADVANCE = 512
-
     async def _action(
         self,
         *,
@@ -1829,109 +1953,102 @@ class MatchService:
             audit_details=audit_details,
             system=system,
         )
-        if advance_bots:
-            await self._advance_bots(match_id)
-            fresh = await self.repo.get_match(match_id)
-            if fresh is not None:
-                response["match"] = self._view(fresh, actor_player_id)
+        if advance_bots and self._bot_turn_in_view(response.get("match")):
+            self._schedule_bot_advance(match_id)
         return response
 
-    async def _advance_bots(self, match_id: str) -> None:
-        """Play consecutive AI turns until a human decision is due or complete.
+    async def _advance_bots_once(
+        self, match_id: str, *, expected_version: Optional[int] = None
+    ) -> str:
+        """Commit at most one AI action; return done/idle/retry/stale.
 
-        Each step selects only among engine-generated legal moves, so a bot can
-        never perform an illegal action.  Action ids are deterministic per
-        state version and action kind, making retries and multi-process
-        sweeps idempotent.
+        Selection only uses engine-generated legal moves, so a bot can never
+        perform an illegal action.  Action ids are deterministic per state
+        version and action kind, making retries and multi-process sweeps
+        idempotent.
         """
-        for _ in range(self._MAX_BOT_STEPS_PER_ADVANCE):
-            retry = False
-            async with self._bot_lock_for(match_id):
-                doc = await self.repo.get_match(match_id)
-                if doc is None or doc.get("status") != "IN_PROGRESS":
-                    return
-                state_dict = doc.get("state")
-                if not state_dict:
-                    return
-                current_player = state_dict.get("current_player_id")
-                if not current_player or current_player not in self._bot_ids(doc):
-                    return
-                state = state_from_dict(state_dict)
-                try:
-                    choice = choose_bot_action(state, self.board)
-                except Exception:  # noqa: BLE001 - never crash action/sweep paths
-                    logger.exception("Bot decision failed for %s", match_id)
-                    return
-                if choice is None:
-                    return
-                kind, option = choice
-                action_id = f"auto-bot:{match_id}:{state.version}:{kind}"
-                try:
-                    if kind == "roll_dice":
-                        await self._action(
-                            match_id=match_id,
-                            actor_player_id=current_player,
-                            client_action_id=action_id,
-                            action="roll_dice",
-                            payload={},
-                            expected_version=None,
-                            apply_fn=lambda s, pid=current_player: self.engine.roll_dice(s, pid),
-                            system=True,
-                            advance_bots=False,
-                        )
-                    elif kind == "move_token" and option is not None:
-                        token_index = option.token_index
-                        route = option.route.value
-                        await self._action(
-                            match_id=match_id,
-                            actor_player_id=current_player,
-                            client_action_id=action_id,
-                            action="move_token",
-                            payload={"token_index": token_index, "route": route},
-                            expected_version=None,
-                            apply_fn=lambda s, pid=current_player, ti=token_index, r=route: (
-                                self.engine.move_token(s, pid, ti, r)
-                            ),
-                            system=True,
-                            advance_bots=False,
-                        )
-                    else:
-                        await self._action(
-                            match_id=match_id,
-                            actor_player_id=current_player,
-                            client_action_id=action_id,
-                            action="skip_turn",
-                            payload={},
-                            expected_version=None,
-                            apply_fn=lambda s, pid=current_player: self.engine.skip_turn(
-                                s, pid, reason="SKIP"
-                            ),
-                            system=True,
-                            advance_bots=False,
-                        )
-                except MatchServiceError as exc:
-                    if exc.code == "CONCURRENT_UPDATE":
-                        retry = True
-                    elif exc.code in (
-                        "MATCH_COMPLETE",
-                        "MATCH_NOT_ACTIVE",
-                        "ACTION_IN_FLIGHT",
-                        "STALE_STATE",
-                    ):
-                        return
-                    else:
-                        logger.warning(
-                            "Bot action failed for %s (%s): %s",
-                            match_id,
-                            current_player,
-                            exc,
-                        )
-                        return
-                except ArenaEngineError as exc:
-                    logger.warning("Bot engine action failed for %s: %s", match_id, exc)
-                    return
-            if retry:
-                continue
+        async with self._bot_lock_for(match_id):
+            doc = await self.repo.get_match(match_id)
+            if not self._doc_has_bot_turn(doc):
+                return "idle"
+            state_dict = doc.get("state") or {}
+            if expected_version is not None and int(state_dict.get("version", 0)) != expected_version:
+                return "stale"
+            current_player = state_dict.get("current_player_id")
+            state = state_from_dict(state_dict)
+            try:
+                choice = choose_bot_action(state, self.board)
+            except Exception:  # noqa: BLE001 - never crash action/sweep paths
+                logger.exception("Bot decision failed for %s", match_id)
+                return "idle"
+            if choice is None:
+                return "idle"
+            kind, option = choice
+            action_id = f"auto-bot:{match_id}:{state.version}:{kind}"
+            try:
+                if kind == "roll_dice":
+                    await self._action(
+                        match_id=match_id,
+                        actor_player_id=current_player,
+                        client_action_id=action_id,
+                        action="roll_dice",
+                        payload={},
+                        expected_version=None,
+                        apply_fn=lambda s, pid=current_player: self.engine.roll_dice(s, pid),
+                        system=True,
+                        advance_bots=False,
+                    )
+                elif kind == "move_token" and option is not None:
+                    token_index = option.token_index
+                    route = option.route.value
+                    await self._action(
+                        match_id=match_id,
+                        actor_player_id=current_player,
+                        client_action_id=action_id,
+                        action="move_token",
+                        payload={"token_index": token_index, "route": route},
+                        expected_version=None,
+                        apply_fn=lambda s, pid=current_player, ti=token_index, r=route: (
+                            self.engine.move_token(s, pid, ti, r)
+                        ),
+                        system=True,
+                        advance_bots=False,
+                    )
+                else:
+                    await self._action(
+                        match_id=match_id,
+                        actor_player_id=current_player,
+                        client_action_id=action_id,
+                        action="skip_turn",
+                        payload={},
+                        expected_version=None,
+                        apply_fn=lambda s, pid=current_player: self.engine.skip_turn(
+                            s, pid, reason="SKIP"
+                        ),
+                        system=True,
+                        advance_bots=False,
+                    )
+            except MatchServiceError as exc:
+                if exc.code == "CONCURRENT_UPDATE":
+                    return "retry"
+                if exc.code in (
+                    "MATCH_COMPLETE",
+                    "MATCH_NOT_ACTIVE",
+                    "ACTION_IN_FLIGHT",
+                    "STALE_STATE",
+                ):
+                    return "idle"
+                logger.warning(
+                    "Bot action failed for %s (%s): %s",
+                    match_id,
+                    current_player,
+                    exc,
+                )
+                return "idle"
+            except ArenaEngineError as exc:
+                logger.warning("Bot engine action failed for %s: %s", match_id, exc)
+                return "idle"
+            return "done"
 
     async def _apply_action(
         self,
@@ -2267,9 +2384,9 @@ class MatchService:
         updated = await self._expire_decision_locked(match_id, now)
         if updated is None:
             return None
-        await self._advance_bots(match_id)
-        fresh = await self.repo.get_match(match_id)
-        return fresh or updated
+        if self._doc_has_bot_turn(updated):
+            self._schedule_bot_advance(match_id)
+        return updated
 
     async def _expire_decision_locked(
         self, match_id: str, now: datetime
@@ -2772,7 +2889,9 @@ class MatchService:
         for original in active:
             match_id = original["match_id"]
             try:
-                await self._advance_bots(match_id)
+                doc = await self.repo.get_match(match_id)
+                if self._doc_has_bot_turn(doc):
+                    self._schedule_bot_advance(match_id)
             except Exception:  # noqa: BLE001 - keep sweeping other rooms
                 logger.exception("Bot advance sweep failed for %s", match_id)
 

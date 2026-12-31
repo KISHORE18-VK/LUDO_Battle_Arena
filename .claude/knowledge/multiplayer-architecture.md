@@ -125,3 +125,25 @@ Online frontend gameplay, production hardening and end-to-end verification.
 - Tests: `backend/tests/unit/test_realtime_ws.py` voice relay/validation/
   disconnect tests; `frontend/src/tests/voiceChat.test.tsx` and
   `realtime.test.ts` voice coverage.
+
+## AI bot seats and paced turns (added 2026-12-30, paced 2026-12-31)
+
+- Online bot seats live in `teams[].seats[].is_bot` / `bot_player_ids`
+  (`bot_<12hex>`), added only in `LOBBY` via create-room seat specs or host
+  `POST /{match_id}/bots`; bots are excluded from presence/offline/elimination
+  and active-player lists and always appear online.
+- Server heuristic `six_house/ai.py` and local mirror `frontend/src/game/localAi.ts`
+  choose deterministically among engine-generated legal moves only.
+- `MatchService._run_bot_turns` / `_advance_bots_once` commit one bot action
+  per state version in a background asyncio task guarded by a per-match lock
+  plus deterministic `auto-bot:{match_id}:{version}:{kind}` action ids. Each
+  action goes through the normal `_action`/`_notify` pipeline, so realtime
+  broadcasts arrive as incremental single-version `state_sync` updates
+  (dice roll then coin movement) rather than a batched version jump.
+- Pacing delay is read from `bot_roll_delay_seconds` / `bot_move_delay_seconds`
+  (env `BOT_ROLL_DELAY_SECONDS=1.6`, `BOT_MOVE_DELAY_SECONDS=2.8`), matching the
+  local `LocalGame.tsx` bot timer. Sweeper/job reconciliation only schedules
+  the runner; it never resolves a whole bot turn synchronously. Tests inject
+  zero delays and await `service.wait_for_bots(match_id)` for deterministic
+  outcomes; `test_online_bot_turn_commits_one_animated_step_per_update` asserts
+  per-version single-step roll/move broadcasts.

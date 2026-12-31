@@ -56,6 +56,10 @@ import {
   resolveCoinMove,
   stepBoardPoint,
 } from "@/animations/coins/utils/coinMovePlan";
+import {
+  createCoinPath,
+  evaluateCoinMove,
+} from "@/animations/coins/utils/coinPathAnimator";
 
 const die = (value: number) => () => (value - 0.5) / 6;
 
@@ -495,6 +499,51 @@ describe("movement through both extra cells", () => {
       });
     }
   });
+
+  it("physically hops onto EXTRA_1, EXTRA_2 and FINISH without skipping either extra cell", () => {
+    for (let houseIndex = 0; houseIndex < 6; houseIndex += 1) {
+      const house = HOUSES[houseIndex];
+      const steps = [
+        { state: "HOME_LANE", progress: 80, cell: null, lane_index: 5, cell_id: `${house.id}_HOME_EXTRA_1` },
+        { state: "HOME_LANE", progress: 81, cell: null, lane_index: 6, cell_id: `${house.id}_HOME_EXTRA_2` },
+        { state: "FINISHED", progress: 82, cell: null, lane_index: 7, cell_id: `${house.id}_HOME_FINISH` },
+      ];
+      const resolved = resolveCoinMove(houseIndex, makeMovementEvent(steps));
+      expect(resolved).not.toBeNull();
+      const path = {
+        ...createCoinPath(resolved!.from, resolved!.cells),
+        stepMs: 100,
+        settleMs: 50,
+      };
+      const extra1 = homeExtraPointForHouse(houseIndex, 1);
+      const extra2 = homeExtraPointForHouse(houseIndex, 2);
+      const finish = finishPointForHouse(houseIndex);
+
+      // At each hop boundary the animated miniature is exactly on the
+      // authoritative cell centre, including both extra cells in order.
+      const atExtra1 = evaluateCoinMove(path, 100);
+      expect(atExtra1.x).toBeCloseTo(extra1.x, 6);
+      expect(atExtra1.y).toBeCloseTo(extra1.y, 6);
+      const atExtra2 = evaluateCoinMove(path, 200);
+      expect(atExtra2.x).toBeCloseTo(extra2.x, 6);
+      expect(atExtra2.y).toBeCloseTo(extra2.y, 6);
+      const atFinish = evaluateCoinMove(path, 300);
+      expect(atFinish.x).toBeCloseTo(finish.x, 6);
+      expect(atFinish.y).toBeCloseTo(finish.y, 6);
+
+      // Visual stacked-anchor overrides must not collapse the intermediate hops.
+      const withOverrides = evaluateCoinMove(
+        path,
+        200,
+        {
+          start: laneCellAt(houseIndex, 4).center,
+          end: finish,
+        },
+      );
+      expect(withOverrides.x).toBeCloseTo(extra2.x, 6);
+      expect(withOverrides.y).toBeCloseTo(extra2.y, 6);
+    }
+  });
 });
 
 describe("extra cell SVG rendering", () => {
@@ -537,6 +586,30 @@ describe("extra cell SVG rendering", () => {
       expect(
         cells.filter((cell) => cell.getAttribute("data-finish") === "true"),
       ).toHaveLength(1);
+    }
+  });
+
+  it("paints extra cells above the central sector so none are visually hidden", () => {
+    render(<Board teams={[]} />);
+    const board = screen.getByTestId("arena-board");
+    const sectors = new Map(
+      Array.from(board.querySelectorAll('[data-testid="central-sector"]')).map(
+        (sector) => [sector.getAttribute("data-house"), sector],
+      ),
+    );
+    const extras = Array.from(
+      board.querySelectorAll('[data-testid="home-extra-cell"]'),
+    );
+    expect(extras).toHaveLength(12);
+    for (const extra of extras) {
+      const house = extra.closest('[data-testid="lane-cell"]')?.getAttribute("data-house");
+      const sector = sectors.get(house ?? "");
+      expect(sector).toBeDefined();
+      // DOCUMENT_POSITION_FOLLOWING means the extra is later in SVG paint
+      // order than its opaque central wedge polygon.
+      expect(
+        sector!.compareDocumentPosition(extra) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).not.toBe(0);
     }
   });
 

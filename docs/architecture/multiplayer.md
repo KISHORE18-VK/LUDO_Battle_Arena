@@ -142,3 +142,24 @@ explanation and never affects gameplay.
   No TURN relay is bundled: participants behind restrictive/symmetric NATs may
   fail to establish audio, and device capture requires a secure context
   (HTTPS or localhost).
+
+## AI opponents and paced bot turns
+
+- **Seats:** AI players occupy normal team seats (`SeatSpec.is_bot`) in solo or
+  duo teams for local pass-and-play and private online rooms. Online room
+  creation may fill empty seats with bots, and the host can add bots in the
+  lobby (`POST /api/v1/matches/{match_id}/bots`). Bots receive generated
+  `bot_*` ids, are excluded from presence/offline/elimination tracking, and are
+  always shown online in match views.
+- **Decisions:** both the local chooser (`frontend/src/game/localAi.ts`) and
+  the server chooser (`backend/app/game_engine/six_house/ai.py`) score only
+  engine-generated legal moves (finish, capture, leave base, lane entry,
+  progress, safety, friendly-fire/threat penalties) and never invent rules.
+- **Online pacing:** `MatchService` runs a per-match background AI runner that
+  commits **one** bot action at a time, broadcasting each action as its own
+  `state_sync` with a single-version increment. Delays mirror local
+  pass-and-play (`BOT_ROLL_DELAY_SECONDS=1.6` before a bot roll/decision,
+  `BOT_MOVE_DELAY_SECONDS=2.8` before a bot move), so clients animate the dice
+  roll and step-by-step coin movement instead of receiving a batched version
+  jump. Deterministic `auto-bot:{match_id}:{version}:{kind}` action ids keep
+  retries, concurrent sweeps and multi-worker reconciliation idempotent.

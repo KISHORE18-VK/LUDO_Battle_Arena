@@ -671,6 +671,8 @@ async def test_cancel_arena_http_contract_and_recovery():
 
 async def test_private_room_bot_seats_and_host_add_bot_endpoint():
     app, service, repo = build_app(dice=[2, 6, 2])
+    service._bot_roll_delay = 0.0
+    service._bot_move_delay = 0.0
     alice, bob = headers("alice"), headers("bob")
     async with client_for(app) as client:
         created = await client.post(
@@ -729,7 +731,6 @@ async def test_private_room_bot_seats_and_host_add_bot_endpoint():
         )
         assert started.status_code == 200, started.text
         state = started.json()["state"]
-        assert state["current_player_id"] == "alice"
         bot_players = [
             player
             for team in state["teams"]
@@ -738,6 +739,8 @@ async def test_private_room_bot_seats_and_host_add_bot_endpoint():
         ]
         assert len(bot_players) == 2
         assert all(player["id"].startswith("bot_") for player in bot_players)
+        # Online AI turns are paced by the background runner; cleanup in tests.
+        await service.wait_for_bots(match_id)
         doc = await repo.get_match(match_id)
         assert len(doc["bot_player_ids"]) == 2
 

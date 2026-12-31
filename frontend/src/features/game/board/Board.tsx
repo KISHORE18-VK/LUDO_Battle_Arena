@@ -295,8 +295,9 @@ export default function Board({
         }}
       >
         <BoardHouses activeHouseIndices={activeHouses} currentTeamId={currentTeamId} teams={teams} />
-        <BoardCells activeHouseIndices={activeHouses} />
+        {/* Central wedges paint first so the private lane/extras/cells stay on top. */}
         <BoardCenter activeHouseIndices={activeHouses} />
+        <BoardCells activeHouseIndices={activeHouses} />
 
         {targets.map((target) => (
           <g
