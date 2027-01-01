@@ -1,11 +1,16 @@
 /* R3F layer for the per-house ambient effects defined in
  * environment/houseAmbientEffects.ts. Renders one THREE.Points system per
  * emitter (blossoms, embers, snow, ...) plus Valkyrie's rainbow arc. All motion
- * maths lives in the pure module; this file only uploads buffers each frame.
+ * maths lives in the pure module; this file only uploads buffers on rendered
+ * frames.
  *
- * Lives inside the house's own group, so effects share the miniature's
- * position, yaw and local ground plane. Respects prefers-reduced-motion by
- * freezing the animation at t = 0 and stopping the render loop requests. */
+ * Quality-gated and demand-friendly: low tier renders nothing, medium tier
+ * keeps a reduced particle count, high tier renders the full set. This layer
+ * never invalidates on its own; HouseEnvironment3D's throttled ambient clock
+ * requests frames at the tier's ambientFps (paused for reduced motion/hidden
+ * tabs), so the particles flow smoothly without a permanent 60fps loop. Lives
+ * inside the house's own group, so effects share the miniature's position, yaw
+ * and local ground plane. Respects prefers-reduced-motion by freezing at t = 0. */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 import { useFrame, useThree, type RootState } from "@react-three/fiber";
@@ -46,6 +51,11 @@ interface HouseAmbientEffects3DProps {
   houseId: HouseId;
   layout: HouseBiomeLayout;
   dims: MiniatureDimensions;
+  /** 0..1 particle density multiplier from the quality tier (0 = off). */
+  particleFactor?: number;
+  /** Whether particles advance on rendered frames (false for reduced motion). */
+  animate?: boolean;
+  reduced?: boolean;
 }
 
 function prefersReducedMotion(): boolean {
@@ -137,9 +147,10 @@ interface AmbientEmitterProps {
   seeds: readonly AmbientParticleSeed[];
   dims: MiniatureDimensions;
   reduced: boolean;
+  animate: boolean;
 }
 
-function AmbientEmitter({ emitter, seeds, dims, reduced }: AmbientEmitterProps) {
+function AmbientEmitter({ emitter, seeds, dims, reduced, animate }: AmbientEmitterProps) {
   const invalidate = useThree((state) => state.invalidate);
   const palette = useMemo(() => emitter.colors.map((hex) => new Color(hex)), [emitter.colors]);
 
@@ -178,8 +189,8 @@ function AmbientEmitter({ emitter, seeds, dims, reduced }: AmbientEmitterProps) 
     [dims, emitter, palette, seeds, system],
   );
 
-  // Paint the t = 0 frame up front so reduced-motion users still see the
-  // particles; the render loop below never advances the clock for them.
+  // Paint the t = 0 frame up front so reduced-motion users and resting scenes
+  // still see the ambient motes.
   useLayoutEffect(() => {
     applyFrame(0);
     invalidate();
@@ -194,10 +205,11 @@ function AmbientEmitter({ emitter, seeds, dims, reduced }: AmbientEmitterProps) 
     [system],
   );
 
+  // Advance only on frames already being rendered for gameplay/effects; never
+  // self-invalidate, so ambient motes do not force a permanent 60fps loop.
   useFrame((state: RootState) => {
-    if (reduced) return;
+    if (reduced || !animate) return;
     applyFrame(state.clock.elapsedTime);
-    state.invalidate();
   });
 
   return <points geometry={system.geometry} material={system.material} />;
@@ -210,10 +222,11 @@ interface RainbowProps {
   centre: { readonly x: number; readonly z: number };
   radius: number;
   reduced: boolean;
+  animate: boolean;
 }
 
 /** Concentric half-torus bands standing on the ground, facing the camera. */
-function Rainbow({ bands, centre, radius, reduced }: RainbowProps) {
+function Rainbow({ bands, centre, radius, reduced, animate }: RainbowProps) {
   const meshes = useMemo(() => {
     // A thin ring reads as a wire at board zoom; a bold band reads as a rainbow.
     const tube = radius * 0.05;
@@ -241,10 +254,9 @@ function Rainbow({ bands, centre, radius, reduced }: RainbowProps) {
   );
 
   useFrame((state: RootState) => {
-    if (reduced) return;
+    if (reduced || !animate) return;
     const opacity = rainbowOpacity(state.clock.elapsedTime);
     for (const mesh of meshes) mesh.material.opacity = opacity;
-    state.invalidate();
   });
 
   return (
@@ -259,17 +271,30 @@ function Rainbow({ bands, centre, radius, reduced }: RainbowProps) {
 /* ---------------------------------- entry ----------------------------------- */
 
 /** Ambient effects for one house, rendered inside that house's miniature group. */
-export default function HouseAmbientEffects3D({ houseId, layout, dims }: HouseAmbientEffects3DProps) {
+export default function HouseAmbientEffects3D({
+  houseId,
+  layout,
+  dims,
+  particleFactor = 1,
+  animate = true,
+  reduced: reducedProp,
+}: HouseAmbientEffects3DProps) {
   const spec = AMBIENT_EFFECTS[houseId];
-  const reduced = useMemo(prefersReducedMotion, []);
-  const seeded = useMemo(
-    () =>
-      spec.emitters.map((emitter, index) => ({
-        emitter,
-        seeds: seedEmitterParticles(emitter, layout, houseSeed(houseId) + index * 101),
-      })),
-    [houseId, layout, spec.emitters],
-  );
+  const fallbackReduced = useMemo(prefersReducedMotion, []);
+  const reduced = reducedProp ?? fallbackReduced;
+  const factor = Math.max(0, Math.min(1, particleFactor));
+  const active = factor > 0 && !reduced;
+
+  const seeded = useMemo(() => {
+    if (factor <= 0) return [];
+    return spec.emitters
+      .map((emitter, index) => {
+        const all = seedEmitterParticles(emitter, layout, houseSeed(houseId) + index * 101);
+        const count = Math.max(1, Math.round(all.length * factor));
+        return { emitter, seeds: all.slice(0, count) };
+      })
+      .filter((entry) => entry.seeds.length > 0);
+  }, [factor, houseId, layout, spec.emitters]);
 
   const rainbowCentre = useMemo(() => {
     const centroid = polygonCentroid(layout.polygon);
@@ -277,10 +302,19 @@ export default function HouseAmbientEffects3D({ houseId, layout, dims }: HouseAm
     return { x: centroid.x, z: centroid.z + dims.depth * 0.12 };
   }, [dims.depth, layout.polygon]);
 
+  if (!active) return null;
+
   return (
     <group name={`house-ambient-${houseId}`}>
       {seeded.map(({ emitter, seeds }, index) => (
-        <AmbientEmitter key={index} emitter={emitter} seeds={seeds} dims={dims} reduced={reduced} />
+        <AmbientEmitter
+          key={index}
+          emitter={emitter}
+          seeds={seeds}
+          dims={dims}
+          reduced={reduced}
+          animate={animate}
+        />
       ))}
       {spec.rainbow && (
         <Rainbow
@@ -288,6 +322,7 @@ export default function HouseAmbientEffects3D({ houseId, layout, dims }: HouseAm
           centre={rainbowCentre}
           radius={Math.min(dims.width, dims.depth) * RAINBOW_RADIUS_FACTOR}
           reduced={reduced}
+          animate={animate}
         />
       )}
     </group>

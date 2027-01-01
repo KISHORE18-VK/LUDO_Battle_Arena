@@ -19,6 +19,8 @@ import {
 } from "react";
 import { getAdaptiveDpr, isWebGLAvailable } from "../../shared/animationUtils";
 import type { CoinMovementPhase, CoinMovementSequence } from "../hooks/useCoinMovement";
+import { useCoinQuality } from "../hooks/useCoinQuality";
+import { capDprForQuality } from "../quality/coinQuality";
 import { disposeCharacterModelCache } from "../utils/characterAssetCache";
 import type { CharacterCoinActor } from "./coinActor";
 import CharacterCoinCanvas from "./CharacterCoinCanvas";
@@ -72,8 +74,12 @@ export default function CharacterCoinLayer({
   activeHouseId = null,
   houseFlashes,
 }: CharacterCoinLayerProps) {
+  const quality = useCoinQuality();
   const webglAvailable = useMemo(() => isWebGLAvailable(), []);
-  const maxDpr = useMemo(() => getAdaptiveDpr(), []);
+  const maxDpr = useMemo(
+    () => capDprForQuality(getAdaptiveDpr(), quality.tier),
+    [quality.tier],
+  );
   const [rendererFailed, setRendererFailed] = useState(false);
 
   // Free every parsed GLB once the overlay leaves the board.
@@ -106,6 +112,8 @@ export default function CharacterCoinLayer({
       data-animated-token-id={animating ? sequence.tokenId : undefined}
       data-animated-steps={animating ? String(sequence.steps.length) : undefined}
       data-rotation-degrees={String(rotationDegrees)}
+      data-quality={quality.tier}
+      data-reduced-motion={quality.reducedMotion ? "true" : "false"}
       aria-hidden="true"
     >
       <CoinRenderBoundary onError={handleRendererFailure}>
@@ -117,6 +125,7 @@ export default function CharacterCoinLayer({
           rotationDegrees={rotationDegrees}
           activeHouseId={activeHouseId}
           houseFlashes={houseFlashes}
+          quality={quality}
           onContextLost={handleRendererFailure}
         />
       </CoinRenderBoundary>

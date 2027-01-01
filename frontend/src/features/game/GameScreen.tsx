@@ -5,12 +5,23 @@
  * component. It never decides rules: every button calls back to its parent
  * (which talks to the local engine or the authoritative backend). */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Board from "@/features/game/board/Board";
 import TurnTimer from "@/features/game/components/TurnTimer";
 import Dice3D from "@/animations/dice/components/Dice3D";
 import { useAuthoritativeDiceAnimation } from "@/animations/dice/hooks/useAuthoritativeDiceAnimation";
 import { useAuthoritativeCoinMovement, type HouseFlashEvent } from "@/animations/coins";
+import {
+  isWebGLAvailable,
+  prefersReducedMotion,
+} from "@/animations/shared/animationUtils";
 import { useGameSfx } from "@/animations/gameAudio";
 import { HOUSES } from "@/game/board";
 import {
@@ -75,6 +86,14 @@ export interface GameScreenProps {
 }
 
 const MAX_LOG_ITEMS = 40;
+
+/**
+ * Time the 3D capture/homecoming presentation (movement, return/burst, pulse
+ * and token flash) gets on the board before a full-screen capture/victory
+ * cinematic starts and covers it. Covers the 1500 ms homecoming burst and the
+ * 1400 ms token highlight; active coin movement also holds the cinematic.
+ */
+const CAPTURE_CINEMATIC_HOLD_MS = 1600;
 
 function useServerNow(serverTime: string | undefined, active: boolean): number {
   const offset = useMemo(() => {
@@ -155,7 +174,11 @@ export default function GameScreen({
   const [confirmTerminate, setConfirmTerminate] = useState(false);
   const [flashTokenIds, setFlashTokenIds] = useState<string[]>([]);
   const [houseFlashes, setHouseFlashes] = useState<Partial<Record<HouseId, HouseFlashEvent>>>({});
+  const [capturePresentationActive, setCapturePresentationActive] = useState(false);
   const prevTeamsRef = useRef<Map<string, string>>(new Map());
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const captureHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const supports3D = useMemo(() => isWebGLAvailable(), []);
   const autoMoveAttemptedRef = useRef<string | null>(null);
 
   // The backend (or local engine) owns every dice result. This controller
@@ -190,12 +213,16 @@ export default function GameScreen({
 
   // Capture / friendly-fire / victory cinematics: driven purely by new
   // authoritative event sequences, baselined on mount and resynced cleanly.
+  // While the new 3D capture/homecoming presentation is playing (or a token
+  // is still moving), hold the full-screen cinematic so it cannot cover the
+  // new effect; it starts right after instead.
   const cinematics = useCinematicDirector({
     state,
     events,
     matchId: match.match_id ?? null,
     completed,
     connection,
+    hold: capturePresentationActive || coinsAnimating,
   });
 
   const stateVersion = state?.version ?? 0;
@@ -205,9 +232,20 @@ export default function GameScreen({
     setConfirmTerminate(false);
   }, [stateVersion]);
 
+  useEffect(
+    () => () => {
+      if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+      if (captureHoldTimerRef.current !== null) {
+        clearTimeout(captureHoldTimerRef.current);
+      }
+    },
+    [],
+  );
+
   // Detect tokens that returned to BASE (captures) and finish moves for a
-  // short purely visual flash. Authoritative state is never modified.
-  useEffect(() => {
+  // short purely visual flash. Authoritative state is never modified. Run in
+  // a layout effect so the cinematic hold is set before the browser paints.
+  useLayoutEffect(() => {
     if (!state) return;
     const previous = prevTeamsRef.current;
     const flashed: string[] = [];
@@ -229,14 +267,30 @@ export default function GameScreen({
         previous.set(token.id, token.state);
       }
     }
-    if (flashed.length > 0) {
-      setFlashTokenIds(flashed);
-      setHouseFlashes((current) => ({ ...current, ...houseEvents }));
-      const handle = setTimeout(() => setFlashTokenIds([]), 1400);
-      return () => clearTimeout(handle);
+    if (flashed.length === 0) return;
+
+    setFlashTokenIds(flashed);
+    setHouseFlashes((current) => ({ ...current, ...houseEvents }));
+    if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => {
+      flashTimerRef.current = null;
+      setFlashTokenIds([]);
+    }, 1400);
+
+    // Give the 3D return/burst/homecoming presentation its moment before the
+    // full-screen cinematic starts. Without WebGL or with reduced motion there
+    // is no 3D presentation, so cinematics keep starting immediately.
+    if (supports3D && !prefersReducedMotion()) {
+      setCapturePresentationActive(true);
+      if (captureHoldTimerRef.current !== null) {
+        clearTimeout(captureHoldTimerRef.current);
+      }
+      captureHoldTimerRef.current = setTimeout(() => {
+        captureHoldTimerRef.current = null;
+        setCapturePresentationActive(false);
+      }, CAPTURE_CINEMATIC_HOLD_MS);
     }
-    return undefined;
-  }, [state]);
+  }, [state, supports3D]);
 
   const lastMovedTokenId = useMemo(() => {
     // Highlight the token that just moved into the lane / finished.

@@ -27,6 +27,30 @@
   box-shadow: 0 2px 0 #2a180c, 0 18px 36px -8px rgba(0, 0, 0, 0.7);
 }
 
+/* Premium table-plate finish above the SVG artwork but below the 3D token
+ * and dice layers: soft directional sheen, micro-embossed grain and an inset
+ * brass hairline. Purely decorative, pointer-transparent and layout-free. */
+.board-stage .board-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 22% 12%, rgba(255, 250, 236, 0.16), transparent 46%),
+    radial-gradient(85% 85% at 82% 88%, rgba(8, 7, 20, 0.14), transparent 56%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.02) 0 2px,
+      rgba(0, 0, 0, 0) 2px 6px
+    );
+  box-shadow:
+    inset 0 0 0 1px rgba(232, 198, 122, 0.3),
+    inset 0 10px 26px rgba(255, 255, 255, 0.06),
+    inset 0 -14px 30px rgba(10, 8, 24, 0.22);
+}
+
 /* Thin wooden rim with a brass line, sitting just behind the artwork. */
 .board-stage .board-surface::before {
   content: "";
@@ -44,6 +68,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .board-stage .board-surface {
+    transition: none;
+  }
+  .house-sector,
+  .house-plate {
     transition: none;
   }
 }

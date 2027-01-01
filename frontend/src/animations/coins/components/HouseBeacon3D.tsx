@@ -1,16 +1,12 @@
-/* Premium detail layer for each house: a breathing beacon glow over the
+/* Premium detail layer for each house: a controlled beacon glow over the
  * centrepiece (readable from across the table) and a house-coloured rim that
  * traces the wedge edge so the six worlds read as one arena.
  *
- * Both react to play state: the active house's beacon pulses faster and
- * brighter, a capture punches the beacon and rim toward red and briefly
- * swells them (a shockwave through that house), and a finish flares both
- * toward white-gold. All of it is layered on top of the same resting glow,
- * so a house with no events still reads calmly.
- *
- * Both are drawn in the house's own group, so they inherit its position, yaw
- * and local ground plane. The reduced-motion path freezes the breathing and
- * skips the flash animation, showing only a static turn-brightness bump. */
+ * Play-state reactivity is smooth and self-terminating: changing turns damps
+ * the house's active brightness over a short transition, and a capture/finish
+ * flash animates for its ~1.4s window then stops. At rest the beacon is a calm
+ * static glow and requests no further frames, keeping the scene demand-driven
+ * (no constant flashing). Reduced motion shows only a static turn-aware bump. */
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type RootState } from "@react-three/fiber";
@@ -28,13 +24,13 @@ import { BOARD_HOUSE_COLOURS } from "@/features/game/board/boardPalette";
 import type { HouseId } from "@/types";
 import { polygonCentroid } from "../environment/houseAmbientEffects";
 import {
-  beaconPulseSpeed,
   beaconRestBrightness,
   flashIntensity,
   wallNowMs,
   type HouseFlashEvent,
 } from "../environment/houseActivity";
 import type { HouseBiomeLayout, MiniatureDimensions } from "../environment/houseMiniatureTypes";
+import { isNearlyEqual, smoothDamp } from "../utils/coinVisualEffects";
 
 interface HouseBeacon3DProps {
   houseId: HouseId;
@@ -47,9 +43,9 @@ interface HouseBeacon3DProps {
   flash: HouseFlashEvent | null;
 }
 
-/** Breathing range of the beacon halo, in opacity. */
-const BEACON_MIN_OPACITY = 0.45;
-const BEACON_MAX_OPACITY = 0.85;
+/** Resting opacity of the beacon halo (inactive / active). */
+const BEACON_INACTIVE_OPACITY = 0.58;
+const BEACON_ACTIVE_OPACITY = 0.86;
 /** Halo diameter as a fraction of the miniature width. */
 const BEACON_SIZE_FACTOR = 0.68;
 /** Height of the halo centre as a fraction of the silhouette height: above the
@@ -105,9 +101,9 @@ export default function HouseBeacon3D({
   // (demand-driven) render clock, so its timing is correct even across a
   // frame-skipped idle period.
   const activeFlashRef = useRef<{ kind: HouseFlashEvent["kind"]; startedAt: number } | null>(null);
-  useEffect(() => {
-    if (flash) activeFlashRef.current = { kind: flash.kind, startedAt: wallNowMs() };
-  }, [flash]);
+  const activeWeightRef = useRef(isActiveTurn ? 1 : 0);
+  const activeTargetRef = useRef(isActiveTurn ? 1 : 0);
+  activeTargetRef.current = isActiveTurn ? 1 : 0;
 
   // A sprite always faces the camera, so the beacon reads as a glow from
   // every viewing angle instead of a flat decal baked to one orientation.
@@ -118,7 +114,7 @@ export default function HouseBeacon3D({
       color: accent,
       map: texture,
       transparent: true,
-      opacity: BEACON_MAX_OPACITY,
+      opacity: BEACON_INACTIVE_OPACITY,
       depthWrite: false,
       // A stylized aura, not a physical object: always visible above the
       // citadel instead of being clipped by whichever prop sits nearest camera.
@@ -141,10 +137,6 @@ export default function HouseBeacon3D({
     return { geometry, material };
   }, [accent, dims.height, layout.polygon]);
 
-  useLayoutEffect(() => {
-    invalidate();
-  }, [invalidate]);
-
   useEffect(
     () => () => {
       beacon.material.dispose();
@@ -155,53 +147,94 @@ export default function HouseBeacon3D({
     [beacon, rim],
   );
 
-  // Reduced motion: a single static, turn-aware brightness bump — no
-  // breathing, no flash animation — set once per relevant prop change.
-  useLayoutEffect(() => {
-    if (!reduced) return;
-    const restBrightness = beaconRestBrightness(isActiveTurn);
-    beacon.material.opacity = BEACON_MAX_OPACITY * restBrightness;
-    beacon.material.color.copy(baseColor);
-    rim.material.opacity = 0.85 * restBrightness;
-    rim.material.color.copy(baseColor);
-    if (spriteRef.current) spriteRef.current.scale.setScalar(beacon.size);
-  }, [reduced, isActiveTurn, baseColor, beacon, rim]);
+  useEffect(() => {
+    if (flash && !reduced) {
+      activeFlashRef.current = { kind: flash.kind, startedAt: wallNowMs() };
+      invalidate();
+    }
+  }, [flash, invalidate, reduced]);
 
-  useFrame((state: RootState) => {
-    if (reduced) return;
-
-    const pulseSpeed = beaconPulseSpeed(isActiveTurn);
-    const restBrightness = beaconRestBrightness(isActiveTurn);
-    const wave = 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 1.2 * pulseSpeed);
-    let opacity = (BEACON_MIN_OPACITY + (BEACON_MAX_OPACITY - BEACON_MIN_OPACITY) * wave) * restBrightness;
-    let scale = beacon.size;
+  const applyVisual = (weight: number, flashIntensityValue: number, flashKind: HouseFlashEvent["kind"] | null) => {
+    // Continuous 1 -> 1.35 brightness lift so crossing the midpoint of a turn
+    // transition never pops; endpoints match beaconRestBrightness().
+    const rest = 1 + 0.35 * weight;
+    const baseOpacity = BEACON_INACTIVE_OPACITY + (BEACON_ACTIVE_OPACITY - BEACON_INACTIVE_OPACITY) * weight;
+    let opacity = baseOpacity * (0.92 + weight * 0.08);
+    let scale = beacon.size * (1 + weight * 0.12);
     workingColor.copy(baseColor);
+    let rimOpacity = 0.55 + weight * 0.3;
 
-    const playing = activeFlashRef.current;
-    let flashing = false;
-    if (playing) {
-      const elapsed = wallNowMs() - playing.startedAt;
-      const intensity = flashIntensity(elapsed);
-      if (intensity <= 0) {
-        activeFlashRef.current = null;
-      } else {
-        flashing = true;
-        opacity += intensity * 0.9;
-        scale = beacon.size * (1 + intensity * FLASH_SCALE_BOOST[playing.kind]);
-        workingColor.lerp(FLASH_TINT[playing.kind], intensity * 0.85);
-        rim.material.opacity = Math.min(1, 0.85 + intensity * 0.5);
-        rim.material.color.copy(workingColor);
-      }
+    if (flashKind && flashIntensityValue > 0) {
+      opacity += flashIntensityValue * 0.85;
+      scale = beacon.size * (1 + weight * 0.12 + flashIntensityValue * FLASH_SCALE_BOOST[flashKind]);
+      workingColor.lerp(FLASH_TINT[flashKind], flashIntensityValue * 0.85);
+      rimOpacity = Math.min(1, rimOpacity + flashIntensityValue * 0.45);
     }
-    if (!flashing) {
-      rim.material.opacity = 0.85;
-      rim.material.color.copy(baseColor);
-    }
+    // Keep a tiny resting brightness influence so inactive houses stay calm.
+    opacity *= 0.96 + (rest - 1) * 0.1;
 
     beacon.material.opacity = Math.min(1, opacity);
     beacon.material.color.copy(workingColor);
+    rim.material.opacity = Math.min(1, rimOpacity);
+    rim.material.color.copy(workingColor);
     if (spriteRef.current) spriteRef.current.scale.setScalar(scale);
-    state.invalidate();
+  };
+
+  // Static / mount paint: sets the current visual immediately (no start-up
+  // animation) and lets reduced-motion users see a calm turn-aware beacon.
+  useLayoutEffect(() => {
+    if (reduced) {
+      activeWeightRef.current = activeTargetRef.current;
+      const rest = beaconRestBrightness(isActiveTurn);
+      beacon.material.opacity = (isActiveTurn ? BEACON_ACTIVE_OPACITY : BEACON_INACTIVE_OPACITY) * rest * 0.78;
+      beacon.material.color.copy(baseColor);
+      rim.material.opacity = 0.85 * rest * 0.8;
+      rim.material.color.copy(baseColor);
+      if (spriteRef.current) {
+        spriteRef.current.scale.setScalar(beacon.size * (isActiveTurn ? 1.12 : 1));
+      }
+      invalidate();
+      return;
+    }
+    applyVisual(activeWeightRef.current, 0, null);
+    invalidate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseColor, beacon, invalidate, isActiveTurn, reduced, rim]);
+
+  useFrame((_state: RootState, delta) => {
+    if (reduced) return;
+
+    let needsAnotherFrame = false;
+    const dt = Math.min(0.1, Math.max(0, delta));
+    const target = activeTargetRef.current;
+    let weight = activeWeightRef.current;
+    if (!isNearlyEqual(weight, target, 0.0015)) {
+      weight = smoothDamp(weight, target, 6.5, dt);
+      if (isNearlyEqual(weight, target, 0.0015)) weight = target;
+      activeWeightRef.current = weight;
+      needsAnotherFrame = true;
+    }
+
+    let intensity = 0;
+    let flashKind: HouseFlashEvent["kind"] | null = null;
+    const playing = activeFlashRef.current;
+    if (playing) {
+      const elapsed = wallNowMs() - playing.startedAt;
+      intensity = flashIntensity(elapsed);
+      if (intensity <= 0) {
+        activeFlashRef.current = null;
+      } else {
+        flashKind = playing.kind;
+        needsAnotherFrame = true;
+      }
+    }
+
+    // On a demand-rendered idle frame where neither the turn transition nor a
+    // flash is active, there is nothing to animate; skip redundant work.
+    if (!needsAnotherFrame && !playing) return;
+
+    applyVisual(weight, intensity, flashKind);
+    invalidate();
   });
 
   return (

@@ -47,6 +47,13 @@ export interface UseCinematicDirectorOptions {
   /** Test / preview override for the reduced-motion variant. */
   reducedMotion?: boolean;
   enabled?: boolean;
+  /**
+   * When true, newly queued cinematics wait in the queue instead of starting
+   * immediately. Used to let a new 3D token capture/homecoming presentation
+   * finish before the full-screen cinematic covers the board. An already
+   * visible cinematic is never interrupted.
+   */
+  hold?: boolean;
 }
 
 export interface CinematicDirectorController {
@@ -120,8 +127,10 @@ export function useCinematicDirector({
   connection,
   reducedMotion: reducedMotionOverride,
   enabled = true,
+  hold = false,
 }: UseCinematicDirectorOptions): CinematicDirectorController {
   const [queue, setQueue] = useState<CinematicDescriptor[]>([]);
+  const [visibleKey, setVisibleKey] = useState<string | null>(null);
   const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(() =>
     prefersReducedMotion(),
   );
@@ -282,7 +291,24 @@ export function useCinematicDirector({
     });
   }, [clearQueue, connectionReady, enabled, events, latestSeq, matchId, state]);
 
-  const current = queue[0] ?? null;
+  const head = queue[0] ?? null;
+  const headKey = head?.key ?? null;
+
+  // Reveal the queue head only once the caller's hold (3D capture/homecoming
+  // presentation) releases. Tracking the visible key separately means a hold
+  // that turns true while a beat is already playing never hides/restarts it;
+  // newer descriptors simply wait behind the active one.
+  useLayoutEffect(() => {
+    if (headKey === null) {
+      if (visibleKey !== null) setVisibleKey(null);
+      return;
+    }
+    if (visibleKey === headKey) return;
+    if (hold) return;
+    setVisibleKey(headKey);
+  }, [headKey, hold, visibleKey]);
+
+  const current = headKey !== null && visibleKey === headKey ? head : null;
 
   // Auto-advance after the descriptor's duration. Keyed on the descriptor key
   // so queue additions never restart an in-flight beat.

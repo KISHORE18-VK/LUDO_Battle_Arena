@@ -132,3 +132,63 @@ Next checkpoint: product-owner approval recorded, then Phase 3 implementation
   / 37 failed, all failures in pre-existing unrelated board/geometry/hub/
   localEngine/matchRoom tests. No backend/game-rule/WS changes. Knowledge doc
   updated: `.claude/knowledge/frontend-3d-dice.md`.
+
+## Checkpoint 9 - Premium 3D tokens & visual environment (2027-01-01)
+- Frontend-only visual upgrade of existing R3F character coins/houses; no
+  board geometry, coordinates, rules, backend, WS contracts, auth or movement
+  timings changed.
+- Added quality tiers (`coinQuality.ts`, `useCoinQuality.ts`), pure effect math
+  (`coinVisualEffects.ts`), shared bevelled token pedestal (`CoinPedestal.tsx`)
+  and capture/homecoming burst (`CoinBurstEffect.tsx`).
+- Extended `CharacterCoinCanvas`/`CoinSelectionEffect` (pedestal PBR, selected
+  lift/scale/underglow, movement facing/trail, capture return + homecoming
+  pulse, authoritative transition-gated bursts), `CharacterCoinLayer` (DPR cap,
+  quality data attributes), `HouseEnvironment3D`/`HouseBeacon3D`/
+  `HouseAmbientEffects3D`/`miniatureMaterials` (active-house accent light,
+  smooth turn weight, quality-gated materials/particles, demand-friendly loops)
+  and `board.css` (CSS-only surface sheen/emboss/rim/cell depth).
+- Tests: new `coinVisualEnhancements.test.ts` 13/13; focused visual suite
+  41/41; full frontend 465 passed / 35 pre-existing stale failures;
+  `tsc --noEmit` clean; `vite build` passes with existing chunk warning;
+  backend domain subset 159 passed / 57 pre-existing stale failures (backend
+  untouched). Headless Chrome SwiftShader screenshot of `cinematics-preview`
+  confirmed board/houses/pedestals/tokens/ambient effects render.
+
+## Checkpoint 10 - Premium 3D visual performance pass (2027-01-01)
+- Follow-up to Checkpoint 9 for the reported 4–6 s board-open stall, ambient
+  stutter/freeze and gameplay lag; presentation-only, no new dependencies.
+- Startup: R3F `Canvas` mount and PMREM environment rig deferred to idle tasks
+  (`utils/idleScheduling.ts`), houses built progressively one per idle task
+  with cancellation/disposal, GLB loads queued with concurrency 3, and the
+  expensive SVG `.board-cells` filter removed so the board/SVG UI paints and
+  accepts input immediately.
+- Ambient: tier `ambientFps` (`low 0 / medium 24 / high 30`) `AmbientClock`
+  requests demand frames for snow/glow particles and pauses on hidden tabs;
+  shadow maps cached (`autoUpdate=false`, explicit `needsUpdate` on changes and
+  throttled movement) so ambient frames stay cheap. Tier detection requires
+  cores ≥ 8 and memory ≥ 8 for high; DPR caps 0.85/1.0/1.25 (0.75 floor),
+  `stencil:false`, high-only GLB shadow casting.
+- Verification: `tsc --noEmit` clean; focused visual suite 57/57 (7 files,
+  incl. `coinVisualEnhancements` 13/13); full frontend 465 passed / 35 failed
+  (same 12 pre-existing stale files); `vite build` succeeds (existing chunk
+  warning); headless Chrome SwiftShader smoke rendered the full board/houses/
+  tokens/canvas at `medium` (canvas ready ~0.6 s after document load) with zero
+  runtime exceptions and zero network failures (only pre-existing favicon 404
+  and SwiftShader ReadPixels warnings in console). Backend untouched. Limit:
+  no real-GPU/physical-device FPS profiling (software WebGL timings not
+  representative).
+
+## Checkpoint 11 - Capture 3D presentation before cinematic (2027-01-01)
+- Fixed the pre-existing full-screen capture/victory cinematic hiding the new
+  3D capture return/burst/homecoming effects. Added optional `hold` to
+  `useCinematicDirector`: queued cinematics wait in order while hold is true;
+  an already visible beat never hides/restarts. `GameScreen` raises the hold on
+  capture/finish state transitions (layout effect before paint) for 1600 ms
+  and while authoritative coin movement animates; skipped when WebGL is
+  unavailable or reduced motion is preferred. Flash/hold timers are
+  ref-managed and cleaned on unmount.
+- Tests: new director-hold test and GameScreen 3D-capture-first-then-cinematic
+  test in `cinematicsOverlay.test.tsx`; cinematics/quality/orientation
+  recheck 62/62 passed, `tsc --noEmit` clean, `vite build` succeeds (467
+  modules, existing chunk warning). Presentation-only; rules/backend/WS/auth
+  untouched.

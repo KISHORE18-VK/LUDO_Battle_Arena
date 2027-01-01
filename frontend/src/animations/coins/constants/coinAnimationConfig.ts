@@ -40,6 +40,14 @@ export const COIN_LAYOUT = {
   groundDecalY: 0.004,
   /** Shadow map resolution for the character key light. */
   shadowMapSize: 2048,
+  /** Bevelled pedestal plinth under each character GLB (model units). */
+  pedestalRadius: 0.415,
+  pedestalHeight: 0.062,
+  /** Smooth selected-token hover/scale targets (model units). */
+  selectionLift: 0.055,
+  selectionScaleBoost: 0.06,
+  /** Additive underglow diameter as a multiple of the pedestal diameter. */
+  underglowScale: 1.55,
 } as const;
 
 /**

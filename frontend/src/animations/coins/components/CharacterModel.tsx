@@ -13,10 +13,17 @@ import { loadCharacterModel } from "../utils/characterAssetCache";
 export interface CharacterModelProps {
   /** Public GLB path from the character registry. */
   url: string;
+  /**
+   * Whether the character's ~19 material primitives enter the shadow pass.
+   * The grounded contact-shadow decal and pedestal keep tokens anchored even
+   * when disabled, so medium tier can skip the expensive extra draw pass.
+   */
+  castShadow?: boolean;
 }
 
-export default function CharacterModel({ url }: CharacterModelProps) {
+export default function CharacterModel({ url, castShadow = true }: CharacterModelProps) {
   const invalidate = useThree((state) => state.invalidate);
+  const gl = useThree((state) => state.gl);
   const [scene, setScene] = useState<Group | null>(null);
 
   useEffect(() => {
@@ -31,11 +38,13 @@ export default function CharacterModel({ url }: CharacterModelProps) {
         instance.traverse((object) => {
           const mesh = object as Mesh;
           if (mesh.isMesh) {
-            mesh.castShadow = true;
+            mesh.castShadow = castShadow;
             mesh.receiveShadow = false;
           }
         });
         setScene(instance);
+        // The cached shadow map needs one refresh to include this new caster.
+        if (castShadow && gl.shadowMap.enabled) gl.shadowMap.needsUpdate = true;
         invalidate();
       },
       () => {
@@ -45,7 +54,7 @@ export default function CharacterModel({ url }: CharacterModelProps) {
     return () => {
       cancelled = true;
     };
-  }, [invalidate, url]);
+  }, [castShadow, gl, invalidate, url]);
 
   if (!scene) return null;
   return <primitive object={scene} />;

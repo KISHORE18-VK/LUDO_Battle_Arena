@@ -1,6 +1,128 @@
 # Current Task
 
-## Latest task (2026-12-31): Online AI dice/coin animation pacing — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+## Latest task (2027-01-01): Premium 3D visual performance pass — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Goal:** fix user-reported regressions after the premium 3D enhancement:
+  4–6 s board-open stall, ambient snow/glow/rainbow stutter or freeze, and
+  general gameplay lag. Presentation-only; no geometry/coordinates/rules/
+  backend/WS/auth changes, no new dependencies.
+- **Startup responsiveness:**
+  - `CharacterCoinLayer` already mounts its DOM wrapper immediately; the R3F
+    `Canvas` is now deferred inside `CharacterCoinCanvas` via
+    `scheduleIdleTask` (`utils/idleScheduling.ts`, `requestIdleCallback` with
+    `setTimeout` fallback) so the SVG board and controls paint/accept input
+    first.
+  - PMREM `EnvironmentRig` generation is deferred to an idle task, guarded by
+    cancellation/disposal; failed generation degrades cleanly.
+  - `HouseEnvironment3D` builds the six procedural dioramas progressively, one
+    per idle task (`constructHouse`/`disposeHouses`), instead of one
+    synchronous pass over all geometry, terrain canvases and materials.
+  - `characterAssetCache` queues GLB loads with concurrency 3
+    (`MAX_CONCURRENT_LOADS`), cancels pending loads and rejects on dispose,
+    with epoch protection; tokens appear progressively.
+  - Removed the expensive `.board-cells` SVG drop-shadow filter (and extra
+    house filter transition) from `board.css`.
+- **Smooth ambient rendering:**
+  - `HouseAmbientEffects3D`/`HouseBeacon3D` stay demand-friendly (no
+    self-invalidation); `HouseEnvironment3D`'s `AmbientClock` requests frames
+    at tier `ambientFps` (`low 0 / medium 24 / high 30`), skips hidden tabs and
+    invalidates immediately on visibility restore.
+  - Shadow maps cached: `gl.shadowMap.autoUpdate = false`; `needsUpdate` set on
+    scene/actor/house/model changes, throttled during token movement, with a
+    final settle refresh. Ambient frames no longer redraw the shadow map.
+  - Quality tiers tuned: high requires cores ≥ 8 and memory ≥ 8 (4-core/4 GB
+    devices now medium); DPR caps `0.85 / 1.0 / 1.25` with 0.75 floor; Canvas
+    `dpr={[0.75, maxDpr]}`, `stencil:false`; GLB character meshes only cast
+    shadows on high tier (contact-shadow decal/pedestal still anchor them);
+    ambient particle density and glow gated by resolved settings.
+  - `CoinScene` actor/sequence signature invalidation avoids redundant parent
+    re-render frames.
+- **Capture presentation sequencing (2027-01-01):** fixed the new 3D capture/
+  homecoming effects being covered by the pre-existing full-screen cinematic.
+  `useCinematicDirector` accepts a presentation `hold`: newly queued cinematics
+  wait (remaining ordered in the same queue) while an already visible beat is
+  never hidden/restarted. `GameScreen` sets the hold on capture/finish flash
+  state transitions (layout effect, before paint) for `CAPTURE_CINEMATIC_HOLD_MS
+  = 1600` ms (covers 1500 ms homecoming burst, 1400 ms highlight, movement) and
+  while `coinMovement.isAnimating`; skipped without WebGL or reduced motion.
+  Flash/hold timers are ref-managed and cleaned up on unmount.
+- **Verification (actual):** `npx.cmd tsc --noEmit` clean. Focused visual
+  suite 7 files 57/57 passed (`coinVisualEnhancements` 13/13,
+  `tokenLayout`, `houseAmbientEffects`, `houseActivity`,
+  `HouseCharacterCoin`, `houseMiniatures`, `boardOrientationIntegration`).
+  Post-sequencing recheck: cinematics/quality/orientation 3 files 62/62
+  (incl. new director hold test and GameScreen 3D-capture-first test). Full
+  frontend 465 passed / 35 failed across the same 12 pre-existing stale
+  test files (contains the 2 known `characterCoins` baseline failures). `vite
+  build` succeeds (467 modules, JS 1,496.78 kB / gzip 431.34 kB; existing
+  >500 kB chunk warning). Headless Chrome SwiftShader smoke of
+  `cinematics-preview.html`: board, six houses, pedestals, tokens and 3D
+  canvas rendered at quality `medium`; layer/quality/reduced-motion
+  attributes present; canvas ~716×716 CSS px, ready ~0.6 s after document
+  load. Zero runtime exceptions and zero network failures; the only console
+  error was the pre-existing `favicon.ico` 404, plus expected headless
+  audio-autoplay and SwiftShader `ReadPixels` performance warnings. Backend
+  untouched (prior subset 159 passed / 57 pre-existing stale failures).
+- **Limitations:** no real-GPU/physical-device FPS profiling. The headless
+  SwiftShader software renderer measured ~11–14 fps and slow dev-server module
+  load; those numbers are not representative of hardware WebGL and were used
+  only to confirm rendering/startup wiring and absence of errors. Ambient
+  clock rates, tier profiles, DPR caps and deferred scheduling are covered by
+  unit/build verification, not live FPS traces.
+- **Next:** review/commit after user confirmation; optionally profile on a
+  real mid-range laptop/phone and tune `ambientFps`/shadow size if needed.
+
+## Previous task (2027-01-01): Premium 3D tokens & visual environment — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+- **Scope:** presentation-only enhancement of the existing R3F character coins
+  and house dioramas; zero changes to board geometry/coordinates, rules, engine,
+  backend, WebSocket contracts, auth, or existing movement timing (`stepMs=180`,
+  `settleMs=250`, `hopHeight=0.26` untouched). No new dependencies.
+- **New modules:** `quality/coinQuality.ts` + `hooks/useCoinQuality.ts`
+  (low/medium/high profiles, device heuristics, URL/localStorage override,
+  reduced-motion collapse, DPR cap); `utils/coinVisualEffects.ts` (pure
+  `smoothDamp`, selection visual targets, movement yaw, deterministic capture/
+  homecoming particle + ring + return/pulse envelopes); `CoinPedestal.tsx`
+  (shared bevelled lathed plinth + metallic trim, cached per-colour PBR
+  materials, disposal); `CoinBurstEffect.tsx` (short-lived additive points +
+  expanding ring, triggered only on authoritative flag transitions, initial
+  state baselined so reconnect/resync mounts never replay).
+- **Tokens:** `CharacterCoinCanvas` layers pedestal/GLB (GLB raised to rest on
+  plinth), smooth selected/eligible lift + scale + underglow, movement facing
+  and optional trail, capture drop/return and finished pulse, and particle
+  bursts; inactive tokens stay calm. `CoinSelectionEffect` adds additive
+  circular underglow with damped fade-in/out and reduced-motion snap.
+  `CharacterCoinLayer` resolves quality, caps DPR, exposes `data-quality` /
+  `data-reduced-motion`, keeps GLB cache disposal.
+- **Environment:** `HouseEnvironment3D` adds one shared shadowless accent
+  point light that smoothly glides/colour-fades to the active house; house
+  materials are quality-aware (env intensity/bump/clearcoat); `HouseBeacon3D`
+  and `HouseAmbientEffects3D` no longer invalidate every frame and only run
+  transitions/flashes on rendered frames; ambient particles gated by tier and
+  reduced motion. `board.css` adds pointer-transparent sheen/emboss/brass
+  hairline overlay, cell depth and reduced-motion guards without SVG changes.
+- **Verification (actual):** `npx.cmd tsc --noEmit` clean. New
+  `coinVisualEnhancements.test.ts` 13/13 pass. Focused visual tests
+  (`houseMiniatures`, `houseAmbientEffects`, `houseActivity`, `tokenLayout`,
+  `HouseCharacterCoin`, new suite) 41/41 pass. `characterCoins.test.tsx`
+  38 passed / 2 pre-existing baseline failures (finish-lane fixture and extra
+  `cell_id` field). Full frontend suite 465 passed / 35 failed across 12
+  pre-existing stale test files (same failure families noted in prior tasks;
+  no new visual test failures). `vite build` succeeds (466 modules, JS
+  1,492.99 kB / gzip 430.23 kB; existing >500 kB chunk warning). Backend
+  domain subset command: 159 passed / 57 pre-existing stale gateway-rule
+  failures in `test_arena_engine_core/scheduling/serialization`; backend has
+  no working-tree changes. ESLint could not run (repo has no ESLint config).
+- **Visual QA:** served `cinematics-preview.html` with Vite dev server and
+  captured a 1400x1100 headless Chrome (SwiftShader WebGL) screenshot; board
+  plate, six houses, ambient particles, player-coloured pedestals/tokens and
+  active house lighting rendered without blank canvas or console-fatal errors.
+- **Limitations:** no real-GPU/mobile FPS profiling; capture/homecoming motion
+  verified by pure-math tests + compile/build, not a scripted live-match
+  recording; low-tier screenshot attempt was interrupted by dev-server timeout
+  (tier behavior covered by unit tests). No PDF for "Night Train N207" existed
+  on disk; implementation follows the listed techniques.
+- **Next:** review/commit after user confirmation.
+
+## Previous task (2026-12-31): Online AI dice/coin animation pacing — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
 - **Goal:** make online AI turns visibly roll the dice and move coins step by
   step like local pass-and-play instead of resolving the whole bot turn in one
   state-version jump (which the animation hooks suppress).

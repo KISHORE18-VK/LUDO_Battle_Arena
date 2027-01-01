@@ -44,6 +44,18 @@ vi.mock("@/animations/dice/components/Dice3D", () => ({
   },
 }));
 
+const shared = vi.hoisted(() => ({ webgl: false, reducedMotion: false }));
+
+vi.mock("@/animations/shared/animationUtils", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/animations/shared/animationUtils")>();
+  return {
+    ...actual,
+    isWebGLAvailable: () => shared.webgl,
+    prefersReducedMotion: () => shared.reducedMotion,
+  };
+});
+
 interface FixtureShape {
   started: MatchView;
   sync_snapshot: { events: EventView[] };
@@ -59,6 +71,8 @@ const noop = () => undefined;
 
 beforeEach(() => {
   localStorage.clear();
+  shared.webgl = false;
+  shared.reducedMotion = false;
 });
 
 /* --------------------------- capture overlay ----------------------------- */
@@ -923,6 +937,7 @@ interface DirectorHarnessProps {
   connection?: ConnectionStatus;
   reducedMotion?: boolean;
   enabled?: boolean;
+  hold?: boolean;
 }
 
 function DirectorHarness({
@@ -933,6 +948,7 @@ function DirectorHarness({
   connection,
   reducedMotion = false,
   enabled = true,
+  hold = false,
 }: DirectorHarnessProps) {
   const director = useCinematicDirector({
     state,
@@ -942,6 +958,7 @@ function DirectorHarness({
     connection,
     reducedMotion,
     enabled,
+    hold,
   });
   return (
     <div>
@@ -1433,6 +1450,43 @@ describe("useCinematicDirector", () => {
     expect(currentKey()).toBe("capture:match-1:5");
   });
 
+  it("holds new cinematics until the 3D capture presentation releases, without interrupting an active beat", () => {
+    const { rerender } = render(
+      <DirectorHarness state={makeState(1, 3)} events={BASE_EVENTS} hold />,
+    );
+    expect(currentKey()).toBe("");
+
+    const capture4Events = [...BASE_EVENTS, captureAt(4)];
+    rerender(
+      <DirectorHarness state={makeState(2, 4)} events={capture4Events} hold />,
+    );
+    expect(currentKey()).toBe("");
+    expect(screen.getByTestId("director-queue").textContent).toBe("1");
+
+    // Releasing the hold starts the queued capture.
+    rerender(
+      <DirectorHarness state={makeState(2, 4)} events={capture4Events} />,
+    );
+    expect(currentKey()).toBe("capture:match-1:4");
+    expect(screen.getByTestId("director-queue").textContent).toBe("1");
+
+    // A new capture arrives while the active beat is visible and a hold
+    // begins: the active beat stays visible and the new one queues behind it.
+    const capture5Events = [...capture4Events, captureAt(5)];
+    rerender(
+      <DirectorHarness state={makeState(3, 5)} events={capture5Events} hold />,
+    );
+    expect(currentKey()).toBe("capture:match-1:4");
+    expect(screen.getByTestId("director-queue").textContent).toBe("2");
+
+    rerender(
+      <DirectorHarness state={makeState(3, 5)} events={capture5Events} />,
+    );
+    expect(currentKey()).toBe("capture:match-1:4");
+    fireEvent.click(screen.getByRole("button", { name: "skip" }));
+    expect(currentKey()).toBe("capture:match-1:5");
+  });
+
   it("ignores historical events when a completed match mounts", () => {
     const historical: EventView[] = [
       ...BASE_EVENTS,
@@ -1750,6 +1804,76 @@ describe("GameScreen cinematic integration", () => {
     expect(screen.queryByTestId("cinematic-victory")).toBeNull();
     // Final standings card is present in the same completed snapshot.
     expect(screen.getByTestId("result-card")).toBeInTheDocument();
+  });
+
+  it("shows the 3D capture presentation first, then starts the capture cinematic", () => {
+    shared.webgl = true;
+    vi.useFakeTimers();
+    try {
+      const initialMatch = startedMatch();
+      const initialState = initialMatch.state as PublicState;
+      const initialVictim = initialState.teams
+        .find((team) => team.id === "team_2")!
+        .tokens.find((token) => token.index === 1)!;
+      initialVictim.state = "MAIN_TRACK";
+      initialVictim.progress = 12;
+      initialVictim.cell = 12;
+
+      const { rerender } = render(
+        <GameScreen {...buildGameProps(initialMatch, initialEvents)} />,
+      );
+      expect(screen.queryByTestId("cinematic-capture")).toBeNull();
+
+      const nextMatch = startedMatch();
+      const nextState = nextMatch.state as PublicState;
+      nextState.version = (nextState.version ?? 0) + 1;
+      nextState.last_event_seq = 4;
+      const victim = nextState.teams
+        .find((team) => team.id === "team_2")!
+        .tokens.find((token) => token.index === 1)!;
+      victim.state = "BASE";
+      victim.progress = null;
+      victim.cell = null;
+      const captureEvent: EventView = {
+        seq: 4,
+        type: "TokenCaptured",
+        payload: {
+          captured_team_id: "team_2",
+          captured_token_id: "team_2:token:1",
+          captured_token_index: 1,
+          captured_by_team_id: "team_1",
+          captured_by_token_id: "team_1:token:0",
+          captured_by_token_index: 0,
+          cell: 12,
+          from_progress: 12,
+          kind: "OPPONENT",
+        },
+      };
+      rerender(
+        <GameScreen
+          {...buildGameProps(nextMatch, [...initialEvents, captureEvent])}
+        />,
+      );
+
+      // The new 3D capture presentation plays first; the old full-screen
+      // cinematic waits and then appears once the presentation is done.
+      expect(screen.queryByTestId("cinematic-capture")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1599);
+      });
+      expect(screen.queryByTestId("cinematic-capture")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.getByTestId("cinematic-capture")).toBeInTheDocument();
+      expect(screen.getByTestId("cinematic-capture")).toHaveAttribute(
+        "data-kind",
+        "OPPONENT",
+      );
+    } finally {
+      vi.useRealTimers();
+      shared.webgl = false;
+    }
   });
 
   it("queues a capture before the victory when a capture and match completion share a snapshot", () => {
