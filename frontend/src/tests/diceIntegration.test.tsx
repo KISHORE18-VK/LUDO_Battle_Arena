@@ -104,7 +104,7 @@ describe("GameScreen 3D dice lifecycle", () => {
     // The result lives in the existing player panel instead.
     expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
     expect(screen.getByText(/Rolled/)).toHaveTextContent(
-      "Rolled 6. Choose a highlighted token or a move below.",
+      "Rolled 6. Choose a highlighted token or target on the board.",
     );
     // Settled snapshot: move buttons are immediately usable.
     const options = screen.getAllByTestId("move-option");
@@ -233,7 +233,7 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(screen.getAllByTestId("dice")).toHaveLength(1);
     expect(screen.getByTestId("dice-result")).toHaveTextContent("6");
     expect(screen.getByText(/Rolled/)).toHaveTextContent(
-      "Rolled 6. Choose a highlighted token or a move below.",
+      "Rolled 6. Choose a highlighted token or target on the board.",
     );
 
     // Coin selection keeps working after the die has disappeared.
@@ -299,6 +299,10 @@ describe("GameScreen 3D dice lifecycle", () => {
 
     const roll = screen.getByTestId("roll-button");
     expect(roll).toBeDisabled();
+    expect(roll).toHaveClass("board-roll-button--hidden");
+    // While tumbling the turn card announces the roll, not the next prompt.
+    expect(screen.getByText("Rolling the dice…")).toBeInTheDocument();
+    expect(screen.queryByTestId("last-roll-result")).not.toBeInTheDocument();
     fireEvent.click(roll);
     expect(onRoll).not.toHaveBeenCalled();
 
@@ -308,23 +312,39 @@ describe("GameScreen 3D dice lifecycle", () => {
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "RESULT_DISPLAYED");
     expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "");
     expect(screen.getByTestId("mock-dice-canvas")).toHaveAttribute("data-face", "2");
-    const enabledRoll = screen.getByTestId("roll-button");
-    expect(enabledRoll).toBeEnabled();
-    fireEvent.click(enabledRoll);
-    expect(onRoll).toHaveBeenCalledTimes(1);
+    // The rolled number is shown and the centre button stays hidden over the
+    // settled die instead of appearing partially transparent on top of it.
+    const lastRoll = screen.getByTestId("last-roll-result");
+    expect(lastRoll).toHaveTextContent("Rolled 2. No legal move — turn passed.");
+    expect(screen.getByTestId("dice-result")).toHaveTextContent("2");
+    expect(screen.getByTestId("roll-button")).toHaveClass("board-roll-button--hidden");
 
     act(() => {
       vi.advanceTimersByTime(DICE_TIMING.resultHoldMs);
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "FADING_OUT");
     expect(screen.getByTestId("mock-dice-canvas")).toBeInTheDocument();
+    expect(screen.getByTestId("roll-button")).toHaveClass("board-roll-button--hidden");
     act(() => {
       vi.advanceTimersByTime(DICE_TIMING.fadeOutMs);
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-phase", "HIDDEN");
     expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "");
     expect(screen.queryByTestId("mock-dice-canvas")).not.toBeInTheDocument();
-    expect(screen.getByTestId("roll-button")).toBeEnabled();
+    // A short settle beat after the overlay clears before the button reappears.
+    expect(screen.getByTestId("roll-button")).toHaveClass("board-roll-button--hidden");
+    act(() => {
+      vi.advanceTimersByTime(349);
+    });
+    expect(screen.getByTestId("roll-button")).toHaveClass("board-roll-button--hidden");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    const enabledRoll = screen.getByTestId("roll-button");
+    expect(enabledRoll).not.toHaveClass("board-roll-button--hidden");
+    expect(enabledRoll).toBeEnabled();
+    fireEvent.click(enabledRoll);
+    expect(onRoll).toHaveBeenCalledTimes(1);
   });
 
   it("ignores historical event backfill for a roll already reflected in state", () => {

@@ -159,6 +159,163 @@
 
 .move-marker { animation: markerPulse 1.6s ease-in-out infinite; }
 
+/* On-board roll button: compact die wrapped by a tight house-themed button
+ * sitting in the board centre, above the artwork/3D layer. */
+.board-roll-button {
+  --roll-accent: #e8c67a;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  width: clamp(46px, 11.5%, 82px);
+  aspect-ratio: 1;
+  padding: 0.25rem;
+  border-radius: 26%;
+  border: 2px solid rgba(255, 248, 231, 0.92);
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.45), transparent 52%),
+    radial-gradient(circle at 72% 82%, rgba(0, 0, 0, 0.32), transparent 62%),
+    var(--roll-accent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 2px rgba(10, 8, 20, 0.5),
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    0 0 16px color-mix(in srgb, var(--roll-accent) 55%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.board-roll-button:hover:not(:disabled),
+.board-roll-button:focus-visible {
+  transform: translate(-50%, -50%) scale(1.08);
+  box-shadow:
+    0 0 0 2px rgba(10, 8, 20, 0.5),
+    0 6px 16px rgba(0, 0, 0, 0.5),
+    0 0 22px color-mix(in srgb, var(--roll-accent) 78%, #fff8e7);
+  outline: none;
+}
+
+.board-roll-button:active:not(:disabled) {
+  transform: translate(-50%, -50%) scale(0.96);
+}
+
+.board-roll-button--hidden {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+  transition: none;
+}
+
+.board-roll-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.board-roll-button__icon {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+}
+
+/* Clickable destination markers on the board: one per legal move. */
+.board-move-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.board-move-option {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: clamp(34px, 8.4%, 64px);
+  aspect-ratio: 1;
+  padding: 0;
+  margin: 0;
+  border: 2.5px dashed var(--move-colour, #e8c67a);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(10, 8, 20, 0.5) 0%, rgba(10, 8, 20, 0.1) 72%);
+  color: #ffe9b0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  /* Hidden until the player selects a coin with several possible routes:
+   * route markers must never block clicking coins (including home-lane coins). */
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  box-shadow:
+    0 0 14px rgba(232, 198, 122, 0.35),
+    inset 0 0 10px rgba(10, 8, 20, 0.45);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board-move-option--choosable {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+  animation: boardMovePulse 1.6s ease-in-out infinite;
+}
+
+.board-move-option--choosable:hover:not(:disabled),
+.board-move-option--choosable:focus-visible {
+  transform: translate(-50%, -50%) scale(1.12);
+  border-style: solid;
+  border-color: #ffe9b0;
+  box-shadow: 0 0 20px rgba(255, 233, 176, 0.8);
+  outline: none;
+}
+
+.board-move-option--choosable.move-option--selected {
+  border-style: solid;
+  border-color: #ffe9b0;
+  box-shadow:
+    0 0 22px rgba(255, 233, 176, 0.9),
+    inset 0 0 12px rgba(232, 198, 122, 0.4);
+}
+
+.board-move-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  animation: none;
+}
+
+.board-move-option__badge {
+  display: grid;
+  place-items: center;
+  width: 46%;
+  min-width: 16px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--move-colour, #e8c67a);
+  border: 1.5px solid #fff8e7;
+  color: #fffdf7;
+  font-family: var(--font-body);
+  font-size: clamp(9px, 2vw, 13px);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+@keyframes boardMovePulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(232, 198, 122, 0.3); }
+  50% { box-shadow: 0 0 20px rgba(255, 233, 176, 0.72); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-roll-button,
+  .board-move-option {
+    animation: none;
+    transition: none;
+  }
+}
+
 @keyframes markerPulse {
   0%, 100% { opacity: 0.95; }
   50% { opacity: 0.45; }

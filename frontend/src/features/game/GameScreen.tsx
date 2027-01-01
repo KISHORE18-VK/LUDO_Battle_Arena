@@ -43,7 +43,6 @@ import {
   describeEvent,
   formatClock,
   formatMinutes,
-  formatRouteLabel,
   formatSeconds,
   liveStandings,
   placementTeamName,
@@ -95,6 +94,38 @@ const MAX_LOG_ITEMS = 40;
  */
 const CAPTURE_CINEMATIC_HOLD_MS = 1600;
 
+/** Extra settle time after the on-board die finishes fading out before the
+ * centre roll button reappears, so players can read the rolled number first. */
+const ROLL_BUTTON_REVEAL_DELAY_MS = 350;
+
+/** Value of the most recent roll that ended the turn with no legal move.
+ * Returns null when the latest opportunity ended for any other reason or a
+ * newer roll has already been recorded. */
+function latestNoLegalMoveRoll(events: EventView[]): number | null {
+  let ended: EventView | null = null;
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    if (events[index].type === "OpportunityEnded") {
+      ended = events[index];
+      break;
+    }
+  }
+  if (!ended || ended.payload.reason !== "NO_LEGAL_MOVE") return null;
+  let rollValue: unknown = ended.payload.dice_value;
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event.type !== "DiceRolled") continue;
+    if (event.seq > ended.seq) return null;
+    rollValue = event.payload.dice;
+    break;
+  }
+  return typeof rollValue === "number" &&
+    Number.isInteger(rollValue) &&
+    rollValue >= 1 &&
+    rollValue <= 6
+    ? rollValue
+    : null;
+}
+
 function useServerNow(serverTime: string | undefined, active: boolean): number {
   const offset = useMemo(() => {
     const parsed = serverTime ? Date.parse(serverTime) : NaN;
@@ -128,10 +159,6 @@ function placementMethodLabel(method: string): string {
     default:
       return reasonLabel(method) || method;
   }
-}
-
-function tokenLabel(tokenIndex: number): string {
-  return `Token ${tokenIndex + 1}`;
 }
 
 function teamHasPlayer(team: TeamView, playerId: string | null): boolean {
@@ -170,6 +197,8 @@ export default function GameScreen({
   const now = useServerNow(match.server_time, inProgress === true);
 
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  const [rollRevealHold, setRollRevealHold] = useState(false);
+  const rollClickPendingRef = useRef(false);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [confirmTerminate, setConfirmTerminate] = useState(false);
   const [flashTokenIds, setFlashTokenIds] = useState<string[]>([]);
@@ -205,6 +234,29 @@ export default function GameScreen({
     connection,
   });
   const coinsAnimating = coinMovement.isAnimating;
+
+  // Keep the centre roll button completely hidden from the click until the
+  // entire dice overlay (tumble + result hold + fade) has finished, then wait
+  // a short beat before showing it again. Without this, an instant turn pass
+  // (no legal move) keeps state in AWAITING_ROLL and the button would sit on
+  // top of the rolling die, flicker translucent and hide the rolled number.
+  const diceBusy =
+    dice.isAnimating ||
+    dice.phase === "RESULT_DISPLAYED" ||
+    dice.phase === "FADING_OUT";
+  useEffect(() => {
+    if (diceBusy || (submitting && rollClickPendingRef.current)) {
+      if (diceBusy) rollClickPendingRef.current = false;
+      setRollRevealHold(true);
+      return undefined;
+    }
+    if (!rollRevealHold) return undefined;
+    const timer = window.setTimeout(() => {
+      rollClickPendingRef.current = false;
+      setRollRevealHold(false);
+    }, ROLL_BUTTON_REVEAL_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [diceBusy, submitting, rollRevealHold]);
 
   // Dice roll and per-step coin movement sounds. Presentation-only: each new
   // authoritative animation sequence plays its plan once, respects mute and
@@ -419,6 +471,9 @@ export default function GameScreen({
   // The six-streak notice is part of the roll result, so hold it back until
   // the die has finished rolling, just like the rolled value itself.
   const showSixStreak = state.consecutive_sixes > 0 && !diceAnimating;
+  const passedRoll =
+    state.phase === "AWAITING_ROLL" ? latestNoLegalMoveRoll(events) : null;
+  const rollButtonVisible = !diceBusy && !rollRevealHold;
   const diceDisplayValue = dice.displayValue;
   const diceBoardValue =
     diceDisplayValue ??
@@ -676,6 +731,8 @@ export default function GameScreen({
                   ? handleTokenClick
                   : undefined
               }
+              onMove={myTurn ? onMove : undefined}
+              movesLocked={movesLocked}
               highlightedTokenIds={flashTokenIds}
               lastMovedTokenId={lastMovedTokenId}
               coinMovement={{
@@ -686,6 +743,53 @@ export default function GameScreen({
               viewerHouseIndex={orientation.viewerHouseIndex}
               houseFlashes={houseFlashes}
             />
+            {inProgress && state.phase === "AWAITING_ROLL" && (
+              <button
+                type="button"
+                className={`board-roll-button ${
+                  rollButtonVisible ? "" : "board-roll-button--hidden"
+                }`}
+                style={{
+                  ["--roll-accent" as string]: currentTeam?.colour_hex ?? "#e8c67a",
+                }}
+                onClick={() => {
+                  if (!canRoll) return;
+                  rollClickPendingRef.current = true;
+                  setRollRevealHold(true);
+                  onRoll();
+                }}
+                disabled={!canRoll}
+                data-testid="roll-button"
+                aria-label={state.bonus_pending ? "Roll bonus die" : "Roll dice"}
+                aria-hidden={rollButtonVisible ? undefined : true}
+                tabIndex={rollButtonVisible ? undefined : -1}
+              >
+                <svg
+                  className="board-roll-button__icon"
+                  viewBox="0 0 100 100"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="6"
+                    y="6"
+                    width="88"
+                    height="88"
+                    rx="22"
+                    fill="#fff8e7"
+                    stroke="#c9973a"
+                    strokeWidth="5"
+                  />
+                  <circle cx="30" cy="30" r="8" fill="#3b2a12" />
+                  <circle cx="70" cy="30" r="8" fill="#3b2a12" />
+                  <circle cx="50" cy="50" r="8" fill="#3b2a12" />
+                  <circle cx="30" cy="70" r="8" fill="#3b2a12" />
+                  <circle cx="70" cy="70" r="8" fill="#3b2a12" />
+                </svg>
+                <span className="visually-hidden">
+                  {state.bonus_pending ? "Roll bonus die" : "Roll dice"}
+                </span>
+              </button>
+            )}
             <div className="board-dice-layer">
               <Dice3D
                 value={diceDisplayValue}
@@ -807,19 +911,37 @@ export default function GameScreen({
 
                 <div className="turn-card__dice">
                   <div className="turn-card__dice-info">
-                    {state.phase === "AWAITING_ROLL" && (
-                      <p>
-                        {state.bonus_pending
-                          ? "Bonus roll earned — same player rolls again."
-                          : showSixStreak
-                            ? `Six streak ${state.consecutive_sixes}/3 — a third six forfeits the turn.`
-                            : localMode
-                            ? currentIsBot
-                              ? `${currentPlayerName} is rolling the dice…`
-                              : `${currentPlayerName}, take the device and roll.`
-                            : "Roll the dice to begin the turn."}
-                      </p>
-                    )}
+                    {state.phase === "AWAITING_ROLL" &&
+                      (diceAnimating ? (
+                        <p role="status">Rolling the dice…</p>
+                      ) : (
+                        <>
+                          <p>
+                            {state.bonus_pending
+                              ? "Bonus roll earned — same player rolls again."
+                              : showSixStreak
+                                ? `Six streak ${state.consecutive_sixes}/3 — a third six forfeits the turn.`
+                                : localMode
+                                ? currentIsBot
+                                  ? `${currentPlayerName} is rolling the dice…`
+                                  : `${currentPlayerName}, take the device and roll.`
+                                : "Roll the dice to begin the turn."}
+                          </p>
+                          {passedRoll !== null && (
+                            <p className="turn-card__last-roll" data-testid="last-roll-result">
+                              Rolled{" "}
+                              <strong
+                                data-testid="dice-result"
+                                data-value={passedRoll}
+                                aria-label={`Dice result: ${passedRoll}`}
+                              >
+                                {passedRoll}
+                              </strong>
+                              . No legal move — turn passed.
+                            </p>
+                          )}
+                        </>
+                      ))}
                     {state.phase === "AWAITING_MOVE" && (
                       diceAnimating ? (
                         <p role="status">Rolling the dice…</p>
@@ -836,7 +958,7 @@ export default function GameScreen({
                             ? usableMoves.length === 1
                               ? "Only one legal move — moving automatically."
                               : usableMoves.length > 1
-                                ? "Choose a highlighted token or a move below."
+                                ? "Choose a highlighted token or target on the board."
                                 : "No legal move available — the turn will pass."
                             : `Waiting for ${currentPlayerName} to move.`}
                       </p>
@@ -851,52 +973,17 @@ export default function GameScreen({
                   </div>
                 </div>
 
-                {state.phase === "AWAITING_ROLL" && (
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--dice"
-                    onClick={() => {
-                      if (canRoll) onRoll();
-                    }}
-                    disabled={!canRoll}
-                    data-testid="roll-button"
-                  >
-                    {state.bonus_pending ? "Roll bonus die" : "Roll dice"}
-                  </button>
-                )}
+                {myTurn &&
+                  state.phase === "AWAITING_MOVE" &&
+                  !diceAnimating &&
+                  usableMoves.length > 0 && (
+                    <p className="muted small board-move-hint" data-testid="board-move-hint">
+                      Tap any glowing coin on the board — including your home lane — to move it.
+                    </p>
+                  )}
 
-                {state.phase === "AWAITING_MOVE" && usableMoves.length > 0 && (
-                  <div className="move-list" data-testid="move-list">
-                    <p className="eyebrow">Legal moves</p>
-                    {usableMoves.map((move) => {
-                      const isSelected = selectedTokenId === move.token_id;
-                      return (
-                        <button
-                          key={`${move.token_id}:${move.route}`}
-                          type="button"
-                          className={`move-option ${isSelected ? "move-option--selected" : ""}`}
-                          onClick={() => onMove(move)}
-                          disabled={movesLocked}
-                          data-testid="move-option"
-                          data-token-id={move.token_id}
-                          data-route={move.route}
-                        >
-                          <span className="move-option__token">
-                            {tokenLabel(move.token_index)}
-                          </span>
-                          <span className="move-option__label">
-                            {formatRouteLabel(move)}
-                            {move.captures.length > 0 && (
-                              <em> · captures {move.captures.length}</em>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {selectedMoves.length > 1 && (
-                      <p className="muted small">Selected token highlighted on the board.</p>
-                    )}
-                  </div>
+                {selectedMoves.length > 1 && (
+                  <p className="muted small">Selected token highlighted on the board.</p>
                 )}
 
                 {(canRoll || (myTurn && state.phase === "AWAITING_MOVE" && !diceAnimating)) && (

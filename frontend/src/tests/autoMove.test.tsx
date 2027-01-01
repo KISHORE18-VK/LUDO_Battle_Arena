@@ -179,7 +179,7 @@ describe("GameScreen automatic single move", () => {
       "BASE_EXIT",
     ]);
     expect(options.every((option) => !(option as HTMLButtonElement).disabled)).toBe(true);
-    expect(screen.getByText(/Choose a highlighted token or a move below/)).toBeInTheDocument();
+    expect(screen.getByText(/Choose a highlighted token or target on the board/)).toBeInTheDocument();
 
     fireEvent.click(options[1]);
     expect(onMove).toHaveBeenCalledTimes(1);
@@ -194,7 +194,7 @@ describe("GameScreen automatic single move", () => {
     await flush();
     expect(onMove).not.toHaveBeenCalled();
     expect(screen.getAllByTestId("move-option")).toHaveLength(4);
-    expect(screen.getByText(/Choose a highlighted token or a move below/)).toBeInTheDocument();
+    expect(screen.getByText(/Choose a highlighted token or target on the board/)).toBeInTheDocument();
   });
 
   it("waits for the pending submission guard to clear before auto-moving", async () => {

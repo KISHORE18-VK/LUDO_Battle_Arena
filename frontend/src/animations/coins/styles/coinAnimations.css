@@ -7,6 +7,12 @@
   pointer-events: none;
 }
 
+/* React Three Fiber wraps the canvas in its own positioned divs. They must
+ * never intercept pointer events aimed at the SVG token hit targets beneath. */
+.board-coin-layer * {
+  pointer-events: none !important;
+}
+
 .board-coin-layer > div {
   position: absolute !important;
   inset: 0;

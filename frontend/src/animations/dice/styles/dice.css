@@ -31,6 +31,12 @@
   pointer-events: none;
 }
 
+/* The R3F canvas wrapper divs must stay click-through so they never cover
+ * the board's SVG coins or the centre roll button. */
+.board-dice-layer * {
+  pointer-events: none !important;
+}
+
 /* WebGL canvas wrapper fills the board overlay without affecting layout. */
 .board-dice-layer .dice--3d {
   position: absolute;

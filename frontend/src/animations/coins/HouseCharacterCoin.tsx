@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 import type { TokenView } from "@/types";
 import {
   characterForHouseIndex,
@@ -43,7 +43,12 @@ export interface HouseCharacterCoinProps {
   moved?: boolean;
   /** True only when movable AND an activation handler exists. */
   interactive?: boolean;
-  onActivate?: () => void;
+  /** Receives the pointer position and root SVG for click activation (absent for keyboard). */
+  onActivate?: (point?: {
+    clientX: number;
+    clientY: number;
+    ownerSvg: SVGSVGElement | null;
+  }) => void;
   /** Dynamic display scale from the token layout (1.0 = full size). */
   scale?: number;
   /** Optional explicit definition; defaults to registry lookup by house + index. */
@@ -93,6 +98,9 @@ export default function HouseCharacterCoin({
   // Scale every visible footprint with the layout so neighbouring coins,
   // their rings and their hit targets stay inside their own slot.
   const ringRadius = CHARACTER_COIN_RING_RADIUS * scale;
+  // Generous invisible hit target so movable pieces (and stacked pieces with a
+  // smaller visual scale) are easy to tap directly on the board.
+  const hitRadius = Math.max(ringRadius * 1.2, 15.5);
   const haloStroke = Math.max(0.45, (selected ? 2.4 : 1.6) * scale);
   const finishedStroke = Math.max(0.45, 1.7 * scale);
 
@@ -143,7 +151,16 @@ export default function HouseCharacterCoin({
       role={canActivate ? "button" : undefined}
       tabIndex={canActivate ? 0 : undefined}
       aria-label={`${houseName} token ${token.index + 1} (${stateLabel})`}
-      onClick={canActivate ? () => onActivate() : undefined}
+      onClick={
+        canActivate
+          ? (event: MouseEvent<SVGGElement>) =>
+              onActivate({
+                clientX: event.clientX,
+                clientY: event.clientY,
+                ownerSvg: event.currentTarget.ownerSVGElement,
+              })
+          : undefined
+      }
       onKeyDown={handleKeyDown}
     >
       {/* Invisible hit target over the 3D miniature's footprint. */}
@@ -152,6 +169,14 @@ export default function HouseCharacterCoin({
         className={`character-coin__hit${canActivate ? " character-coin__hit--active" : ""}`}
         fill="transparent"
       />
+      {canActivate && (
+        <circle
+          r={hitRadius}
+          className="character-coin__tap"
+          fill="transparent"
+          pointerEvents="all"
+        />
+      )}
       {(movable || selected) && (
         <circle
           r={ringRadius}

@@ -1,6 +1,63 @@
 # Current Task
 
-## Latest task (2027-01-01): Premium 3D visual performance pass — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
+## Latest task (2027-01-01): On-board dice roll + direct coin/target move input � IMPLEMENTED (uncommitted)
+- **Goal:** remove sidebar click dependency for rolling and choosing coins.
+- **Board center roll control:** `GameScreen` renders the `roll-button` inside
+  `.board-surface` centered over the board (gold circular die button with
+  bonus-roll label, disabled states preserved); sidebar roll button removed.
+- **Direct board move input:** clicking a movable board coin already submits a
+  single legal move; `Board` now also renders one clickable destination target
+  per legal move (`.board-move-layer`, HTML buttons positioned in rotated board
+  space, `data-testid="move-option"`, selected/disabled states preserved).
+  Multi-route coins stay selected on the board and their target markers pick
+  the route. Sidebar legal-move list removed; turn-card copy/hint updated.
+- **Easier coin picking:** enlarged invisible tap area on interactive coins
+  (`character-coin__tap`) while preserving the scaled `character-coin__hit`
+  contract.
+- **Home-lane click fix:** enlarged tap circles of adjacent/stacked coins
+  overlap in tight home-lane (and extra) cells, so SVG paint order could
+  deliver a click to the wrong coin or miss. `Board` now converts the pointer
+  position into canonical board space and resolves the nearest coin anchor
+  (`tokenHitTest.ts`, respecting viewer rotation) before calling
+  `onTokenClick`; non-movable coins are not moved through overlap.
+- **Browser click fix (2027-01-01):** real-browser reproduction showed the
+  R3F `Canvas` wrapper divs inside `.board-coin-layer` / `.board-dice-layer`
+  kept `pointer-events: auto` and swallowed clicks even though the canvases
+  themselves were click-through, so clicking a base coin after rolling 1/6
+  (or any board coin/home-lane coin) did nothing. Both overlay layers now
+  force `pointer-events: none !important` on all descendants; verified in
+  headless Chrome that a real pointer click on a base coin exits BASE to
+  MAIN_TRACK. Regression test: `boardOverlayPointerEvents.test.ts`.
+- **Verification:** `npx tsc --noEmit` clean; `vite build` succeeds; focused
+  suites (`tokenHitTest`, `ui`, `autoMove`, `HouseCharacterCoin`,
+  `boardOrientationIntegration`, `homeExtraCells`) pass except known
+  pre-existing stale failures (`ui` header/standing text, 2 `characterCoins`
+  lane/track baseline); new home-lane click + nearest-anchor tests pass.
+
+## Latest follow-up (2027-01-01): roll-button hide/reveal + no-legal-move dice result (uncommitted)
+- **Roll button:** `GameScreen` hides the centre `roll-button` immediately on
+  click (`rollRevealHold`) and keeps it hidden through the full dice overlay
+  (`ROLLING`..`FADING_OUT`, via `diceBusy`) plus a 350 ms settle delay after
+  `HIDDEN`. Hidden state uses `.board-roll-button--hidden`
+  (`opacity:0; visibility:hidden; pointer-events:none`), `aria-hidden` and
+  `tabIndex=-1` so it never draws over the rolling die or catches clicks;
+  existing `data-testid="roll-button"` disabled/enabled contracts preserved.
+- **No-legal-move result:** when the latest `OpportunityEnded` is
+  `NO_LEGAL_MOVE` and the next player is in `AWAITING_ROLL`, the turn card now
+  shows `Rolled N. No legal move — turn passed.` with the standard
+  `data-testid="dice-result"` (N recovered from the preceding `DiceRolled`
+  event; `latestNoLegalMoveRoll`). During the tumble it shows
+  `Rolling the dice…` instead. Result persists until the next roll starts.
+- **Verification:** `npx tsc --noEmit` clean. New/updated no-legal-move
+  integration assertions in `diceIntegration.test.tsx` pass (11/12; the one
+  remaining failure is the known pre-existing rolling `move-option`
+  expectation), plus focused `autoMove`, `tokenHitTest`,
+  `boardOverlayPointerEvents`, `HouseCharacterCoin` pass. Real headless Chrome
+  timeline confirmed the button is hidden from click through `HIDDEN` and the
+  350 ms delay, and `Rolled 3. No legal move — turn passed.` is visible in the
+  turn card during `RESULT_DISPLAYED`/`FADING_OUT`/`HIDDEN`.
+
+## Previous task (2027-01-01): Premium 3D visual performance pass — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
 - **Goal:** fix user-reported regressions after the premium 3D enhancement:
   4–6 s board-open stall, ambient snow/glow/rainbow stutter or freeze, and
   general gameplay lag. Presentation-only; no geometry/coordinates/rules/

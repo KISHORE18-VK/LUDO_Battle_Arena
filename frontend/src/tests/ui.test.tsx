@@ -4,7 +4,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import Board from "@/components/Board";
-import { SAFE_CELLS } from "@/game/board";
+import { LANE_PROGRESS_OFFSET, SAFE_CELLS } from "@/game/board";
+import { laneCellAt } from "@/features/game/board/homeLaneLayout";
 import Dice from "@/components/Dice";
 import GameScreen, { type GameScreenProps } from "@/features/game/GameScreen";
 import LobbyView from "@/features/online/LobbyView";
@@ -377,6 +378,27 @@ describe("GameScreen on the viewer's turn", () => {
     expect(items[2]).toHaveTextContent("The battle begins — 3 houses enter the arena.");
   });
 
+  it("places the roll control and move options directly on the board, not in the sidebar", () => {
+    renderGame();
+    const surface = document.querySelector(".board-surface");
+    expect(surface).not.toBeNull();
+    const roll = screen.getByTestId("roll-button");
+    expect(surface?.contains(roll)).toBe(true);
+    expect(document.querySelector(".game-sidebar [data-testid='roll-button']")).toBeNull();
+  });
+
+  it("renders clickable destination options inside the board surface", () => {
+    renderGame({
+      match: views.rolled.match,
+      events: [...eventsUpTo(3), ...views.rolled.events],
+    });
+    const surface = document.querySelector(".board-surface");
+    const options = screen.getAllByTestId("move-option");
+    expect(options).toHaveLength(4);
+    expect(options.every((option) => surface?.contains(option))).toBe(true);
+    expect(document.querySelector(".game-sidebar [data-testid='move-option']")).toBeNull();
+  });
+
   it("disables the roll button and shows a waiting hint for other viewers", () => {
     const { onRoll } = renderGame({ viewerPlayerId: SECOND });
     expect(screen.getByTestId("roll-button")).toBeDisabled();
@@ -399,7 +421,7 @@ describe("GameScreen on the viewer's turn", () => {
     });
     expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "6");
     expect(screen.getByText(/Rolled/)).toHaveTextContent(
-      "Rolled 6. Choose a highlighted token or a move below.",
+      "Rolled 6. Choose a highlighted token or target on the board.",
     );
     expect(screen.queryByTestId("roll-button")).not.toBeInTheDocument();
 
@@ -558,6 +580,115 @@ describe("GameScreen on the viewer's turn", () => {
       screen.getAllByTestId("move-option").every((option) => !option.className.includes("move-option--selected")),
     ).toBe(true);
     expect(screen.queryByText("Selected token highlighted on the board.")).not.toBeInTheDocument();
+  });
+
+  it("moves a home-lane coin directly when that coin is clicked on the board", () => {
+    const match = cloneMatch(views.rolled.match);
+    const state = match.state!;
+    state.phase = "AWAITING_MOVE";
+    state.dice_value = 2;
+    const team = state.teams[0];
+    const firstProgress = LANE_PROGRESS_OFFSET + 2;
+    const secondProgress = LANE_PROGRESS_OFFSET + 3;
+    team.tokens[2] = { ...team.tokens[2], state: "HOME_LANE", progress: firstProgress, cell: null };
+    team.tokens[3] = { ...team.tokens[3], state: "HOME_LANE", progress: secondProgress, cell: null };
+    const laneMove = (tokenIndex: number, fromProgress: number): LegalMove => ({
+      token_index: tokenIndex,
+      token_id: `team_1:token:${tokenIndex}`,
+      team_id: "team_1",
+      route: "HOME_LANE",
+      from_state: "HOME_LANE",
+      from_progress: fromProgress,
+      from_cell: null,
+      to_state: "HOME_LANE",
+      to_progress: fromProgress + 2,
+      to_cell: null,
+      to_lane_index: fromProgress + 2 - LANE_PROGRESS_OFFSET,
+      dice_value: 2,
+      finishes: false,
+      exits_base: false,
+      enters_lane: false,
+      captures: [],
+    });
+    match.legal_moves = [laneMove(2, firstProgress), laneMove(3, secondProgress)];
+    const { onMove } = renderGame({ match, events: [] });
+
+    const token = screen
+      .getAllByTestId("token")
+      .find((candidate) => candidate.getAttribute("data-token-id") === "team_1:token:2")!;
+    const lane = laneCellAt(0, 2);
+    expect(token.getAttribute("transform")).toBe(`translate(${lane.center.x} ${lane.center.y})`);
+    expect(token).toHaveClass("token--lane", "token--movable");
+
+    fireEvent.click(token);
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove.mock.calls[0][0]).toMatchObject({
+      token_index: 2,
+      route: "HOME_LANE",
+      to_progress: firstProgress + 2,
+    });
+  });
+
+  it("resolves overlapping home-lane tap targets to the nearest coin anchor", () => {
+    const teams = JSON.parse(JSON.stringify(views.started.teams)) as MatchView["teams"];
+    const team = teams[0];
+    const firstProgress = LANE_PROGRESS_OFFSET + 2;
+    const secondProgress = LANE_PROGRESS_OFFSET + 3;
+    team.tokens[2] = { ...team.tokens[2], state: "HOME_LANE", progress: firstProgress, cell: null };
+    team.tokens[3] = { ...team.tokens[3], state: "HOME_LANE", progress: secondProgress, cell: null };
+    const laneMove = (tokenIndex: number, fromProgress: number): LegalMove => ({
+      token_index: tokenIndex,
+      token_id: `team_1:token:${tokenIndex}`,
+      team_id: "team_1",
+      route: "HOME_LANE",
+      from_state: "HOME_LANE",
+      from_progress: fromProgress,
+      from_cell: null,
+      to_state: "HOME_LANE",
+      to_progress: fromProgress + 2,
+      to_cell: null,
+      to_lane_index: fromProgress + 2 - LANE_PROGRESS_OFFSET,
+      dice_value: 2,
+      finishes: false,
+      exits_base: false,
+      enters_lane: false,
+      captures: [],
+    });
+    const onTokenClick = vi.fn();
+    render(
+      <Board
+        teams={teams}
+        legalMoves={[laneMove(2, firstProgress), laneMove(3, secondProgress)]}
+        rotationDegrees={0}
+        onTokenClick={onTokenClick}
+      />,
+    );
+    const tokens = screen.getAllByTestId("token");
+    const first = tokens.find((candidate) => candidate.getAttribute("data-token-id") === "team_1:token:2")!;
+    const second = tokens.find((candidate) => candidate.getAttribute("data-token-id") === "team_1:token:3")!;
+    const board = screen.getByTestId("arena-board");
+    const target = laneCellAt(0, 2).center;
+    Object.defineProperty(board, "getScreenCTM", {
+      configurable: true,
+      value: () => ({ inverse: () => ({}) }),
+    });
+    const originalDOMPoint = globalThis.DOMPoint;
+    class FakeDOMPoint {
+      constructor(public x: number, public y: number) {}
+      matrixTransform() {
+        return { x: this.x, y: this.y };
+      }
+    }
+    (globalThis as unknown as { DOMPoint: unknown }).DOMPoint = FakeDOMPoint;
+    try {
+      // The click fires on token 3's element (painted last) but lands on token 2.
+      fireEvent.click(second, { clientX: target.x, clientY: target.y });
+      expect(onTokenClick).toHaveBeenCalledTimes(1);
+      expect(onTokenClick).toHaveBeenCalledWith("team_1", 2);
+      expect(first).toBeInTheDocument();
+    } finally {
+      (globalThis as unknown as { DOMPoint: unknown }).DOMPoint = originalDOMPoint;
+    }
   });
 
   it("offers move buttons for every route including home-lane advances and finishes", () => {

@@ -11,11 +11,13 @@ import {
   type CellKind,
 } from "./tokenLayout";
 import {
+  invertBoardRotation,
   isValidHouseIndex,
   normalizeDegrees,
   rotateBoardPoint,
   rotationDegreesForHouse,
 } from "./boardOrientation";
+import { resolveTokenAtPoint, type TokenHitTarget } from "./tokenHitTest";
 import {
   CharacterCoinLayer,
   HouseCharacterCoin,
@@ -25,6 +27,7 @@ import {
   type HouseFlashEvent,
 } from "@/animations/coins";
 import type { HouseId } from "@/types";
+import { formatRouteLabel } from "@/game/format";
 import BoardCells from "./BoardCells";
 import BoardCenter from "./BoardCenter";
 import BoardHouses from "./BoardHouses";
@@ -43,6 +46,10 @@ export interface BoardProps {
   legalMoves?: LegalMove[];
   selectedTokenId?: string | null;
   onTokenClick?: (teamId: string, tokenIndex: number) => void;
+  /** Direct on-board move selection: clicking a destination marker submits it. */
+  onMove?: (move: LegalMove) => void;
+  /** Locks the on-board move markers while the dice or pieces are animating. */
+  movesLocked?: boolean;
   highlightedTokenIds?: string[];
   lastMovedTokenId?: string | null;
   /** Authoritative per-cell movement animation supplied by GameScreen. */
@@ -85,6 +92,8 @@ export default function Board({
   legalMoves = [],
   selectedTokenId = null,
   onTokenClick,
+  onMove,
+  movesLocked = false,
   highlightedTokenIds = [],
   lastMovedTokenId = null,
   coinMovement,
@@ -111,6 +120,22 @@ export default function Board({
     [legalMoves],
   );
 
+  const movesPerToken = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const move of legalMoves) {
+      counts.set(move.token_id, (counts.get(move.token_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [legalMoves]);
+
+  // Only a selected coin with multiple routes needs visible, clickable route
+  // markers. For single-route coins the coin itself is the input, so overlay
+  // buttons must never sit on top of (or block) other coins on the board.
+  const choosingRouteFor =
+    selectedTokenId && (movesPerToken.get(selectedTokenId) ?? 0) > 1
+      ? selectedTokenId
+      : null;
+
   const teamHouseIndex = useMemo(
     () => new Map(teams.map((team) => [team.id, team.house_index])),
     [teams],
@@ -123,21 +148,26 @@ export default function Board({
     return HOUSES.find((house) => house.index === team.house_index)?.id ?? null;
   }, [currentTeamId, teams]);
 
+  const moveDestination = useMemo(() => {
+    return (move: LegalMove, houseIndex: number) => {
+      if (move.to_state === "MAIN_TRACK" && move.to_cell !== null) {
+        return trackCellAt(move.to_cell).center;
+      }
+      if (move.to_state === "HOME_LANE" || move.to_state === "FINISHED") {
+        return laneCellAt(
+          houseIndex,
+          move.to_state === "FINISHED" ? HOME_LANE_LENGTH - 1 : move.to_lane_index ?? 0,
+        ).center;
+      }
+      return undefined;
+    };
+  }, []);
+
   const targets = useMemo(() => {
     const seen = new Set<string>();
     return legalMoves.flatMap((move) => {
       const houseIndex = teamHouseIndex.get(move.team_id) ?? 0;
-      const destination =
-        move.to_state === "MAIN_TRACK" && move.to_cell !== null
-          ? trackCellAt(move.to_cell).center
-          : move.to_state === "HOME_LANE" || move.to_state === "FINISHED"
-            ? laneCellAt(
-                houseIndex,
-                move.to_state === "FINISHED"
-                  ? HOME_LANE_LENGTH - 1
-                  : move.to_lane_index ?? 0,
-              ).center
-            : undefined;
+      const destination = moveDestination(move, houseIndex);
       if (!destination) return [];
       const key = `${Math.round(destination.x)}:${Math.round(destination.y)}:${move.to_state}`;
       if (seen.has(key)) return [];
@@ -151,7 +181,28 @@ export default function Board({
         label: move.finishes ? "Reach citadel" : move.exits_base ? "Leave base" : "Move here",
       }];
     });
-  }, [legalMoves, teamHouseIndex, teams]);
+  }, [legalMoves, moveDestination, teamHouseIndex, teams]);
+
+  // One clickable marker per legal move, positioned in the rotated visual
+  // board space so the player can choose a destination directly on the board.
+  const moveOptions = useMemo(() => {
+    return legalMoves.map((move) => {
+      const houseIndex = teamHouseIndex.get(move.team_id) ?? 0;
+      const destination =
+        moveDestination(move, houseIndex) ?? {
+          x: BOARD_SIZE / 2,
+          y: BOARD_SIZE / 2,
+        };
+      const visual = rotateBoardPoint(destination, rotation);
+      const team = teams.find((candidate) => candidate.id === move.team_id);
+      return {
+        move,
+        x: visual.x,
+        y: visual.y,
+        colour: team?.colour_hex ?? "#e8c67a",
+      };
+    });
+  }, [legalMoves, moveDestination, rotation, teamHouseIndex, teams]);
 
   const placedTokens = useMemo<PlacedToken[]>(() => {
     const groups = new Map<string, Array<{
@@ -230,6 +281,49 @@ export default function Board({
   }, [teams]);
 
   const highlighted = useMemo(() => new Set(highlightedTokenIds), [highlightedTokenIds]);
+
+  const hitTargets = useMemo<TokenHitTarget[]>(
+    () =>
+      placedTokens.map((placed) => ({
+        tokenId: placed.token.id,
+        teamId: placed.teamId,
+        tokenIndex: placed.token.index,
+        x: placed.x,
+        y: placed.y,
+        scale: placed.scale,
+      })),
+    [placedTokens],
+  );
+
+  // Overlapping enlarged tap circles cannot rely on SVG paint order: resolve a
+  // pointer click to the token anchor nearest the pointer in canonical board
+  // space so tapping a home-lane (or stacked) coin always picks that coin.
+  const handleTokenActivate = (
+    teamId: string,
+    tokenIndex: number,
+    point?: { clientX: number; clientY: number; ownerSvg: SVGSVGElement | null },
+  ) => {
+    if (!onTokenClick) return;
+    const svg = point?.ownerSvg ?? null;
+    if (point && svg && typeof svg.getScreenCTM === "function" && typeof DOMPoint !== "undefined") {
+      const ctm = svg.getScreenCTM();
+      if (ctm) {
+        const viewPoint = new DOMPoint(point.clientX, point.clientY).matrixTransform(ctm.inverse());
+        const canonical = rotateBoardPoint(
+          { x: viewPoint.x, y: viewPoint.y },
+          invertBoardRotation(rotation),
+        );
+        const hit = resolveTokenAtPoint(hitTargets, canonical);
+        if (hit) {
+          if (movableTokenIds.has(hit.tokenId)) {
+            onTokenClick(hit.teamId, hit.tokenIndex);
+          }
+          return;
+        }
+      }
+    }
+    onTokenClick(teamId, tokenIndex);
+  };
 
   // One actor per rendered token. At canonical 0° x/y are the exact board-SVG
   // anchors shared with the HouseCharacterCoin <g> (including stack offsets);
@@ -335,7 +429,11 @@ export default function Board({
               moved={lastMovedTokenId === token.id}
               interactive={interactive}
               rotationDegrees={rotation}
-              onActivate={interactive ? () => onTokenClick?.(teamId, token.index) : undefined}
+              onActivate={
+                interactive
+                  ? (point) => handleTokenActivate(teamId, token.index, point)
+                  : undefined
+              }
             />
           );
         })}
@@ -349,6 +447,49 @@ export default function Board({
       activeHouseId={activeHouseId}
       houseFlashes={houseFlashes}
     />
+    {onMove && moveOptions.length > 0 && (
+      <div className="board-move-layer" data-testid="board-move-layer">
+        {moveOptions.map(({ move, x, y, colour }) => {
+          const selected = selectedTokenId === move.token_id;
+          const choosable = choosingRouteFor === move.token_id;
+          const label = formatRouteLabel(move);
+          return (
+            <button
+              key={`${move.token_id}:${move.route}`}
+              type="button"
+              className={`board-move-option ${choosable ? "board-move-option--choosable" : ""} ${
+                selected ? "move-option--selected" : ""
+              }`}
+              style={{
+                left: `${(x / BOARD_SIZE) * 100}%`,
+                top: `${(y / BOARD_SIZE) * 100}%`,
+                ["--move-colour" as string]: colour,
+              }}
+              onClick={() => onMove(move)}
+              disabled={movesLocked}
+              tabIndex={choosable ? 0 : -1}
+              data-testid="move-option"
+              data-token-id={move.token_id}
+              data-route={move.route}
+              title={`Token ${move.token_index + 1} — ${label}`}
+            >
+              <span className="board-move-option__badge" aria-hidden="true">
+                {move.token_index + 1}
+              </span>
+              <span className="visually-hidden">
+                <span className="move-option__token">Token {move.token_index + 1}</span>{" "}
+                <span className="move-option__label">
+                  {label}
+                  {move.captures.length > 0 && (
+                    <em> · captures {move.captures.length}</em>
+                  )}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    )}
     </>
   );
 }
