@@ -3,28 +3,36 @@
  * 3D coins give the depth; the board itself is a clean top-down plate with a
  * thin wooden rim and a soft drop shadow. */
 
-/* Scoped under .game-layout so it outranks the shared .board-stage rules in
- * app.css, which load after this file. */
+/* Rich table environment around the board: a dim constellation-patterned
+ * arena floor with a warm halo behind the plate. Purely decorative, layered
+ * behind the board surface so it never intercepts pointer events. */
 .game-layout .board-stage {
-  padding: 0;
+  isolation: isolate;
+  padding: 8px 0 0;
   border: 0;
   border-radius: 0;
-  background: none;
+  background: transparent;
   box-shadow: none;
 }
 
-/* Board fills the column width and is never taller than the screen allows
- * (header, compact turn chip and legend take the rest). */
+/* Board fills the arena width and is never taller than the screen allows
+ * (header and compact turn toolbar take the rest). */
 .board-stage .board-surface {
   --table-tilt: 0deg;
-  /* Fits the window without scrolling: the square is limited by the column and
-   * by the height left under the game header (legend and margins reserved). */
-  width: min(100%, 1100px, max(280px, 100dvh - 232px));
+  position: relative;
+  z-index: 1;
+  /* Fits the window without scrolling: the square is limited by the stage and
+   * by the height left under the compact header/toolbar. */
+  width: min(100%, 1220px, max(280px, 100dvh - 220px));
   margin: 0 auto;
-  border-radius: 10px;
+  border-radius: 12px;
   transform: rotateX(var(--table-tilt));
   transition: transform 0.5s ease;
-  box-shadow: 0 2px 0 #2a180c, 0 18px 36px -8px rgba(0, 0, 0, 0.7);
+  box-shadow:
+    0 3px 0 #2a180c,
+    0 0 0 1px rgba(255, 236, 196, 0.08),
+    0 24px 44px -10px rgba(0, 0, 0, 0.78),
+    0 0 60px -12px rgba(232, 198, 122, 0.24);
 }
 
 /* Premium table-plate finish above the SVG artwork but below the 3D token
@@ -46,24 +54,38 @@
       rgba(0, 0, 0, 0) 2px 6px
     );
   box-shadow:
-    inset 0 0 0 1px rgba(232, 198, 122, 0.3),
-    inset 0 10px 26px rgba(255, 255, 255, 0.06),
-    inset 0 -14px 30px rgba(10, 8, 24, 0.22);
+    inset 0 0 0 1px rgba(232, 198, 122, 0.36),
+    inset 0 0 0 4px rgba(255, 255, 255, 0.035),
+    inset 0 0 0 5px rgba(10, 8, 20, 0.24),
+    inset 0 10px 26px rgba(255, 255, 255, 0.07),
+    inset 0 -14px 30px rgba(10, 8, 24, 0.24);
 }
 
-/* Thin wooden rim with a brass line, sitting just behind the artwork. */
+/* Layered wooden rim with a brass line and corner studs, sitting just behind
+ * the artwork so the board reads as a crafted table plate. */
 .board-stage .board-surface::before {
   content: "";
   position: absolute;
-  inset: -7px;
-  border-radius: 14px;
+  inset: -9px;
+  border-radius: 17px;
   z-index: -1;
   background:
-    repeating-linear-gradient(92deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 11px),
-    linear-gradient(135deg, #5a3620 0%, #2c180b 38%, #6a4226 62%, #2a170a 100%);
+    radial-gradient(circle at 13px 13px, rgba(255, 233, 176, 0.9) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 13px) 13px, rgba(255, 233, 176, 0.9) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at 13px calc(100% - 13px), rgba(255, 233, 176, 0.9) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 13px) calc(100% - 13px), rgba(255, 233, 176, 0.9) 0 1.8px, transparent 2.8px),
+    repeating-linear-gradient(92deg, rgba(0, 0, 0, 0.14) 0 2px, transparent 2px 11px),
+    linear-gradient(135deg, #643c23 0%, #2c180b 34%, #7a4d2b 58%, #2a170a 100%);
   box-shadow:
-    inset 0 0 0 1.5px rgba(232, 198, 122, 0.55),
-    0 0 0 1px rgba(0, 0, 0, 0.4);
+    inset 0 0 0 1.5px rgba(232, 198, 122, 0.62),
+    inset 0 0 0 4px rgba(20, 10, 4, 0.42),
+    inset 0 0 0 5px rgba(232, 198, 122, 0.16),
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.board-stage .board-surface {
+  isolation: isolate;
 }
 
 @media (prefers-reduced-motion: reduce) {

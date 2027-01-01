@@ -335,34 +335,26 @@ export default function LocalGame({ onExit }: LocalGameProps) {
         onLeave={handleLeave}
         onRematch={handleRematch}
         leaveLabel="Leave arena"
-        sidebarFooter={
-          <>
-            <p className="muted small local-hint">
-              Hot-seat pass &amp; play: hand the device to the player whose name appears above.
-              AI seats roll and choose moves automatically.
-            </p>
-            <div className="local-view-control">
-              <label className="field">
-                <span>Board view</span>
-                <select
-                  aria-label="Board view for this device"
-                  data-testid="local-board-view"
-                  value={viewHouseIndex === null ? "neutral" : String(viewHouseIndex)}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setViewHouseIndex(value === "neutral" ? null : Number(value));
-                  }}
-                >
-                  <option value="neutral">Neutral (canonical view)</option>
-                  {(match.state?.teams ?? []).map((team) => (
-                    <option key={team.id} value={String(team.house_index)}>
-                      {team.house_name} at the bottom
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </>
+        boardViewControl={
+          <label className="arena-view-select">
+            <span className="arena-view-select__label">Board view</span>
+            <select
+              aria-label="Board view for this device"
+              data-testid="local-board-view"
+              value={viewHouseIndex === null ? "neutral" : String(viewHouseIndex)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setViewHouseIndex(value === "neutral" ? null : Number(value));
+              }}
+            >
+              <option value="neutral">Neutral (canonical view)</option>
+              {(match.state?.teams ?? []).map((team) => (
+                <option key={team.id} value={String(team.house_index)}>
+                  {team.house_name} at the bottom
+                </option>
+              ))}
+            </select>
+          </label>
         }
       />
     );

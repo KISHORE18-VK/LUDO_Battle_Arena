@@ -184,14 +184,6 @@ export default function App() {
             >
               Online Arena
             </button>
-            <button
-              type="button"
-              className={`nav-link ${activeScreen === "profile" ? "nav-link--active" : ""}`}
-              onClick={() => setScreen("profile")}
-              aria-current={activeScreen === "profile" ? "page" : undefined}
-            >
-              Profile
-            </button>
           </nav>
         )}
 

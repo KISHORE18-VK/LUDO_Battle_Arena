@@ -70,6 +70,7 @@ describe("App shell", () => {
     expect(within(nav).getByRole("button", { name: "Pass & Play" })).not.toHaveAttribute(
       "aria-current",
     );
+    expect(within(nav).queryByRole("button", { name: "Profile" })).not.toBeInTheDocument();
     expect(screen.getByTestId("user-chip")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ludo Battle Arena home" })).toBeInTheDocument();
   });
@@ -334,6 +335,7 @@ describe("LocalGame setup", () => {
     expect(screen.getByTestId("game-screen")).toBeInTheDocument();
     expect(screen.getByText("Friendly Fire", { selector: ".chip" })).toBeInTheDocument();
     // Both teammates share the house and appear together in the standings.
+    fireEvent.click(screen.getByTestId("houses-toggle"));
     const row = screen.getAllByTestId("standing-row")[0];
     expect(row).toHaveTextContent("Valkyrie");
     expect(row).toHaveTextContent("Astra · Boreas");
@@ -373,8 +375,12 @@ describe("LocalGame battle flow", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Local Pass & Play" })).toBeInTheDocument();
     expect(screen.getByText("Pass & Play", { selector: ".chip" })).toBeInTheDocument();
     expect(screen.getByText("Astra's turn")).toBeInTheDocument();
-    expect(screen.getByText(/Hot-seat pass & play/)).toBeInTheDocument();
+    expect(screen.queryByText(/Hot-seat pass & play/)).not.toBeInTheDocument();
     expect(screen.getByText("Astra, take the device and roll.")).toBeInTheDocument();
+    // House and team names match in local play, so avoid repeating the name.
+    const turnHeading = document.querySelector(".turn-card h3");
+    expect(turnHeading).toHaveTextContent(/^Valkyrie$/);
+    expect(turnHeading?.textContent).not.toContain("·");
     // Offline hot-seat battles never expose online-only danger controls.
     expect(screen.queryByRole("button", { name: "Abandon my team" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "End battle (host)" })).not.toBeInTheDocument();
@@ -417,6 +423,7 @@ describe("LocalGame battle flow", () => {
     expect(screen.getByText("Player 2's turn")).toBeInTheDocument();
     expect(screen.getByTestId("dice")).toHaveAttribute("data-value", "");
     expect(screen.getByTestId("roll-button")).toHaveTextContent("Roll dice");
+    fireEvent.click(screen.getByTestId("log-toggle"));
     const log = screen.getByTestId("event-log");
     expect(log).toHaveTextContent("Player 2 is called to the dice (round 1).");
     expect(log).toHaveTextContent("Player 2's turn — round 1.");
@@ -452,6 +459,7 @@ describe("LocalGame battle flow", () => {
     expect(screen.getByText("Player 1's turn")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("skip-button"));
     expect(screen.getByText("Player 2's turn")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("log-toggle"));
     const log = screen.getByTestId("event-log");
     expect(log).toHaveTextContent("Player 1's turn was skipped (turn passed).");
   });

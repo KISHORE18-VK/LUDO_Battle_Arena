@@ -316,6 +316,7 @@ describe("GameScreen Phase 4 states", () => {
     const roll = screen.getByTestId("roll-button");
     expect(roll).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Abandon my team" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("houses-toggle"));
     const row = screen
       .getAllByTestId("standing-row")
       .find((element) => element.getAttribute("data-team-id") === team.id)!;

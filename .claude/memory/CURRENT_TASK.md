@@ -57,6 +57,34 @@
   350 ms delay, and `Rolled 3. No legal move — turn passed.` is visible in the
   turn card during `RESULT_DISPLAYED`/`FADING_OUT`/`HIDDEN`.
 
+## Latest follow-up (2027-01-01): sidebar removed, top toolbar, board canvas cleanup (uncommitted)
+- **Sidebar gone:** `GameScreen` no longer renders `.game-sidebar`; action
+  log, Houses standings and Match controls are on-demand dropdowns in the top
+  `.arena-toolbar` (mutually exclusive, Escape/outside-click close). Skip is a
+  visible top-bar button (`skip-button`); local `local-board-view` select and
+  hot-seat note moved to `boardViewControl` / `arenaNote` props.
+- **Header polish:** arena toolbar has team-colour accent stripe (from
+  `currentTeam.colour_hex`), richer glass surface and typography; turn card h3
+  deduplicates house name when it equals team name (`Valkyrie`, not
+  `Valkyrie · Valkyrie`). Removed the `Profile` item from primary header nav
+  (profile still reachable from the user chip and Online hub link). App header
+  got a subtle gradient/shadow polish.
+- **Board canvas cleanup:** removed the dark-blue card, border, glow and
+  constellation `::before` behind the board (`.board-stage` is transparent in
+  both `app.css` and `board.css`); board surface enlarged to
+  `min(100%, 1220px, max(280px, 100dvh - 220px))` (780 px at 1500x1000, no
+  page scroll) with small top inset so the wooden rim clears the toolbar.
+- **Tests:** updated dropdown-aware assertions across ui/app/matchRoom/phase4/
+  turnTimer/cinematicsOverlay/localGameOrientation; added sidebar-absence,
+  dropdown default/mutual-exclusion/Escape, top-toolbar Skip, Board View
+  placement, nav-Profile removal and duplicate-name assertions.
+  `npx tsc --noEmit` clean; focused suite has only the known stale baseline
+  failures (seeded LocalGame dice `data-value`, Board geometry fixture, header
+  `Astra · Boreas` split-span). Full suite 474 passed / 38 failed (baseline
+  stale geometry/60-cell/env-var families). Real headless Chrome confirmed
+  layout (no scroll, sidebar absent, board 780 px, dropdowns overlay) and
+  roll/coin/skip/board-view interactions.
+
 ## Previous task (2027-01-01): Premium 3D visual performance pass — IMPLEMENTED & VERIFIED LOCALLY (uncommitted)
 - **Goal:** fix user-reported regressions after the premium 3D enhancement:
   4–6 s board-open stall, ambient snow/glow/rainbow stutter or freeze, and

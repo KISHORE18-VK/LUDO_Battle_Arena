@@ -159,7 +159,11 @@ small {
   gap: 14px 22px;
   padding: 16px var(--page-inline-gutter);
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(8, 7, 20, 0.72);
+  background:
+    linear-gradient(180deg, rgba(14, 12, 34, 0.88), rgba(8, 7, 20, 0.74));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 10px 28px rgba(0, 0, 0, 0.24);
   backdrop-filter: blur(16px);
 }
 
@@ -1656,7 +1660,7 @@ select option {
 .game-screen {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   /* `backwards` (not `both`) drops the animated transform once it finishes so
    * the WebGL board overlay is never left inside a composited transform layer. */
   animation: fadeUp 0.3s ease backwards;
@@ -1665,8 +1669,21 @@ select option {
 .game-header {
   display: flex;
   align-items: center;
-  gap: 14px 18px;
+  gap: 10px 16px;
   flex-wrap: wrap;
+}
+
+.game-header h2 {
+  line-height: 1.15;
+}
+
+.game-header .chip-row {
+  gap: 6px;
+}
+
+.game-header .chip {
+  padding: 3px 9px;
+  font-size: 0.7rem;
 }
 
 .game-header__title {
@@ -1675,8 +1692,8 @@ select option {
 }
 
 .game-header__title h2 {
-  font-size: clamp(1.3rem, 2.4vw, 1.8rem);
-  margin-bottom: 5px;
+  font-size: clamp(1.15rem, 1.9vw, 1.5rem);
+  margin-bottom: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1934,23 +1951,239 @@ select option {
 }
 
 .game-layout {
-  display: grid;
-  /* Cards on the left, board on the right: the board takes the wide column. */
-  grid-template-columns: clamp(300px, 20vw, 360px) minmax(0, 1fr);
-  gap: clamp(16px, 2.4vw, 28px);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
 }
 
-.game-layout .game-sidebar {
+/* Single-column arena: the board is the hero and the old sidebar is gone.
+ * Compact controls live in a slim top toolbar with on-demand popovers. */
+.arena-toolbar {
   order: -1;
-  /* Keeps the whole screen within the window: long content such as the battle
-   * log scrolls inside the sidebar instead of pushing the page down. */
-  max-height: calc(100dvh - 200px);
-  overflow-y: auto;
-  padding-right: 4px;
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(232, 198, 122, 0.3);
+  background:
+    radial-gradient(110% 170% at 0% 50%, rgba(232, 198, 122, 0.12), transparent 46%),
+    radial-gradient(120% 150% at 100% 0%, rgba(125, 92, 224, 0.18), transparent 52%),
+    linear-gradient(150deg, rgba(31, 26, 60, 0.94), rgba(10, 9, 24, 0.96));
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+  overflow: visible;
 }
 
-/* During play the footer is hidden so the board and cards fit the window. */
+.arena-toolbar .turn-card {
+  position: relative;
+  flex: 1 1 420px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 2px 0 2px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.arena-toolbar .turn-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--turn-accent, #e8c67a);
+  box-shadow: 0 0 12px var(--turn-accent, #e8c67a);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.arena-toolbar .turn-card__who {
+  gap: 10px;
+}
+
+.arena-toolbar .turn-card__who .team-emblem {
+  width: 30px;
+  height: 30px;
+  font-size: 0.82rem;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.16),
+    0 0 14px rgba(0, 0, 0, 0.35);
+}
+
+.arena-toolbar .turn-card__who .eyebrow {
+  margin-bottom: 1px;
+  letter-spacing: 0.09em;
+  color: var(--gold-bright);
+  opacity: 0.85;
+}
+
+.arena-toolbar .turn-card__who h3 {
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+
+.arena-toolbar .turn-card__who h3 small {
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.arena-toolbar .turn-card__dice {
+  flex: 1 1 220px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 8px;
+}
+
+.arena-toolbar .turn-card__dice-info {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.8rem;
+}
+
+.arena-toolbar .turn-card__dice-info p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.arena-toolbar .turn-card > p,
+.arena-toolbar .turn-card .board-move-hint,
+.arena-toolbar .turn-card .waiting-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+.arena-toolbar .result-card {
+  flex: 1 1 100%;
+  padding: 12px 14px;
+}
+
+.arena-toolbar__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.arena-skip-button {
+  border-color: rgba(232, 198, 122, 0.55);
+  background: rgba(232, 198, 122, 0.1);
+  color: var(--gold-bright);
+}
+
+.arena-skip-button:not(:disabled):hover {
+  background: rgba(232, 198, 122, 0.2);
+  border-color: rgba(232, 198, 122, 0.8);
+}
+
+.arena-view-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arena-view-select__label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.arena-view-select select {
+  width: auto;
+  max-width: 200px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.arena-dropdown {
+  position: relative;
+}
+
+.arena-dropdown__toggle {
+  gap: 6px;
+}
+
+.arena-dropdown__toggle--open {
+  border-color: rgba(232, 198, 122, 0.65);
+  background: rgba(232, 198, 122, 0.14);
+}
+
+.arena-dropdown__caret {
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
+.arena-dropdown__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(232, 198, 122, 0.22);
+  color: var(--gold-bright);
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+
+.arena-dropdown__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: min(340px, calc(100vw - 28px));
+  max-height: min(62vh, 480px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(232, 198, 122, 0.34);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(232, 198, 122, 0.1), transparent 52%),
+    linear-gradient(160deg, rgba(32, 26, 62, 0.99), rgba(11, 9, 26, 0.99));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.arena-dropdown__panel--log {
+  width: min(400px, calc(100vw - 28px));
+}
+
+.arena-dropdown__panel .standings-card,
+.arena-dropdown__panel .event-card,
+.arena-dropdown__panel .danger-card {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.arena-dropdown__panel .event-log {
+  max-height: min(48vh, 360px);
+}
+
+/* During play the footer is hidden so the board and controls fit the window. */
 .app-shell:has(.game-layout) .app-footer {
   display: none;
 }
@@ -1960,58 +2193,109 @@ select option {
   --page-max-width: 1680px;
 }
 
+.app-shell:has(.game-layout) .app-header {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
 .app-main:has(.game-layout) {
+  padding-top: 8px;
   padding-bottom: 0;
 }
 
 .board-stage {
   position: relative;
-  border-radius: clamp(16px, 2vw, 24px);
-  padding: clamp(6px, 1.4vw, 16px);
+  padding: 0;
   max-width: none;
   width: 100%;
   margin: 0 auto;
-  background: radial-gradient(circle at 50% 45%, rgba(52, 38, 104, 0.55), rgba(10, 8, 24, 0.85) 72%);
-  border: 1px solid rgba(232, 198, 122, 0.16);
-  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), inset 0 0 80px rgba(125, 92, 224, 0.16);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .board-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 18px;
-  margin: 8px auto 10px;
-  font-size: 0.75rem;
-  color: var(--ink-muted);
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, auto));
+  gap: 7px 14px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 198, 122, 0.24);
+  background: linear-gradient(160deg, rgba(23, 19, 46, 0.84), rgba(9, 8, 22, 0.88));
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+  pointer-events: none;
 }
 
-.board-legend span {
+.board-legend__item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  white-space: nowrap;
 }
 
-.legend-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  display: inline-block;
+.legend-glyph {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  overflow: visible;
 }
 
-.legend-dot--safe { background: #f5e9d0; }
-.legend-dot--gateway { background: #ffd166; border-radius: 50%; }
-.legend-dot--lane { background: linear-gradient(135deg, #8e44ad, #e63946); }
-.legend-dot--citadel { background: #e8c67a; transform: rotate(45deg); }
-
-/* ------------------------------- sidebar ------------------------------- */
-
-.game-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
+.legend-glyph--lane {
+  width: 22px;
 }
+
+.legend-glyph__cell {
+  fill: #ffffff;
+  stroke: #14110d;
+  stroke-width: 1.2;
+}
+
+.legend-glyph__cell--gateway {
+  fill: #f30e1f;
+}
+
+.legend-glyph__star {
+  fill: #666666;
+  stroke: #14110d;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+.legend-glyph__triangle {
+  fill: #14110d;
+  stroke: #14110d;
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+
+.legend-glyph__lane {
+  stroke: #14110d;
+  stroke-width: 1;
+}
+
+.legend-glyph__lane--red { fill: #f30e1f; }
+.legend-glyph__lane--yellow { fill: #fed506; }
+.legend-glyph__lane--blue { fill: #0070fe; }
+
+.legend-glyph__wedge {
+  stroke: #14110d;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------ turn strip ----------------------------- */
 
 .turn-card {
   display: flex;
@@ -2145,12 +2429,6 @@ select option {
 
 .waiting-hint {
   margin-top: 2px;
-}
-
-.local-hint {
-  margin-top: 2px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--line-soft);
 }
 
 .standings-list {
@@ -2370,28 +2648,14 @@ select option {
 /* ----------------------------- responsive ------------------------------ */
 
 @media (max-width: 1100px) {
-  .game-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .game-layout .game-sidebar {
-    order: 0;
-    max-height: none;
-    overflow-y: visible;
-  }
   .board-stage {
     max-width: none;
   }
-  .game-sidebar {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    align-items: start;
-  }
-  .turn-card,
-  .result-card {
-    grid-column: 1 / -1;
-  }
   .hub-grid {
     grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .arena-toolbar__actions {
+    margin-left: 0;
   }
 }
 
@@ -2449,8 +2713,21 @@ select option {
   .app-main {
     padding: 16px 12px 32px;
   }
-  .game-sidebar {
-    display: flex;
+  .arena-toolbar {
+    padding: 8px 10px;
+  }
+  .arena-toolbar .turn-card {
+    flex-basis: 100%;
+  }
+  .arena-toolbar__actions {
+    width: 100%;
+  }
+  .arena-dropdown__panel {
+    right: auto;
+    left: 0;
+  }
+  .arena-view-select select {
+    max-width: 150px;
   }
   .game-header__title h2 {
     white-space: normal;

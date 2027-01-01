@@ -78,11 +78,18 @@ export interface GameScreenProps {
   onResync?: () => void;
   onRematch?: () => void;
   leaveLabel?: string;
-  /** Optional header controls (e.g. online voice chat) rendered in the aside. */
+  /** Optional header controls (e.g. online voice chat) rendered in the header. */
   headerExtra?: ReactNode;
-  /** Extra controls rendered under the turn card (e.g. local setup info). */
-  sidebarFooter?: ReactNode;
+  /** Top-area board orientation control (local pass-and-play Board view select). */
+  boardViewControl?: ReactNode;
 }
+
+/** Five-point star used by the safe-cell legend glyph, mirroring the board. */
+const LEGEND_STAR_POINTS = Array.from({ length: 10 }, (_, index) => {
+  const radius = index % 2 === 0 ? 8.2 : 3.6;
+  const angle = (-90 + index * 36) * (Math.PI / 180);
+  return `${Math.cos(angle) * radius},${Math.sin(angle) * radius}`;
+}).join(" ");
 
 const MAX_LOG_ITEMS = 40;
 
@@ -188,7 +195,7 @@ export default function GameScreen({
   onRematch,
   leaveLabel = "Leave arena",
   headerExtra,
-  sidebarFooter,
+  boardViewControl,
 }: GameScreenProps) {
   const state = match.state as PublicState | null;
   const inProgress = state?.status === "IN_PROGRESS";
@@ -199,6 +206,11 @@ export default function GameScreen({
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
   const [rollRevealHold, setRollRevealHold] = useState(false);
   const rollClickPendingRef = useRef(false);
+  const [housesOpen, setHousesOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const [matchMenuOpen, setMatchMenuOpen] = useState(false);
+  const toolbarRef = useRef<HTMLElement | null>(null);
+  const anyDropdownOpen = housesOpen || logOpen || matchMenuOpen;
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [confirmTerminate, setConfirmTerminate] = useState(false);
   const [flashTokenIds, setFlashTokenIds] = useState<string[]>([]);
@@ -293,6 +305,33 @@ export default function GameScreen({
     },
     [],
   );
+
+  // Top-bar dropdowns close on outside click / Escape and act as one popover
+  // group (opening one closes the others).
+  useEffect(() => {
+    if (!anyDropdownOpen) return undefined;
+    const closeAll = () => {
+      setHousesOpen(false);
+      setLogOpen(false);
+      setMatchMenuOpen(false);
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (toolbarRef.current && target instanceof Node && toolbarRef.current.contains(target)) {
+        return;
+      }
+      closeAll();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeAll();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [anyDropdownOpen]);
 
   // Detect tokens that returned to BASE (captures) and finish moves for a
   // short purely visual flash. Authoritative state is never modified. Run in
@@ -703,6 +742,495 @@ export default function GameScreen({
 
       <div className="game-layout">
         <section
+          className="arena-toolbar panel"
+          ref={toolbarRef}
+          aria-label="Battle controls"
+        >
+          {abandoned && (
+            <section className="panel result-card arena-result-card result-card--abandoned" data-testid="abandoned-card" aria-label="Battle abandoned">
+              <p className="eyebrow">Battle abandoned</p>
+              <h3 className="result-card__winner">No contest — no winner</h3>
+              <p className="muted small">
+                {reasonLabel(state.termination_reason ?? match.termination_reason ?? "ABANDONED")}
+              </p>
+              <p className="muted small">
+                This battle ended without a winner or placements. No ranked stats were recorded.
+              </p>
+              <div className="button-row">
+                <button type="button" className="btn btn--ghost" onClick={onLeave}>
+                  {leaveLabel}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {completed && winner && (
+            <section className="panel result-card arena-result-card" data-testid="result-card" aria-label="Final standings">
+              <p className="eyebrow">Battle complete</p>
+              <h3 className="result-card__winner">
+                <span
+                  className="colour-swatch"
+                  style={{ background: teams.find((team) => team.id === winner.team_id)?.colour_hex ?? "#e8c67a" }}
+                />
+                Victory — {placementTeamName(match, winner)}
+              </h3>
+              <ol className="placement-list">
+                {placements.map((placement) => {
+                  const team = teams.find((candidate) => candidate.id === placement.team_id);
+                  return (
+                    <li key={placement.team_id} data-testid="placement-row">
+                      <span className={`place-medal place-medal--${placement.place}`}>#{placement.place}</span>
+                      <span className="placement-list__main">
+                        <strong style={{ color: team?.colour_hex }}>{placementTeamName(match, placement)}</strong>
+                        <small>{placementMethodLabel(placement.method)}</small>
+                      </span>
+                      <span className="placement-list__stats">
+                        {placement.finished_tokens}/4 · {placement.progress_score} pts
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {state.termination_reason && (
+                <p className="muted small">
+                  Ended: {reasonLabel(state.termination_reason)}
+                  {state.termination_actor ? ` · by ${state.termination_actor}` : ""}
+                </p>
+              )}
+              <div className="button-row">
+                {onRematch && (
+                  <button type="button" className="btn btn--primary" onClick={onRematch}>
+                    Rematch
+                  </button>
+                )}
+                <button type="button" className="btn btn--ghost" onClick={onLeave}>
+                  {leaveLabel}
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section
+            className="panel turn-card"
+            aria-label="Turn controls"
+            style={{
+              ["--turn-accent" as string]:
+                inProgress && currentTeam ? currentTeam.colour_hex : "#e8c67a",
+            }}
+          >
+            {inProgress && currentTeam && (
+              <>
+                <div className="turn-card__who">
+                  <span
+                    className="team-emblem"
+                    style={{ background: currentTeam.colour_hex }}
+                    aria-hidden="true"
+                  >
+                    {currentTeam.house_name.slice(0, 1)}
+                  </span>
+                  <div>
+                    <p className="eyebrow">
+                      {currentPlayerName}&apos;s turn
+                      {currentIsBot && (
+                        <span className="badge badge--ai" data-testid="current-player-ai">
+                          AI
+                        </span>
+                      )}
+                    </p>
+                    <h3 style={{ color: currentTeam.colour_hex }}>
+                      {currentTeam.name}
+                      {currentTeam.house_name && currentTeam.house_name !== currentTeam.name && (
+                        <small> · {currentTeam.house_name}</small>
+                      )}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="turn-card__dice">
+                  <div className="turn-card__dice-info">
+                    {state.phase === "AWAITING_ROLL" &&
+                      (diceAnimating ? (
+                        <p role="status">Rolling the dice…</p>
+                      ) : (
+                        <>
+                          <p>
+                            {state.bonus_pending
+                              ? "Bonus roll earned — same player rolls again."
+                              : showSixStreak
+                                ? `Six streak ${state.consecutive_sixes}/3 — a third six forfeits the turn.`
+                                : localMode
+                                ? currentIsBot
+                                  ? `${currentPlayerName} is rolling the dice…`
+                                  : `${currentPlayerName}, take the device and roll.`
+                                : "Roll the dice to begin the turn."}
+                          </p>
+                          {passedRoll !== null && (
+                            <p className="turn-card__last-roll" data-testid="last-roll-result">
+                              Rolled{" "}
+                              <strong
+                                data-testid="dice-result"
+                                data-value={passedRoll}
+                                aria-label={`Dice result: ${passedRoll}`}
+                              >
+                                {passedRoll}
+                              </strong>
+                              . No legal move — turn passed.
+                            </p>
+                          )}
+                        </>
+                      ))}
+                    {state.phase === "AWAITING_MOVE" && (
+                      diceAnimating ? (
+                        <p role="status">Rolling the dice…</p>
+                      ) : <p>
+                        Rolled{" "}
+                        <strong
+                          data-testid="dice-result"
+                          data-value={state.dice_value ?? ""}
+                          aria-label={`Dice result: ${state.dice_value}`}
+                        >{state.dice_value}</strong>.{" "}
+                        {currentIsBot
+                          ? `${currentPlayerName} (AI) is choosing a move…`
+                          : myTurn
+                            ? usableMoves.length === 1
+                              ? "Only one legal move — moving automatically."
+                              : usableMoves.length > 1
+                                ? "Choose a highlighted token or target on the board."
+                                : "No legal move available — the turn will pass."
+                            : `Waiting for ${currentPlayerName} to move.`}
+                      </p>
+                    )}
+                    {state.phase !== "AWAITING_ROLL" && state.phase !== "AWAITING_MOVE" && (
+                      <p>Resolving the action…</p>
+                    )}
+                    {state.bonus_pending && <span className="pill pill--gold">Bonus roll ready</span>}
+                    {showSixStreak && (
+                      <span className="pill pill--warning">Six streak {state.consecutive_sixes}/3</span>
+                    )}
+                  </div>
+                </div>
+
+                {myTurn &&
+                  state.phase === "AWAITING_MOVE" &&
+                  !diceAnimating &&
+                  usableMoves.length > 0 && (
+                    <p className="muted small board-move-hint" data-testid="board-move-hint">
+                      Tap any glowing coin on the board — including your home lane — to move it.
+                    </p>
+                  )}
+
+                {selectedMoves.length > 1 && (
+                  <p className="muted small">Selected token highlighted on the board.</p>
+                )}
+
+                {!localMode && !myTurn && (
+                  <p className="muted small waiting-hint" data-testid="turn-waiting-hint">
+                    {viewerEliminated
+                      ? "You are eliminated — spectating the battle."
+                      : state.current_player_id === viewerPlayerId
+                        ? "Please wait…"
+                        : currentIsBot
+                          ? `${currentPlayerName} (AI, ${currentTeam.name}) is taking its turn…`
+                          : `Waiting for ${currentPlayerName} (${currentTeam.name}) to act.`}
+                  </p>
+                )}
+                {localMode && currentIsBot && inProgress && (
+                  <p className="muted small waiting-hint" data-testid="ai-turn-hint">
+                    {currentPlayerName} (AI) is taking its turn automatically…
+                  </p>
+                )}
+              </>
+            )}
+
+            {completed && (
+              <p className="muted small">
+                The arena is sealed. Start a new battle or return to the hub.
+              </p>
+            )}
+            {abandoned && (
+              <p className="muted small">
+                This battle ended without a contest. Return to the hub to start another.
+              </p>
+            )}
+
+          </section>
+
+          <div className="arena-toolbar__actions">
+            {boardViewControl}
+            {(canRoll || (myTurn && state.phase === "AWAITING_MOVE" && !diceAnimating)) && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm arena-skip-button"
+                onClick={onSkip}
+                disabled={movesLocked}
+                data-testid="skip-button"
+              >
+                Skip this turn
+              </button>
+            )}
+
+            <div className="arena-dropdown">
+              <button
+                type="button"
+                className={`btn btn--ghost btn--sm arena-dropdown__toggle ${
+                  housesOpen ? "arena-dropdown__toggle--open" : ""
+                }`}
+                aria-haspopup="true"
+                aria-expanded={housesOpen}
+                aria-controls="arena-houses-panel"
+                onClick={() => {
+                  setHousesOpen((open) => !open);
+                  setLogOpen(false);
+                  setMatchMenuOpen(false);
+                }}
+                data-testid="houses-toggle"
+              >
+                Houses
+                <span className="arena-dropdown__caret" aria-hidden="true">▾</span>
+              </button>
+              {housesOpen && (
+                <div
+                  id="arena-houses-panel"
+                  className="arena-dropdown__panel arena-dropdown__panel--houses"
+                  role="region"
+                  aria-label="Houses"
+                >
+          <section className="standings-card" aria-label="Houses">
+            <p className="eyebrow">Houses</p>
+            <ul className="standings-list" data-testid="standings-list">
+              {standings.map((team) => {
+                const placed = state.placements.find((placement) => placement.team_id === team.id);
+                const isTurnTeam = inProgress && team.id === state.current_team_id;
+                const isViewerTeam = teamHasPlayer(team, viewerPlayerId);
+                const isOffline = team.players.some(
+                  (player) => match.presence?.[player.id]?.online === false,
+                );
+                const teamEliminated = Boolean(team.is_eliminated) || team.abandoned;
+                return (
+                  <li
+                    key={team.id}
+                    className={`standing ${isTurnTeam ? "standing--active" : ""} ${teamEliminated ? "standing--abandoned" : ""}`}
+                    data-testid="standing-row"
+                    data-team-id={team.id}
+                  >
+                    <span className="standing__bar" style={{ background: team.colour_hex }} />
+                    <div className="standing__main">
+                      <strong>
+                        {team.name}
+                        {isViewerTeam && isTurnTeam && <span className="badge badge--gold">turn</span>}
+                        {placed && <span className="badge">#{placed.place}</span>}
+                        {team.completed && <span className="badge badge--gold">home</span>}
+                        {team.abandoned && <span className="badge badge--danger">abandoned</span>}
+                        {!team.abandoned && team.is_eliminated && inProgress && (
+                          <span className="badge badge--danger">eliminated</span>
+                        )}
+                      </strong>
+                      <small>
+                        {team.players.length === 0
+                          ? "No players"
+                          : team.players.some((player) => player.eliminated)
+                            ? team.players.map((player, index) => (
+                                <span
+                                  key={player.id}
+                                  className={
+                                    player.eliminated ? "standing__player--eliminated" : undefined
+                                  }
+                                >
+                                  {index > 0 ? " · " : ""}
+                                  {player.display_name}
+                                  {player.is_bot && (
+                                    <span className="badge badge--ai">AI</span>
+                                  )}
+                                  {player.eliminated ? " (out)" : ""}
+                                </span>
+                              ))
+                            : team.players.map((player, index) => (
+                                <span key={player.id}>
+                                  {index > 0 ? " · " : ""}
+                                  {player.display_name}
+                                  {player.is_bot && (
+                                    <span className="badge badge--ai">AI</span>
+                                  )}
+                                </span>
+                              ))}
+                        {isOffline && <span className="offline-dot"> · offline</span>}
+                      </small>
+                    </div>
+                    <div className="standing__stats" aria-label={`${team.finished_count} of 4 tokens finished`}>
+                      <span>{team.finished_count}/4</span>
+                      <small>{team.progress_score} pts</small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+                </div>
+              )}
+            </div>
+
+            <div className="arena-dropdown">
+              <button
+                type="button"
+                className={`btn btn--ghost btn--sm arena-dropdown__toggle ${
+                  logOpen ? "arena-dropdown__toggle--open" : ""
+                }`}
+                aria-haspopup="true"
+                aria-expanded={logOpen}
+                aria-controls="arena-log-panel"
+                onClick={() => {
+                  setLogOpen((open) => !open);
+                  setHousesOpen(false);
+                  setMatchMenuOpen(false);
+                }}
+                data-testid="log-toggle"
+              >
+                Battle log
+                {logItems.length > 0 && (
+                  <span className="arena-dropdown__count" aria-hidden="true">
+                    {logItems.length}
+                  </span>
+                )}
+                <span className="arena-dropdown__caret" aria-hidden="true">▾</span>
+              </button>
+              {logOpen && (
+                <div
+                  id="arena-log-panel"
+                  className="arena-dropdown__panel arena-dropdown__panel--log"
+                  role="region"
+                  aria-label="Battle log"
+                >
+                  <section className="event-card" aria-label="Battle log">
+                    <p className="eyebrow">Battle log</p>
+                    {logItems.length === 0 ? (
+                      <p className="muted small">The arena awaits the first roll.</p>
+                    ) : (
+                      <ol className="event-log" data-testid="event-log">
+                        {logItems.map(({ event, text }) => (
+                          <li key={`${event.seq}-${event.type}`} className={`event-item event-item--${event.type}`}>
+                            <span className="event-seq">{event.seq}</span>
+                            <span>{text}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </section>
+                </div>
+              )}
+            </div>
+
+            {inProgress && (canAbandon || canTerminate) && (
+              <div className="arena-dropdown">
+                <button
+                  type="button"
+                  className={`btn btn--ghost btn--sm arena-dropdown__toggle ${
+                    matchMenuOpen ? "arena-dropdown__toggle--open" : ""
+                  }`}
+                  aria-haspopup="true"
+                  aria-expanded={matchMenuOpen}
+                  aria-controls="arena-match-panel"
+                  aria-label="Match options"
+                  onClick={() => {
+                    setMatchMenuOpen((open) => !open);
+                    setHousesOpen(false);
+                    setLogOpen(false);
+                  }}
+                  data-testid="match-menu-toggle"
+                >
+                  Match
+                  <span className="arena-dropdown__caret" aria-hidden="true">▾</span>
+                </button>
+                {matchMenuOpen && (
+                  <div
+                    id="arena-match-panel"
+                    className="arena-dropdown__panel arena-dropdown__panel--match"
+                    role="region"
+                    aria-label="Match controls"
+                  >
+            <section className="danger-card" aria-label="Match controls">
+              {canAbandon && (
+                <div className="danger-row">
+                  {confirmAbandon ? (
+                    <>
+                      <span>Abandon with {viewerTeam?.name}? You will be ranked last.</span>
+                      <div className="button-row">
+                        <button
+                          type="button"
+                          className="btn btn--danger btn--sm"
+                          onClick={() => {
+                            setConfirmAbandon(false);
+                            onAbandon?.();
+                          }}
+                          disabled={submitting}
+                        >
+                          Confirm abandon
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setConfirmAbandon(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setConfirmAbandon(true)}
+                    >
+                      Abandon my team
+                    </button>
+                  )}
+                </div>
+              )}
+              {canTerminate && (
+                <div className="danger-row">
+                  {confirmTerminate ? (
+                    <>
+                      <span>End the battle for every player right now?</span>
+                      <div className="button-row">
+                        <button
+                          type="button"
+                          className="btn btn--danger btn--sm"
+                          onClick={() => {
+                            setConfirmTerminate(false);
+                            onTerminate?.();
+                          }}
+                          disabled={submitting}
+                        >
+                          Confirm end battle
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setConfirmTerminate(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setConfirmTerminate(true)}
+                    >
+                      End battle (host)
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section
           className="board-stage"
           aria-label="Game board"
           data-rotation-degrees={String(rotationDegrees)}
@@ -810,393 +1338,48 @@ export default function GameScreen({
             />
           </div>
           <div className="board-legend" aria-hidden="true">
-            <span><i className="legend-dot legend-dot--safe" /> Safe cell</span>
-            <span><i className="legend-dot legend-dot--gateway" /> Gateway</span>
-            <span><i className="legend-dot legend-dot--lane" /> Private lane</span>
-            <span><i className="legend-dot legend-dot--citadel" /> Citadel</span>
+            <span className="board-legend__item">
+              <svg className="legend-glyph" viewBox="-10 -10 20 20">
+                <rect className="legend-glyph__cell" x="-9" y="-9" width="18" height="18" rx="2" />
+                <polygon className="legend-glyph__star" points={LEGEND_STAR_POINTS} />
+              </svg>
+              Safe cell
+            </span>
+            <span className="board-legend__item">
+              <svg className="legend-glyph" viewBox="-10 -10 20 20">
+                <rect className="legend-glyph__cell legend-glyph__cell--gateway" x="-9" y="-9" width="18" height="18" rx="2" />
+                <path className="legend-glyph__triangle" d="M 0 6.8 L -5.4 -4.2 L 5.4 -4.2 Z" />
+              </svg>
+              Gateway
+            </span>
+            <span className="board-legend__item">
+              <svg className="legend-glyph legend-glyph--lane" viewBox="-11 -8 22 16">
+                <rect className="legend-glyph__lane legend-glyph__lane--red" x="-10" y="-7" width="6" height="14" rx="1" />
+                <rect className="legend-glyph__lane legend-glyph__lane--yellow" x="-3" y="-7" width="6" height="14" rx="1" />
+                <rect className="legend-glyph__lane legend-glyph__lane--blue" x="4" y="-7" width="6" height="14" rx="1" />
+              </svg>
+              Private lane
+            </span>
+            <span className="board-legend__item">
+              <svg className="legend-glyph" viewBox="-10 -10 20 20">
+                <defs>
+                  <linearGradient id="legend-citadel-fill" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#f30e1f" />
+                    <stop offset="34%" stopColor="#fed506" />
+                    <stop offset="68%" stopColor="#04ae3f" />
+                    <stop offset="100%" stopColor="#0070fe" />
+                  </linearGradient>
+                </defs>
+                <polygon
+                  className="legend-glyph__wedge"
+                  points="0,-8.2 8.4,7.4 -8.4,7.4"
+                  fill="url(#legend-citadel-fill)"
+                />
+              </svg>
+              Citadel
+            </span>
           </div>
         </section>
-
-        <aside className="game-sidebar" aria-label="Battle controls">
-          {abandoned && (
-            <section className="panel result-card result-card--abandoned" data-testid="abandoned-card" aria-label="Battle abandoned">
-              <p className="eyebrow">Battle abandoned</p>
-              <h3 className="result-card__winner">No contest — no winner</h3>
-              <p className="muted small">
-                {reasonLabel(state.termination_reason ?? match.termination_reason ?? "ABANDONED")}
-              </p>
-              <p className="muted small">
-                This battle ended without a winner or placements. No ranked stats were recorded.
-              </p>
-              <div className="button-row">
-                <button type="button" className="btn btn--ghost" onClick={onLeave}>
-                  {leaveLabel}
-                </button>
-              </div>
-            </section>
-          )}
-
-          {completed && winner && (
-            <section className="panel result-card" data-testid="result-card" aria-label="Final standings">
-              <p className="eyebrow">Battle complete</p>
-              <h3 className="result-card__winner">
-                <span
-                  className="colour-swatch"
-                  style={{ background: teams.find((team) => team.id === winner.team_id)?.colour_hex ?? "#e8c67a" }}
-                />
-                Victory — {placementTeamName(match, winner)}
-              </h3>
-              <ol className="placement-list">
-                {placements.map((placement) => {
-                  const team = teams.find((candidate) => candidate.id === placement.team_id);
-                  return (
-                    <li key={placement.team_id} data-testid="placement-row">
-                      <span className={`place-medal place-medal--${placement.place}`}>#{placement.place}</span>
-                      <span className="placement-list__main">
-                        <strong style={{ color: team?.colour_hex }}>{placementTeamName(match, placement)}</strong>
-                        <small>{placementMethodLabel(placement.method)}</small>
-                      </span>
-                      <span className="placement-list__stats">
-                        {placement.finished_tokens}/4 · {placement.progress_score} pts
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
-              {state.termination_reason && (
-                <p className="muted small">
-                  Ended: {reasonLabel(state.termination_reason)}
-                  {state.termination_actor ? ` · by ${state.termination_actor}` : ""}
-                </p>
-              )}
-              <div className="button-row">
-                {onRematch && (
-                  <button type="button" className="btn btn--primary" onClick={onRematch}>
-                    Rematch
-                  </button>
-                )}
-                <button type="button" className="btn btn--ghost" onClick={onLeave}>
-                  {leaveLabel}
-                </button>
-              </div>
-            </section>
-          )}
-
-          <section className="panel turn-card" aria-label="Turn controls">
-            {inProgress && currentTeam && (
-              <>
-                <div className="turn-card__who">
-                  <span
-                    className="team-emblem"
-                    style={{ background: currentTeam.colour_hex }}
-                    aria-hidden="true"
-                  >
-                    {currentTeam.house_name.slice(0, 1)}
-                  </span>
-                  <div>
-                    <p className="eyebrow">
-                      {currentPlayerName}&apos;s turn
-                      {currentIsBot && (
-                        <span className="badge badge--ai" data-testid="current-player-ai">
-                          AI
-                        </span>
-                      )}
-                    </p>
-                    <h3 style={{ color: currentTeam.colour_hex }}>
-                      {currentTeam.name}
-                      <small> · {currentTeam.house_name}</small>
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="turn-card__dice">
-                  <div className="turn-card__dice-info">
-                    {state.phase === "AWAITING_ROLL" &&
-                      (diceAnimating ? (
-                        <p role="status">Rolling the dice…</p>
-                      ) : (
-                        <>
-                          <p>
-                            {state.bonus_pending
-                              ? "Bonus roll earned — same player rolls again."
-                              : showSixStreak
-                                ? `Six streak ${state.consecutive_sixes}/3 — a third six forfeits the turn.`
-                                : localMode
-                                ? currentIsBot
-                                  ? `${currentPlayerName} is rolling the dice…`
-                                  : `${currentPlayerName}, take the device and roll.`
-                                : "Roll the dice to begin the turn."}
-                          </p>
-                          {passedRoll !== null && (
-                            <p className="turn-card__last-roll" data-testid="last-roll-result">
-                              Rolled{" "}
-                              <strong
-                                data-testid="dice-result"
-                                data-value={passedRoll}
-                                aria-label={`Dice result: ${passedRoll}`}
-                              >
-                                {passedRoll}
-                              </strong>
-                              . No legal move — turn passed.
-                            </p>
-                          )}
-                        </>
-                      ))}
-                    {state.phase === "AWAITING_MOVE" && (
-                      diceAnimating ? (
-                        <p role="status">Rolling the dice…</p>
-                      ) : <p>
-                        Rolled{" "}
-                        <strong
-                          data-testid="dice-result"
-                          data-value={state.dice_value ?? ""}
-                          aria-label={`Dice result: ${state.dice_value}`}
-                        >{state.dice_value}</strong>.{" "}
-                        {currentIsBot
-                          ? `${currentPlayerName} (AI) is choosing a move…`
-                          : myTurn
-                            ? usableMoves.length === 1
-                              ? "Only one legal move — moving automatically."
-                              : usableMoves.length > 1
-                                ? "Choose a highlighted token or target on the board."
-                                : "No legal move available — the turn will pass."
-                            : `Waiting for ${currentPlayerName} to move.`}
-                      </p>
-                    )}
-                    {state.phase !== "AWAITING_ROLL" && state.phase !== "AWAITING_MOVE" && (
-                      <p>Resolving the action…</p>
-                    )}
-                    {state.bonus_pending && <span className="pill pill--gold">Bonus roll ready</span>}
-                    {showSixStreak && (
-                      <span className="pill pill--warning">Six streak {state.consecutive_sixes}/3</span>
-                    )}
-                  </div>
-                </div>
-
-                {myTurn &&
-                  state.phase === "AWAITING_MOVE" &&
-                  !diceAnimating &&
-                  usableMoves.length > 0 && (
-                    <p className="muted small board-move-hint" data-testid="board-move-hint">
-                      Tap any glowing coin on the board — including your home lane — to move it.
-                    </p>
-                  )}
-
-                {selectedMoves.length > 1 && (
-                  <p className="muted small">Selected token highlighted on the board.</p>
-                )}
-
-                {(canRoll || (myTurn && state.phase === "AWAITING_MOVE" && !diceAnimating)) && (
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    onClick={onSkip}
-                    disabled={movesLocked}
-                    data-testid="skip-button"
-                  >
-                    Skip this turn
-                  </button>
-                )}
-
-                {!localMode && !myTurn && (
-                  <p className="muted small waiting-hint" data-testid="turn-waiting-hint">
-                    {viewerEliminated
-                      ? "You are eliminated — spectating the battle."
-                      : state.current_player_id === viewerPlayerId
-                        ? "Please wait…"
-                        : currentIsBot
-                          ? `${currentPlayerName} (AI, ${currentTeam.name}) is taking its turn…`
-                          : `Waiting for ${currentPlayerName} (${currentTeam.name}) to act.`}
-                  </p>
-                )}
-                {localMode && currentIsBot && inProgress && (
-                  <p className="muted small waiting-hint" data-testid="ai-turn-hint">
-                    {currentPlayerName} (AI) is taking its turn automatically…
-                  </p>
-                )}
-              </>
-            )}
-
-            {completed && (
-              <p className="muted small">
-                The arena is sealed. Start a new battle or return to the hub.
-              </p>
-            )}
-            {abandoned && (
-              <p className="muted small">
-                This battle ended without a contest. Return to the hub to start another.
-              </p>
-            )}
-
-            {sidebarFooter}
-          </section>
-
-          <section className="panel standings-card" aria-label="Houses">
-            <p className="eyebrow">Houses</p>
-            <ul className="standings-list" data-testid="standings-list">
-              {standings.map((team) => {
-                const placed = state.placements.find((placement) => placement.team_id === team.id);
-                const isTurnTeam = inProgress && team.id === state.current_team_id;
-                const isViewerTeam = teamHasPlayer(team, viewerPlayerId);
-                const isOffline = team.players.some(
-                  (player) => match.presence?.[player.id]?.online === false,
-                );
-                const teamEliminated = Boolean(team.is_eliminated) || team.abandoned;
-                return (
-                  <li
-                    key={team.id}
-                    className={`standing ${isTurnTeam ? "standing--active" : ""} ${teamEliminated ? "standing--abandoned" : ""}`}
-                    data-testid="standing-row"
-                    data-team-id={team.id}
-                  >
-                    <span className="standing__bar" style={{ background: team.colour_hex }} />
-                    <div className="standing__main">
-                      <strong>
-                        {team.name}
-                        {isViewerTeam && isTurnTeam && <span className="badge badge--gold">turn</span>}
-                        {placed && <span className="badge">#{placed.place}</span>}
-                        {team.completed && <span className="badge badge--gold">home</span>}
-                        {team.abandoned && <span className="badge badge--danger">abandoned</span>}
-                        {!team.abandoned && team.is_eliminated && inProgress && (
-                          <span className="badge badge--danger">eliminated</span>
-                        )}
-                      </strong>
-                      <small>
-                        {team.players.length === 0
-                          ? "No players"
-                          : team.players.some((player) => player.eliminated)
-                            ? team.players.map((player, index) => (
-                                <span
-                                  key={player.id}
-                                  className={
-                                    player.eliminated ? "standing__player--eliminated" : undefined
-                                  }
-                                >
-                                  {index > 0 ? " · " : ""}
-                                  {player.display_name}
-                                  {player.is_bot && (
-                                    <span className="badge badge--ai">AI</span>
-                                  )}
-                                  {player.eliminated ? " (out)" : ""}
-                                </span>
-                              ))
-                            : team.players.map((player, index) => (
-                                <span key={player.id}>
-                                  {index > 0 ? " · " : ""}
-                                  {player.display_name}
-                                  {player.is_bot && (
-                                    <span className="badge badge--ai">AI</span>
-                                  )}
-                                </span>
-                              ))}
-                        {isOffline && <span className="offline-dot"> · offline</span>}
-                      </small>
-                    </div>
-                    <div className="standing__stats" aria-label={`${team.finished_count} of 4 tokens finished`}>
-                      <span>{team.finished_count}/4</span>
-                      <small>{team.progress_score} pts</small>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          <section className="panel event-card" aria-label="Battle log">
-            <p className="eyebrow">Battle log</p>
-            {logItems.length === 0 ? (
-              <p className="muted small">The arena awaits the first roll.</p>
-            ) : (
-              <ol className="event-log" data-testid="event-log">
-                {logItems.map(({ event, text }) => (
-                  <li key={`${event.seq}-${event.type}`} className={`event-item event-item--${event.type}`}>
-                    <span className="event-seq">{event.seq}</span>
-                    <span>{text}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-
-          {inProgress && (canAbandon || canTerminate) && (
-            <section className="panel danger-card" aria-label="Match controls">
-              {canAbandon && (
-                <div className="danger-row">
-                  {confirmAbandon ? (
-                    <>
-                      <span>Abandon with {viewerTeam?.name}? You will be ranked last.</span>
-                      <div className="button-row">
-                        <button
-                          type="button"
-                          className="btn btn--danger btn--sm"
-                          onClick={() => {
-                            setConfirmAbandon(false);
-                            onAbandon?.();
-                          }}
-                          disabled={submitting}
-                        >
-                          Confirm abandon
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          onClick={() => setConfirmAbandon(false)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--sm"
-                      onClick={() => setConfirmAbandon(true)}
-                    >
-                      Abandon my team
-                    </button>
-                  )}
-                </div>
-              )}
-              {canTerminate && (
-                <div className="danger-row">
-                  {confirmTerminate ? (
-                    <>
-                      <span>End the battle for every player right now?</span>
-                      <div className="button-row">
-                        <button
-                          type="button"
-                          className="btn btn--danger btn--sm"
-                          onClick={() => {
-                            setConfirmTerminate(false);
-                            onTerminate?.();
-                          }}
-                          disabled={submitting}
-                        >
-                          Confirm end battle
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          onClick={() => setConfirmTerminate(false)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--sm"
-                      onClick={() => setConfirmTerminate(true)}
-                    >
-                      End battle (host)
-                    </button>
-                  )}
-                </div>
-              )}
-            </section>
-          )}
-        </aside>
       </div>
     </div>
   );

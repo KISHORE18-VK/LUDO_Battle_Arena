@@ -370,6 +370,8 @@ describe("OnlineMatchRoom WebSocket actions", () => {
     await openSocket(dangerSocket);
     const startVersion = views.team2_turn.state!.version;
     expect(screen.getByText("Ddraig's turn")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abandon my team" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("match-menu-toggle"));
     fireEvent.click(screen.getByRole("button", { name: "Abandon my team" }));
     expect(screen.getByText("Abandon with Valkyrie? You will be ranked last.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm abandon" }));
@@ -386,12 +388,14 @@ describe("OnlineMatchRoom WebSocket actions", () => {
       clientMsgId: abandon.clientMsgId,
       payload: views.abandoned,
     });
+    fireEvent.click(screen.getByTestId("houses-toggle"));
     expect(
       screen.getAllByTestId("standing-row").some((row) => row.textContent?.includes("abandoned")),
     ).toBe(true);
-    expect(screen.queryByRole("button", { name: "Confirm abandon" })).not.toBeInTheDocument();
 
     // Host termination ends the battle and shows the final placements.
+    fireEvent.click(screen.getByTestId("match-menu-toggle"));
+    expect(screen.queryByRole("button", { name: "Confirm abandon" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "End battle (host)" }));
     expect(screen.getByText("End the battle for every player right now?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm end battle" }));
@@ -636,6 +640,7 @@ describe("OnlineMatchRoom sync, presence and reconnection", () => {
     });
     const banner = screen.getByTestId("offline-banner");
     expect(banner).toHaveTextContent(/Ddraig lost connection — auto-skip in \d+s\./);
+    fireEvent.click(screen.getByTestId("houses-toggle"));
     const rows = screen.getAllByTestId("standing-row");
     expect(rows[1]).toHaveTextContent("offline");
 

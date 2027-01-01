@@ -41,6 +41,9 @@ describe("LocalGame viewer-anchored orientation", () => {
     expect(screen.getByTestId("board-rotor").style.transform).toBe("rotate(180deg)");
 
     const inGame = screen.getByTestId("local-board-view") as HTMLSelectElement;
+    // Board view lives in the top arena toolbar, not a sidebar.
+    expect(inGame.closest(".arena-toolbar")).not.toBeNull();
+    expect(document.querySelector(".game-sidebar")).toBeNull();
     expect(inGame.value).toBe("0");
     expect(Array.from(inGame.options).map((option) => option.value)).toEqual([
       "neutral",

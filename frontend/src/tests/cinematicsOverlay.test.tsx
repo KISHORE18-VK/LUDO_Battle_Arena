@@ -1610,6 +1610,7 @@ describe("GameScreen cinematic integration", () => {
     expect(surface.dataset.cinematicShake).toBe("capture");
 
     // Battle log keeps the authoritative prefix and appends the quoted line.
+    fireEvent.click(screen.getByTestId("log-toggle"));
     const log = screen.getByTestId("event-log");
     expect(log.textContent).toContain(
       "Valkyrie captures a Drakonis token on cell 12 and sends it back to base.",
@@ -1675,6 +1676,7 @@ describe("GameScreen cinematic integration", () => {
     expect(screen.getByTestId("cinematic-speaker").textContent).toContain(
       "Runa Rune-Sage",
     );
+    fireEvent.click(screen.getByTestId("log-toggle"));
     const log = screen.getByTestId("event-log");
     expect(log.textContent).toContain(
       "Valkyrie turns on a teammate — a Valkyrie token is sent back to base!",

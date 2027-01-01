@@ -358,7 +358,9 @@ describe("GameScreen on the viewer's turn", () => {
     expect(screen.queryByTestId("reconnect-banner")).not.toBeInTheDocument();
     expect(screen.queryByTestId("offline-banner")).not.toBeInTheDocument();
 
-    // Standings list three houses with the active one marked as turn.
+    // Standings live in an on-demand Houses dropdown.
+    expect(screen.queryByTestId("standing-row")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("houses-toggle"));
     const rows = screen.getAllByTestId("standing-row");
     expect(rows.map((row) => row.getAttribute("data-team-id"))).toEqual([
       "team_1",
@@ -370,7 +372,10 @@ describe("GameScreen on the viewer's turn", () => {
     expect(within(rows[1]).getByText("Ddraig · Ceto")).toBeInTheDocument();
     expect(within(rows[2]).getByText("Eir")).toBeInTheDocument();
 
-    // The battle log narrates the startup events (newest first).
+    // The battle log is a dropdown that narrates startup events (newest first).
+    expect(screen.queryByTestId("event-log")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("log-toggle"));
+    expect(screen.getByTestId("houses-toggle")).toHaveAttribute("aria-expanded", "false");
     const log = screen.getByTestId("event-log");
     const items = within(log).getAllByRole("listitem");
     expect(items).toHaveLength(3);
@@ -385,6 +390,34 @@ describe("GameScreen on the viewer's turn", () => {
     const roll = screen.getByTestId("roll-button");
     expect(surface?.contains(roll)).toBe(true);
     expect(document.querySelector(".game-sidebar [data-testid='roll-button']")).toBeNull();
+  });
+
+  it("removes the sidebar and keeps skip plus on-demand dropdowns in the top toolbar", () => {
+    const { onSkip } = renderGame();
+    expect(document.querySelector(".game-sidebar")).toBeNull();
+    const toolbar = screen.getByRole("region", { name: "Battle controls" });
+    expect(toolbar).toContainElement(screen.getByTestId("skip-button"));
+    expect(toolbar).toContainElement(screen.getByTestId("log-toggle"));
+    expect(toolbar).toContainElement(screen.getByTestId("houses-toggle"));
+    expect(toolbar).toContainElement(screen.getByTestId("match-menu-toggle"));
+    // The action log is closed until requested.
+    expect(screen.queryByTestId("event-log")).not.toBeInTheDocument();
+    expect(screen.getByTestId("log-toggle")).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(screen.getByTestId("log-toggle"));
+    expect(screen.getByTestId("log-toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("event-log")).toBeInTheDocument();
+
+    // Opening another popover swaps the active panel.
+    fireEvent.click(screen.getByTestId("houses-toggle"));
+    expect(screen.getByTestId("log-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("event-log")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("standing-row").length).toBeGreaterThan(0);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("standing-row")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("skip-button"));
+    expect(onSkip).toHaveBeenCalledTimes(1);
   });
 
   it("renders clickable destination options inside the board surface", () => {
@@ -756,6 +789,7 @@ describe("GameScreen bonus, presence and connection feedback", () => {
     expect(onRoll).toHaveBeenCalledTimes(1);
 
     // The log contains the bonus narration (several events mention the bonus).
+    fireEvent.click(screen.getByTestId("log-toggle"));
     const log = screen.getByTestId("event-log");
     expect(within(log).getAllByText(/earns an extra roll/).length).toBeGreaterThan(0);
   });
@@ -829,6 +863,7 @@ describe("GameScreen bonus, presence and connection feedback", () => {
     renderGame({ match, events: [] });
     const banner = screen.getByTestId("offline-banner");
     expect(banner).toHaveTextContent(/Ddraig lost connection — auto-skip in \d+s\./);
+    fireEvent.click(screen.getByTestId("houses-toggle"));
     const rows = screen.getAllByTestId("standing-row");
     expect(rows[1]).toHaveTextContent("offline");
   });
@@ -904,9 +939,11 @@ describe("GameScreen match completion and danger controls", () => {
     expect(screen.getByText(/The arena is sealed\./)).toBeInTheDocument();
 
     // Standings show placement badges; the log ends with the match summary.
+    fireEvent.click(screen.getByTestId("houses-toggle"));
     const standings = screen.getAllByTestId("standing-row");
     expect(standings[0]).toHaveTextContent("#1");
     expect(standings[1]).toHaveTextContent("#2");
+    fireEvent.click(screen.getByTestId("log-toggle"));
     const log = screen.getByTestId("event-log");
     expect(log).toHaveTextContent("Battle concluded — terminated by host.");
 
@@ -934,6 +971,8 @@ describe("GameScreen match completion and danger controls", () => {
 
   it("abandons only after inline confirmation and offers cancel", () => {
     const { onAbandon } = renderGame();
+    expect(screen.queryByRole("button", { name: "Abandon my team" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("match-menu-toggle"));
     expect(screen.queryByRole("button", { name: "Confirm abandon" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Abandon my team" }));
     expect(screen.getByText("Abandon with Valkyrie? You will be ranked last.")).toBeInTheDocument();
@@ -948,6 +987,7 @@ describe("GameScreen match completion and danger controls", () => {
 
   it("terminates only after inline confirmation for the host", () => {
     const { onTerminate } = renderGame();
+    fireEvent.click(screen.getByTestId("match-menu-toggle"));
     fireEvent.click(screen.getByRole("button", { name: "End battle (host)" }));
     expect(screen.getByText("End the battle for every player right now?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm end battle" }));
@@ -956,6 +996,7 @@ describe("GameScreen match completion and danger controls", () => {
 
   it("hides host termination and abandon for non-hosts and in local mode", () => {
     const { unmount } = renderGame({ viewerPlayerId: TEAM2_PLAYER });
+    fireEvent.click(screen.getByTestId("match-menu-toggle"));
     expect(screen.queryByRole("button", { name: "End battle (host)" })).not.toBeInTheDocument();
     // A member of team_2 can still abandon their own team.
     expect(screen.getByRole("button", { name: "Abandon my team" })).toBeInTheDocument();

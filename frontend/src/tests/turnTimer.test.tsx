@@ -268,6 +268,7 @@ describe("LocalGame auto-skip", () => {
       vi.advanceTimersByTime(31_000);
     });
     expect(screen.getByText("Player 2's turn")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("log-toggle"));
     const log = screen.getByTestId("event-log");
     expect(log).toHaveTextContent("Player 1's turn was skipped (turn timer expired).");
     expect(screen.getByTestId("roll-button")).toBeEnabled();
