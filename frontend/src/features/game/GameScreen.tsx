@@ -910,15 +910,6 @@ export default function GameScreen({
                   </div>
                 </div>
 
-                {myTurn &&
-                  state.phase === "AWAITING_MOVE" &&
-                  !diceAnimating &&
-                  usableMoves.length > 0 && (
-                    <p className="muted small board-move-hint" data-testid="board-move-hint">
-                      Tap any glowing coin on the board — including your home lane — to move it.
-                    </p>
-                  )}
-
                 {selectedMoves.length > 1 && (
                   <p className="muted small">Selected token highlighted on the board.</p>
                 )}

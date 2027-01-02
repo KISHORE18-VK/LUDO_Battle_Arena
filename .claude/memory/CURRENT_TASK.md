@@ -1,5 +1,28 @@
 # Current Task
 
+## Latest task (2027-01-02): Board dark circles + wood "scar" shadow fix - IMPLEMENTED (uncommitted)
+- **Dark circles / coloured patches at house slots (final approach):** the 3D
+  biome terrain maps no longer cut transparent holes around the four coin
+  anchors; `cutCoinHoles()` / `BIOME_COIN_HOLE_RADIUS_PX` were removed. The
+  opaque terrain now fully covers the wedge right up to the slot anchors, so
+  neither the dark wedge base (`#26221f`) nor the flat SVG slot discs show
+  through as rings/patches (empty slots blend seamlessly into the diorama; 3D
+  token plinths/actors and contact decals render above the terrain). The
+  earlier 20px house-coloured coin wells in `BoardHouses` were removed
+  (BoardHouses is back to its original SVG slot rendering for no-webgl fallback).
+- **Dark "scar" blotches on the wooden rim:** all house miniature meshes in
+  `HouseEnvironment3D` set `castShadow={false}` (they still `receiveShadow`),
+  and the board-wide transparent `shadowMaterial` catcher in
+  `CharacterCoinCanvas` was removed. It previously caught any remaining cast
+  shadows (tokens/props) outside the opaque terrain, including on the wood rim.
+  Token contact-shadow decals and terrain-received coin shadows remain.
+- **Verification:** `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`
+  clean; focused suites `houseMiniatures`, `coinVisualEnhancements`,
+  `boardOrientationIntegration`, `HouseCharacterCoin` pass (38/38). Headless
+  Chrome CDP captures confirmed empty house slots now blend into the opaque
+  biome terrain and the wooden rim is free of shadow blobs. Presentation-only;
+  geometry/coordinates/rules untouched.
+
 ## Latest task (2027-01-01): On-board dice roll + direct coin/target move input � IMPLEMENTED (uncommitted)
 - **Goal:** remove sidebar click dependency for rolling and choosing coins.
 - **Board center roll control:** `GameScreen` renders the `roll-button` inside
@@ -74,6 +97,13 @@
   both `app.css` and `board.css`); board surface enlarged to
   `min(100%, 1220px, max(280px, 100dvh - 220px))` (780 px at 1500x1000, no
   page scroll) with small top inset so the wooden rim clears the toolbar.
+- **Follow-up cleanup (2027-01-02):** removed the `board-local-note`
+  hot-seat hint (`arenaNote` prop and `.local-hint` styles) and the
+  `board-move-hint` "Tap any glowing coin…" line from the turn card. The board
+  legend was redesigned as a compact 2x2 glass box with SVG glyphs that mirror
+  the actual board artwork: white cell + grey star (Safe cell), house-red cell
+  + dark triangle marker (Gateway), three coloured cells (Private lane) and a
+  multicolour gradient wedge (Citadel).
 - **Tests:** updated dropdown-aware assertions across ui/app/matchRoom/phase4/
   turnTimer/cinematicsOverlay/localGameOrientation; added sidebar-absence,
   dropdown default/mutual-exclusion/Escape, top-toolbar Skip, Board View

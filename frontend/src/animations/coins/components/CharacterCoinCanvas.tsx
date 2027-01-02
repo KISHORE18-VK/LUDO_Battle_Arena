@@ -841,14 +841,6 @@ function CoinScene({
         color="#c3b3ff"
       />
 
-      {/* Transparent shadow catcher: darkens only where miniatures cast shadows. */}
-      {quality.shadowMapEnabled && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.0015, 0]} receiveShadow>
-          <planeGeometry args={[4, 4]} />
-          <shadowMaterial transparent opacity={0.24} depthWrite={false} />
-        </mesh>
-      )}
-
       <HouseEnvironment3D
         projection={projection}
         rotationDegrees={rotationDegrees}

@@ -98,8 +98,8 @@ export function createHouseMiniatureMaterials(
         // The biome map already carries the final terrain colours; keep the
         // material base white so it does not darken the painted ground.
         material.color.set("#ffffff");
-        // Discard the coin cut-outs painted into the biome map alpha channel
-        // while keeping the terrain in the opaque render pass.
+        // The biome map is fully opaque across the wedge; keep an alpha test so
+        // any antialiased texture edge is discarded in the opaque pass.
         material.alphaTest = 0.35;
         material.needsUpdate = true;
       }

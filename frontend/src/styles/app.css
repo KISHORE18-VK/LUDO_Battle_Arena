@@ -2063,7 +2063,6 @@ select option {
 }
 
 .arena-toolbar .turn-card > p,
-.arena-toolbar .turn-card .board-move-hint,
 .arena-toolbar .turn-card .waiting-hint {
   flex-basis: 100%;
   margin: 0;

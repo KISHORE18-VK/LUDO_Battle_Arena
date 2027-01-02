@@ -551,7 +551,10 @@ export default function HouseEnvironment3D({
                 name={`house-miniature-${house.houseId}-${part.key}`}
                 geometry={part.geometry}
                 material={material}
-                castShadow={!material.transparent && settings.shadowMapEnabled}
+                // Diorama props never cast shadows outside the terrain: they
+                // previously spilled dark blobs onto cells/wood. Coin actors
+                // still cast onto the terrain, which receives them directly.
+                castShadow={false}
                 receiveShadow={settings.shadowMapEnabled}
               />
             );

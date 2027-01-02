@@ -17,8 +17,6 @@ import type {
 export const BIOME_GROUND_Y = 0.0002;
 /** Material group key of the full-polygon themed terrain surface. */
 export const BIOME_GROUND_MATERIAL = "terrain";
-/** Screen-space cut-out radius around each coin (badge + halo stay visible). */
-export const BIOME_COIN_HOLE_RADIUS_PX = 20;
 /** Minimum screen-space gap between any prop vertex and a coin centre. */
 export const BIOME_COIN_CLEARANCE_PX = 6.5;
 /** Minimum screen-space gap between a prop silhouette and the wedge outline. */
@@ -97,7 +95,7 @@ function buildGroundGeometry(layout: HouseBiomeLayout): BufferGeometry {
 /**
  * Adds the opaque themed terrain mesh covering the entire (slightly inset)
  * real house polygon. Its UVs map board SVG pixels so the runtime biome map
- * paints the ground and cuts clean holes around the four coin anchors.
+ * paints the ground opaquely right up to every slot (no alpha cut-outs).
  */
 export function addBiomeGround(b: MiniBuilder, layout: HouseBiomeLayout): void {
   b.add(BIOME_GROUND_MATERIAL, buildGroundGeometry(layout));

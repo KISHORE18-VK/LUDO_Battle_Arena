@@ -1,9 +1,10 @@
 /* Runtime procedural biome ground maps.
  *
  * Each house polygon is painted in board SVG space as a 2D canvas texture that
- * is UV-mapped onto the full-polygon terrain mesh. The four coin anchors are
- * cut out of the alpha channel so the SVG token halos/badges above the terrain
- * area remain visible through the WebGL overlay. Pure function of the layout;
+ * is UV-mapped onto the full-polygon terrain mesh. The terrain stays fully
+ * opaque across the whole wedge so neither the dark wedge base nor the flat SVG
+ * coin-slot discs show through as dark rings or coloured patches; 3D token
+ * actors and their contact decals render above it. Pure function of the layout;
  * returns null outside the browser (tests/jsdom). */
 
 import {
@@ -16,7 +17,6 @@ import {
 import type { Point } from "@/features/game/board/boardGeometry";
 import type { HouseId } from "@/types";
 import {
-  BIOME_COIN_HOLE_RADIUS_PX,
   BIOME_GROUND_Y,
   signedDistanceToConvexPolygon,
 } from "./biomeTerrain";
@@ -219,20 +219,6 @@ function drawWindCurves(
     );
     ctx.restore();
   }
-}
-
-function cutCoinHoles(painter: Painter): void {
-  const { ctx, layout } = painter;
-  ctx.save();
-  ctx.globalCompositeOperation = "destination-out";
-  ctx.fillStyle = "#000";
-  for (const coin of layout.coins) {
-    const board = project(painter, coin.x, coin.z);
-    ctx.beginPath();
-    ctx.arc(board.x, board.y, BIOME_COIN_HOLE_RADIUS_PX, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
 }
 
 /* ------------------------------- VALKYRIE -------------------------------- */
@@ -838,7 +824,6 @@ export function createBiomeTerrainTexture(
   ctx.fillStyle = BIOME_TERRAIN_BASES[houseId];
   ctx.fillRect(0, 0, BOARD_PX, BOARD_PX);
   PAINTERS[houseId](painter);
-  cutCoinHoles(painter);
   ctx.restore();
 
   const texture = new CanvasTexture(canvas);
